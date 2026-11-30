@@ -150,7 +150,8 @@ def render_replay(report: ConformanceReport, steps: Collection[ReplayStep]) -> s
                 "",
                 "## Event replay",
                 "",
-                f"Showing events {start}–{report.compared_events}. Expand an event to inspect the input and ordered fills.",
+                f"Showing events {start}–{report.compared_events}. "
+                "Expand an event to inspect the input and ordered fills.",
             ]
         )
         for step in steps:
