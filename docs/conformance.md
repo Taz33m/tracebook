@@ -18,6 +18,24 @@ stop at the first disagreement, and reduce that failure to a smaller trace.
 The candidate may be written in any language that can read and write one JSON
 object per line.
 
+## Share an event replay
+
+From a checkout of main, install with `python -m pip install .`. Add
+`--markdown-output` to a single-trace run to capture a replay for a GitHub
+issue or code review.
+
+```bash
+tracebook-conformance run reduced.jsonl --output comparison.json \
+  --markdown-output replay.md --candidate ./my-engine --tracebook-stdio
+```
+
+The report opens on the last compared event and retains up to eight events
+leading to the verdict. Each event shows the input, both outcomes, resting
+order counts and fills in execution order. The trace hash and matching
+configuration identify the run. Exit codes are the same as for `run`: 0 for
+agreement, 1 for a semantic difference and 2 for an operational error. The
+[historical Rust replay](case-studies/issue-88/affected.md) shows the format.
+
 ## Quick Start
 
 Copy bundled suite v2, the current default synthetic suite, and run the example
