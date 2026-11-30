@@ -20,7 +20,14 @@ reference engine and your Rust, C++, Java, Python, or other candidate. It stops
 at the first semantic difference, explains what drifted, and reduces the
 failure to a deterministic JSONL reproducer.
 
-**Give it an engine. Get back the smallest trace that proves where it disagrees.**
+**[Step through a real four-event FIFO failure](https://github.com/Taz33m/tracebook/blob/main/docs/case-studies/issue-88/affected.md)** ·
+[Compare the fixed engine](https://github.com/Taz33m/tracebook/blob/main/docs/case-studies/issue-88/fixed.md)
+
+Two buy orders rest at the same price. After a partial fill, the next sell
+should fill the older maker’s remaining 55 units first. The historical Rust
+engine fills the newer maker’s 14 units first. Expand event 4 in either replay
+to inspect the actual fills. Flash discovered this defect in `orderbook-rs`;
+Tracebook reduced the 15,739-event prefix to these four inputs.
 
 [Quick start](#quick-start) · [Real failure](#a-real-four-event-rust-failure) ·
 [Profiles](#portable-semantic-profiles) · [Qualification](#profile-qualification) · [Adapters](#engine-adapters) ·

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from contextlib import suppress
 from dataclasses import dataclass, replace
-from typing import Any, Iterable, Optional
+from typing import Any, Callable, Iterable, NamedTuple, Optional
 
 from ..events import MarketEvent
 from .classification import is_operational_divergence
@@ -21,6 +21,12 @@ from .model import (
 )
 from .protocol import AdapterFactory, EngineAdapter
 from .reference import ReferenceEngineAdapter
+
+
+class ReplayStep(NamedTuple):
+    event: MarketEvent
+    reference: Observation
+    candidate: Optional[Observation]
 
 
 @dataclass(frozen=True)
@@ -262,6 +268,8 @@ def run_conformance(
     candidate_factory: AdapterFactory,
     config: Optional[ConformanceConfig] = None,
     trace_name: Optional[str] = None,
+    *,
+    on_step: Optional[Callable[[ReplayStep], None]] = None,
 ) -> ConformanceReport:
     """Compare a candidate adapter to Tracebook and stop at the first drift."""
     normalized_events = list(events)
@@ -286,6 +294,7 @@ def run_conformance(
     try:
         for index, event in enumerate(normalized_events, 1):
             reference_observation = reference.apply(event, index)
+            compared_events = index
             try:
                 candidate_observation = candidate.apply(event, index)
                 if not isinstance(candidate_observation, Observation):
@@ -297,10 +306,12 @@ def run_conformance(
                     )
             except Exception as exc:
                 divergence = _protocol_divergence(event, index, exc)
-                compared_events = index
+                if on_step is not None:
+                    on_step(ReplayStep(event, reference_observation, None))
                 break
+            if on_step is not None:
+                on_step(ReplayStep(event, reference_observation, candidate_observation))
             last_candidate_observation = candidate_observation
-            compared_events = index
             divergence = _compare_observations(
                 event, index, reference_observation, candidate_observation
             )

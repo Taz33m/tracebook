@@ -6,6 +6,7 @@ import argparse
 import json
 import shlex
 import sys
+from collections import deque
 from contextlib import ExitStack
 from pathlib import Path
 from typing import List, Optional
@@ -20,7 +21,7 @@ from .campaign import (
     run_campaign,
     write_campaign_corpus,
 )
-from .compare import run_conformance
+from .compare import ReplayStep, run_conformance
 from .evidence import prepare_evidence_workspace, write_evidence_manifest
 from .external import AdapterProtocolError, ExternalProcessAdapterFactory
 from .exit_codes import exit_code_for_artifact
@@ -35,6 +36,7 @@ from .model import (
 )
 from .pair import qualify_pair
 from .qualification import _QualificationOutputReservation, run_qualification
+from .replay_markdown import REPLAY_WINDOW, render_replay
 from .reproduce import (
     load_failure_metadata,
     reproduction_config,
@@ -117,6 +119,10 @@ def _build_parser() -> argparse.ArgumentParser:
     run.add_argument("events")
     run.add_argument("--output")
     run.add_argument("--junit-output")
+    run.add_argument(
+        "--markdown-output",
+        help="Write a GitHub-readable replay of the last eight compared events.",
+    )
     _add_config_arguments(run)
     _add_candidate_arguments(run)
 
@@ -400,16 +406,24 @@ def main(argv: Optional[List[str]] = None) -> int:
             print("Evidence pair: PASS")
             return 0
         if args.command == "run":
-            _require_distinct_paths(args.events, args.output, args.junit_output)
+            _require_distinct_paths(
+                args.events, args.output, args.junit_output, args.markdown_output
+            )
+            steps: deque[ReplayStep] = deque(maxlen=REPLAY_WINDOW)
             single_report = run_conformance(
                 load_market_events(args.events),
                 _candidate_factory(args),
                 config=_config(args),
                 trace_name=str(Path(args.events)),
+                on_step=steps.append if args.markdown_output else None,
             )
             payload = single_report.to_dict()
             _emit_report(payload, args.output)
             _emit_junit(payload, args.junit_output)
+            if args.markdown_output:
+                replay_path = Path(args.markdown_output).expanduser()
+                replay_path.parent.mkdir(parents=True, exist_ok=True)
+                replay_path.write_text(render_replay(single_report, steps), encoding="utf-8")
             return exit_code_for_artifact(payload)
         if args.command == "suite":
             suite_path = Path(args.suite)

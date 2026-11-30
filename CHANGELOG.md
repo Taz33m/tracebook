@@ -6,6 +6,8 @@ The project follows [Keep a Changelog](https://keepachangelog.com/) conventions.
 
 ## Unreleased
 
+- Export a single-trace comparison with `run --markdown-output replay.md` to inspect the last eight events and each engine’s ordered fills directly on GitHub.
+
 - Added `tracebook-conformance qualify-pair` to build and verify two FIFO
   qualifications from an adapter and a pinned Git commit.
   `evidence-verify --expected-revision` checks an existing packet against an independent pin.

@@ -21,6 +21,14 @@ Tracebook preserves both sides of that history:
   `53b4d2b0a657f4260e316d3a8ac3f0df0fc068bf` with `pricelevel 0.7.0`;
 - maintained `orderbook-rs 0.12.0` with `pricelevel 0.9.1`.
 
+## Inspect the recorded fills
+
+Open the [affected replay](issue-88/affected.md) and the [fixed replay](issue-88/fixed.md).
+On event 3 both engines fill 13 units against buy order `146075`. On event 4
+both execute 69 units across two makers and finish with zero resting orders.
+Only the execution order reveals the FIFO violation. Both reports come from
+Tracebook’s stdio comparison with the native Rust adapters.
+
 ## Run the packaged proof
 
 To reproduce the 19-run result, use Python 3.10–3.13 to install the

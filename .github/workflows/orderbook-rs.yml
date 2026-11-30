@@ -10,6 +10,7 @@ on:
       - ".github/workflows/orderbook-rs.yml"
       - "pyproject.toml"
       - "MANIFEST.in"
+      - "docs/case-studies/issue-88/**"
       - "integrations/flash_benchmark/**"
       - "integrations/orderbook_rs/**"
       - "integrations/rust_protocol/**"
@@ -70,6 +71,27 @@ jobs:
           cargo build --release --locked
           cargo clippy --locked --no-default-features --features historical-issue-88 --bin orderbook-rs-issue-88-adapter -- -D warnings
           cargo build --release --locked --no-default-features --features historical-issue-88 --bin orderbook-rs-issue-88-adapter
+
+      - name: Replay the published four-event comparison
+        shell: bash
+        run: |
+          for version in affected fixed; do
+            adapter="$ADAPTER"
+            expected=0
+            if [[ "$version" == affected ]]; then
+              adapter="$HISTORICAL_ADAPTER"
+              expected=1
+            fi
+            status=0
+            replay="$RUNNER_TEMP/$version.md"
+            tracebook-conformance run integrations/orderbook_rs/regressions/flash-issue-88-reduced.jsonl \
+              --tick-size 1 --quantity-decimal-places 0 --markdown-output "$replay" \
+              --output "$RUNNER_TEMP/$version.json" --candidate "$adapter" || status=$?
+            test "$status" -eq "$expected"
+            # The archived footer identifies the tool version used for that recording.
+            diff -u <(sed '/^## Run details$/,$d' "docs/case-studies/issue-88/$version.md") \
+                    <(sed '/^## Run details$/,$d' "$replay")
+          done
 
       - name: Verify the fixed native trace
         run: |
