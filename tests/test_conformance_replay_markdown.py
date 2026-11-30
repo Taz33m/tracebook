@@ -93,3 +93,29 @@ def test_empty_trace_shows_terminal_verdict_without_inventing_an_event():
     rendered = render_replay(report, steps)
     assert "Compared 0 of 0 events." in rendered and "<details" not in rendered
     assert report.final_state_hash in rendered
+
+
+def test_invalid_markdown_destination_preserves_primary_artifacts(tmp_path):
+    trace = tmp_path / "orders.jsonl"
+    trace.write_text('{"op":"clear","symbol":"X"}\n')
+    report = tmp_path / "out.json"
+    junit = tmp_path / "out.xml"
+    assert (
+        main(
+            [
+                "run",
+                str(trace),
+                "--output",
+                str(report),
+                "--junit-output",
+                str(junit),
+                "--markdown-output",
+                str(tmp_path),
+                "--candidate",
+                *CANDIDATE,
+            ]
+        )
+        == 2
+    )
+    assert json.loads(report.read_bytes())["conformant"] is True
+    assert 'failures="0"' in junit.read_text()

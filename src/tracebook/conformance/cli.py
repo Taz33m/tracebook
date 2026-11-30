@@ -417,13 +417,13 @@ def main(argv: Optional[List[str]] = None) -> int:
                 trace_name=str(Path(args.events)),
                 on_step=steps.append if args.markdown_output else None,
             )
+            payload = single_report.to_dict()
+            _emit_report(payload, args.output)
+            _emit_junit(payload, args.junit_output)
             if args.markdown_output:
                 replay_path = Path(args.markdown_output).expanduser()
                 replay_path.parent.mkdir(parents=True, exist_ok=True)
                 replay_path.write_text(render_replay(single_report, steps), encoding="utf-8")
-            payload = single_report.to_dict()
-            _emit_report(payload, args.output)
-            _emit_junit(payload, args.junit_output)
             return exit_code_for_artifact(payload)
         if args.command == "suite":
             suite_path = Path(args.suite)
