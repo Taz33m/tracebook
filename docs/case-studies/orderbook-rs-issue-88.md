@@ -32,13 +32,13 @@ Tracebook’s stdio comparison with the native Rust adapters.
 ## Run the packaged proof
 
 To reproduce the 19-run result, use Python 3.10–3.13 to install the
-0.7.3 wheel in a fresh virtual environment.
+0.7.4 wheel in a fresh virtual environment.
 
 ```bash
 proof_dir="$(mktemp -d)"
 python3 -m venv "$proof_dir/venv"
 . "$proof_dir/venv/bin/activate"
-python -m pip install "tracebook-conformance==0.7.3"
+python -m pip install "tracebook-conformance==0.7.4"
 ```
 
 The proof requires a native C toolchain and Rust 1.88.0

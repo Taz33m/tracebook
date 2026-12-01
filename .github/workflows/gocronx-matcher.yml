@@ -78,7 +78,7 @@ jobs:
               (Path(os.environ["REPORT_ROOT"]) / "qualification" / "qualification.json").read_text()
           )
           assert report["qualified"] is True
-          assert report["qualification_id"] == "sha256:0fd830add43cf7d12977202891e9cffebac4d16bfdf5a643044d358eae960812"
+          assert report["qualification_id"] == "sha256:3c79b37734ce6ccd2e4a8f868309678b5fa92032b65602eea7f76b09a6482fc0"
           assert report["candidate_runs"] == 28
           assert report["campaign"]["generated_events"] == 5000
           assert report["campaign"]["semantic_coverage"]["coverage_ratio"] == 1.0
