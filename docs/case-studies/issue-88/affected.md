@@ -101,7 +101,7 @@ Showing events 1–4. Expand an event to inspect the input and ordered fills.
 <table>
 <thead><tr><th>Engine</th><th>Name</th><th>Version</th><th>Language</th></tr></thead>
 <tbody>
-<tr><td>Reference</td><td>tracebook-reference</td><td>0.7.3</td><td>Python</td></tr>
+<tr><td>Reference</td><td>tracebook-reference</td><td>0.7.4</td><td>Python</td></tr>
 <tr><td>Candidate</td><td>historical orderbook-rs issue 88 adapter</td><td>0.8.0@53b4d2b0+pricelevel-0.7.0</td><td>Rust</td></tr>
 </tbody></table>
 

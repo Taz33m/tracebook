@@ -168,7 +168,7 @@ def test_orderbook_rs_documentation_and_ci_lock_the_proof_profile():
     assert "--profile fifo-full-v1" in workflow
     assert "--events-per-trace 100" in workflow
     assert "sha256:95c3dac9d27b770a5cccebe9ff16b6e71af443001d633b640983f02f3e04b3c9" in workflow
-    assert "sha256:f71d92b1f675d9c04f95ee36d0acb9d43647926b3a717fdd7126981e0e8127fd" in workflow
+    assert "sha256:e178f96baecb0481edbee8e22acbf15b9dff909befe06ee658a58431c46ded9e" in workflow
     assert "--test-fault=drop-first-trade" in workflow
     assert 'assert report["divergence"]["event_index"] == 3' in workflow
     assert "failure-bc8b19d3e0e3441a98db" in workflow
@@ -199,7 +199,7 @@ def test_gocronx_matcher_integration_is_pinned_qualified_and_honest_about_assump
     assert "awaiting an upstream" in readme
     assert "stable public inspection contract" in readme
     assert "tracebook-conformance qualify" in workflow
-    assert "sha256:0fd830add43cf7d12977202891e9cffebac4d16bfdf5a643044d358eae960812" in workflow
+    assert "sha256:3c79b37734ce6ccd2e4a8f868309678b5fa92032b65602eea7f76b09a6482fc0" in workflow
     assert "actions/upload-artifact@v7" in workflow
 
 
@@ -225,9 +225,9 @@ def test_intrepid_orderbook_is_pinned_qualified_and_retains_the_fok_boundary():
     assert "incoming quantity times each potentially crossed maker's" in readme
     assert "6/9" in readme
     assert "failure-1ce2954857800b3a068d" in readme
-    assert "sha256:6814f1e92452f62a2e9ee478db42d8b8367d6ca19987947dc05242496542e0f1" in workflow
-    assert "sha256:bac3482501c008e98b69a8540faeba611157e43c8d5c49e4a9d4c25ccb5757a2" in workflow
-    assert "sha256:fa9709f41c017518466f4975c0f9d5221d31fd0a28308b0adbf948327e530112" in workflow
+    assert "sha256:21ae1d9f8ab965dd433d2fa0fc9a5e3da02bb2160814093388ff4ebbaf582054" in workflow
+    assert "sha256:4d02adcd7c0ed8d4e5ee993c927e70cf24ae54fe2c7dcc740f79973e4ddd4916" in workflow
+    assert "sha256:0be5545ccfa4a0a337b7a98c04a1fff25f026426d9806f178437c37c2629c1fb" in workflow
     assert "$.observation.outcome.reason" in workflow
     assert "intrepidkarthi/orderbook` v0.26.0" in root_readme
     assert "integrations/intrepid_orderbook/" in architecture
@@ -288,8 +288,8 @@ def test_030_integration_documentation_and_ci_template_are_complete():
     release_notes = (ROOT / "docs" / "releases" / "0.3.0.md").read_text(encoding="utf-8")
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
 
-    assert 'python -m pip install "tracebook-conformance==0.7.3"' in workflow
-    assert 'python -m pip install "tracebook-conformance==0.7.3"' in ci_docs
+    assert 'python -m pip install "tracebook-conformance==0.7.4"' in workflow
+    assert 'python -m pip install "tracebook-conformance==0.7.4"' in ci_docs
     assert "tracebook-conformance qualify" in workflow
     assert "--output-dir artifacts/qualification" in workflow
     assert "if: always()" in workflow

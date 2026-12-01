@@ -20,7 +20,7 @@ object per line.
 
 ## Share an event replay
 
-From a checkout of main, install with `python -m pip install .`. Add
+Install `tracebook-conformance==0.7.4` from PyPI. Add
 `--markdown-output` to a single-trace run to capture a replay for a GitHub
 issue or code review.
 
@@ -166,8 +166,8 @@ silently.
 
 ## Captured Two-Run Evidence
 
-From a development checkout, install Tracebook with `python -m pip install .`.
-With Git, Go 1.23.5 or newer, and the example adapter in this checkout, one
+Install `tracebook-conformance==0.7.4` from PyPI.
+With Git, Go 1.23.5 or newer, and the example adapter from the 0.7.4 source distribution, one
 command builds a captured FIFO pair and writes its verified manifest.
 
 ```bash
@@ -213,7 +213,7 @@ tracebook-conformance evidence-verify orderbook-evidence/evidence-plan.json \
 
 ### Manual capture
 
-The 0.7.3 wheel supports the manual `evidence-init` and `evidence-verify`
+The 0.7.4 wheel supports the manual `evidence-init` and `evidence-verify`
 workflow below. Record the wheel hash or Tracebook source commit with the run.
 
 Use the evidence workflow when a qualification result will support a release,

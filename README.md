@@ -39,14 +39,14 @@ Tracebook requires Python 3.10-3.13. Install the dependency-light conformance
 distribution and materialize the current hash-verified adversarial suite:
 
 If this environment already contains `tracebook-sim` 0.5.x, remove that
-legacy package owner **before installing either 0.7.3 distribution**:
+legacy package owner **before installing either 0.7.4 distribution**:
 
 ```bash
 python -m pip uninstall -y tracebook-sim
 ```
 
 ```bash
-python -m pip install "tracebook-conformance==0.7.3"
+python -m pip install "tracebook-conformance==0.7.4"
 tracebook-conformance sample ./tracebook-suite-v2 --suite-version v2
 tracebook-conformance --help
 ```
@@ -54,12 +54,12 @@ tracebook-conformance --help
 Suite v2 is the current default; the explicit option makes the copied contract
 unambiguous if a later release adds another suite. These commands do not
 require a source checkout, NumPy, or psutil. Install
-`tracebook-sim==0.7.3` instead when you need the simulator, benchmark,
+`tracebook-sim==0.7.4` instead when you need the simulator, benchmark,
 profiling, visualization, replay, or corpus commands. Users migrating that
 distribution from 0.5.x must use the uninstall-first handoff above:
 
 ```bash
-python -m pip install "tracebook-sim==0.7.3"
+python -m pip install "tracebook-sim==0.7.4"
 ```
 
 The
@@ -124,7 +124,7 @@ reduces to four events while preserving the same maker-priority defect.
   <img src="https://raw.githubusercontent.com/Taz33m/tracebook/main/docs/assets/failure-proof.png" alt="Tracebook finds queue-priority drift at event 173 and reduces it to four events" width="860" />
 </p>
 
-With the 0.7.3 wheel installed, rustup with Rust 1.88.0, a native linker, and
+With the 0.7.4 wheel installed, rustup with Rust 1.88.0, a native linker, and
 access to the pinned Cargo dependencies, run this in an empty directory:
 
 ```bash
@@ -207,11 +207,11 @@ these are separate version boundaries. `fifo-limit-v1` qualification does not
 run STP or pro-rata cases, so unsupported features stay explicit without
 becoming false failures.
 
-From a development checkout, `tracebook-conformance qualify-pair` takes the
+With the 0.7.4 conformance wheel installed, `tracebook-conformance qualify-pair` takes the
 adapter and a pinned Git commit, builds two independent captures, and verifies
 the resulting FIFO evidence. [Run the Go example or bring your adapter](https://github.com/Taz33m/tracebook/blob/main/docs/conformance.md#captured-two-run-evidence).
 
-The 0.7.3 wheel includes the captured evidence commands. Record the wheel
+The 0.7.4 wheel includes the captured evidence commands. Record the wheel
 hash and candidate revision with the two qualification reports.
 
 For release evidence, do not rely on one successful workspace. Start a captured
@@ -308,7 +308,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - run: python -m pip install "tracebook-conformance==0.7.3"
+      - run: python -m pip install "tracebook-conformance==0.7.4"
       - run: make build
       - run: |
           tracebook-conformance qualify \

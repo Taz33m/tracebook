@@ -6,6 +6,8 @@ The project follows [Keep a Changelog](https://keepachangelog.com/) conventions.
 
 ## Unreleased
 
+## 0.7.4 — 2026-11-30
+
 - Export a single-trace comparison with `run --markdown-output replay.md` to inspect the last eight events and each engine’s ordered fills directly on GitHub.
 
 - Added `tracebook-conformance qualify-pair` to build and verify two FIFO
