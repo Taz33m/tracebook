@@ -167,8 +167,16 @@ silently.
 ## Captured Two-Run Evidence
 
 Install `tracebook-conformance==0.7.4` from PyPI.
-With Git, Go 1.23.5 or newer, and the example adapter from the 0.7.4 source distribution, one
-command builds a captured FIFO pair and writes its verified manifest.
+With Git and Go 1.23.5 or newer installed, download the matching source
+distribution for its example adapter and enter the extracted directory:
+
+```bash
+python -m pip download --no-deps --no-binary=:all: "tracebook-conformance==0.7.4"
+tar -xzf tracebook_conformance-0.7.4.tar.gz
+cd tracebook_conformance-0.7.4
+```
+
+From that directory, build the two FIFO captures and verify the manifest:
 
 ```bash
 tracebook-conformance qualify-pair https://github.com/intrepidkarthi/orderbook.git \
