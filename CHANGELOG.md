@@ -6,6 +6,33 @@ The project follows [Keep a Changelog](https://keepachangelog.com/) conventions.
 
 ## Unreleased
 
+- Added an exact FIFO specification that checks the reference engine in CI.
+- Fixed `replace_order` when the new price rounds to a non-positive tick or
+  overflows. The original order lost its queue priority and the call raised. It
+  now returns a rejected result and leaves the book unchanged. This affects
+  callers who replace orders at such prices; no bundled suite or campaign does.
+- Fixed FIFO quantity arithmetic for fractional sizes. Binary residue could
+  leave `1925.860000000001` where `1925.86` was due, wrongly reject a fill-or-kill
+  order that matched the book exactly, and report a correct engine as
+  non-conformant. Errors became common from quantities of roughly 1,000. Results
+  are now exact to 15 significant digits. Bundled suites and existing campaigns
+  use sizes that binary floats represent exactly, so their published results,
+  hashes and IDs are unchanged.
+- FIFO now accepts a quantity of exactly `1e-12` and rejects a reduction that
+  exceeds the remaining quantity by that amount. FIFO and pro-rata both reject a new
+  or replacement order too small to trade. Previously `submit_*` calls accepted
+  and dropped it, and a replacement silently removed the original order. The
+  `add_*` methods now raise `ValueError` for such orders.
+- Fixed a price level's total keeping a dropped remainder below `1e-12`, which
+  could let a fill-or-kill order fill partially.
+- Pro-rata totals and remainders use the same arithmetic, so residue-sized digits
+  and state hashes can differ from 0.7.4 for fractional sizes. The bundled
+  pro-rata suite results are unchanged.
+- **Compatibility:** replay event logs that were recorded by 0.7.4 or earlier and
+  contain both fractional sizes and reductions with the version that recorded
+  them. Their stored reductions can include the old residue, so this version may
+  refuse them or finish with different resting orders.
+
 ## 0.7.4 — 2026-11-30
 
 - Export a single-trace comparison with `run --markdown-output replay.md` to inspect the last eight events and each engine’s ordered fills directly on GitHub.

@@ -27,6 +27,7 @@ from .order import (
 )
 from .matching_engine import MatchingEngine
 from .price_level import MarketDataSnapshot, infer_price_decimals
+from .quantity import sub
 from .replay import EventLog
 
 
@@ -304,6 +305,8 @@ class OrderBook:
 
         # Matching and resting prices must use the same canonical tick.
         self._snap_order_price(working_order)
+        if working_order.remaining_quantity <= self.matching_engine.dust:
+            raise ValueError("Order quantity must be positive")
         if validate:
             self.order_factory.advance_past(order_id)
         self._mark_seen(order_id)
@@ -321,8 +324,11 @@ class OrderBook:
         self._update_processing_time_stats(time.time_ns() - start_time)
 
         snapshot = self._get_market_data_snapshot_if_due()
-        rested = working_order.can_rest() and working_order.remaining_quantity > 1e-12
-        cancelled = working_order.remaining_quantity > 1e-12 and not rested
+        rested = (
+            working_order.can_rest()
+            and working_order.remaining_quantity > self.matching_engine.dust
+        )
+        cancelled = working_order.remaining_quantity > self.matching_engine.dust and not rested
         rejected_reason = None
         if working_order.is_fok_order() and cancelled and not trades:
             rejected_reason = "FOK order could not be fully filled"
@@ -433,7 +439,7 @@ class OrderBook:
             order = self._get_order_unlocked(order_id)
             if order is None:
                 return False
-            if quantity > order.remaining_quantity + 1e-12:
+            if sub(quantity, order.remaining_quantity) > self.matching_engine.dust:
                 raise ValueError(
                     "Reduction quantity cannot exceed remaining quantity: "
                     f"{quantity} > {order.remaining_quantity}"
@@ -545,6 +551,10 @@ class OrderBook:
                 if timestamp is not None:
                     replacement_order.timestamp = int(timestamp)
                     replacement_order.priority = int(timestamp)
+                # Reject unusable input before the original leaves the queue.
+                self._snap_order_price(replacement_order)
+                if replacement_order.quantity <= self.matching_engine.dust:
+                    raise ValueError("Order quantity must be positive")
             except (TypeError, ValueError, OverflowError) as exc:
                 # Invalid replacement: original order is left untouched.
                 return OrderResult(None, [], False, False, str(exc), accepted=False)
@@ -808,8 +818,8 @@ class OrderBook:
         remaining_quantity = float(order.remaining_quantity)
         if (
             not math.isfinite(remaining_quantity)
-            or remaining_quantity <= 1e-12
-            or remaining_quantity > quantity + 1e-12
+            or remaining_quantity <= self.matching_engine.dust
+            or sub(remaining_quantity, quantity) > self.matching_engine.dust
         ):
             raise ValueError("Order quantity must be positive")
 

@@ -14,6 +14,8 @@ import math
 import threading
 import time
 
+from .quantity import MIN_QUANTITY, sub
+
 
 class OrderSide(IntEnum):
     """Order side enumeration for efficient comparison."""
@@ -109,7 +111,7 @@ class Order:
 
     def is_filled(self):
         """Check if order is completely filled."""
-        return self.remaining_quantity <= 1e-12
+        return self.remaining_quantity < MIN_QUANTITY
 
     def is_ioc_order(self):
         """Check if order is an Immediate-or-Cancel order."""
@@ -152,7 +154,7 @@ class Order:
             float: Actual quantity filled
         """
         fill_qty = min(quantity, self.remaining_quantity)
-        self.remaining_quantity -= fill_qty
+        self.remaining_quantity = sub(self.remaining_quantity, fill_qty)
         return fill_qty
 
 
