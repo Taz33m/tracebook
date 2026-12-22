@@ -28,3 +28,7 @@ updates:
       time: "05:00"
       timezone: America/New_York
     open-pull-requests-limit: 3
+    ignore:
+      # The published orderbook-rs 0.12.0 comparison pins pricelevel 0.9.1.
+      # Changing it needs a new qualification and provenance record.
+      - dependency-name: "pricelevel"
