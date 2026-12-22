@@ -7,7 +7,7 @@ exact while the values fit in 15 significant digits on one decimal grid.
 """
 
 import math
-from decimal import Decimal
+from decimal import Context, Decimal
 from typing import Iterable
 
 #: The smallest quantity the conformance contract can express.
@@ -19,20 +19,27 @@ FIFO_DUST = math.nextafter(MIN_QUANTITY, 0.0)
 PRO_RATA_DUST = MIN_QUANTITY
 
 
+# A private context: a caller's decimal precision or traps must not change a book.
+_CONTEXT = Context(prec=50, traps=[])
+
+
 def _exact(value: float) -> Decimal:
     return Decimal(repr(float(value)))
 
 
 def add(a: float, b: float) -> float:
     """Return ``a + b`` without binary residue."""
-    return float(_exact(a) + _exact(b))
+    return float(_CONTEXT.add(_exact(a), _exact(b)))
 
 
 def sub(a: float, b: float) -> float:
     """Return ``a - b`` without binary residue."""
-    return float(_exact(a) - _exact(b))
+    return float(_CONTEXT.subtract(_exact(a), _exact(b)))
 
 
 def total(values: Iterable[float]) -> float:
     """Return the sum of ``values`` without binary residue."""
-    return float(sum((_exact(value) for value in values), Decimal(0)))
+    result = Decimal(0)
+    for value in values:
+        result = _CONTEXT.add(result, _exact(value))
+    return float(result)

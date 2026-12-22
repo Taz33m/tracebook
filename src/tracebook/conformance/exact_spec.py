@@ -11,8 +11,9 @@ decides which one is wrong.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, replace
-from decimal import Decimal
+from decimal import Context, Decimal, localcontext
 from typing import Dict, List, Optional, Tuple
 
 from .._version import __version__
@@ -33,6 +34,8 @@ from .model import (
 
 ANONYMOUS_OWNER = -1
 QUANTITY_PLACES = 12
+# Wide enough for any finite float at twelve places, whatever the caller has set.
+EXACT_CONTEXT = Context(prec=400)
 
 
 @dataclass
@@ -66,6 +69,10 @@ class ExactFifoBook:
 
     def apply(self, event: MarketEvent) -> Tuple[Optional[str], List[SpecTrade]]:
         """Apply one event. Return a rejection code, or None, and any trades."""
+        with localcontext(EXACT_CONTEXT):
+            return self._apply(event)
+
+    def _apply(self, event: MarketEvent) -> Tuple[Optional[str], List[SpecTrade]]:
         if event.op == "clear":
             self.orders.clear()
             return None, []
@@ -151,9 +158,8 @@ class ExactFifoBook:
 
     def queue(self, side: OrderSide) -> List[SpecOrder]:
         """Return one side, best price first. The stable sort keeps arrival order."""
-        direction = -1 if side == OrderSide.BUY else 1
         orders = [order for order in self.orders if order.side == side]
-        return sorted(orders, key=lambda order: direction * order.price)
+        return sorted(orders, key=lambda order: order.price, reverse=side == OrderSide.BUY)
 
     def _is_self_trade(self, taker: SpecOrder, maker: SpecOrder) -> bool:
         if self.policy == SelfTradePolicy.NONE or taker.owner == ANONYMOUS_OWNER:
@@ -164,7 +170,10 @@ class ExactFifoBook:
         """Apply the documented binary64 division, rounding ties to even."""
         if price is None:
             raise ConformanceError("a limit price is required")
-        return Decimal(round(price / self.tick_size)) * Decimal(repr(self.tick_size))
+        ticks = price / self.tick_size
+        if not math.isfinite(ticks):
+            return Decimal(0)  # Beyond the grid, so callers reject it like a zero price.
+        return Decimal(round(ticks)) * Decimal(repr(self.tick_size))
 
 
 def _quantity(event: MarketEvent) -> Decimal:

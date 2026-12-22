@@ -1,5 +1,7 @@
 """Check the reference engine against the exact FIFO specification."""
 
+from decimal import Context, localcontext
+
 import pytest
 
 from tests.exact_spec_workloads import BUY, KINDS, SELL, new, spec_trace
@@ -143,3 +145,21 @@ def test_pro_rata_keeps_its_tolerance():
     book, order_id = _resting_unit_order(matching_algorithm="pro_rata")
     assert book.reduce_order(order_id, 1.000000000001)
     assert book.get_order(order_id) is None
+
+
+def test_reference_agrees_on_prices_beyond_the_tick_grid():
+    assert_agreement(
+        [
+            new(1, BUY, 1.0),
+            new(2, BUY, 1.0),
+            MarketEvent("replace", "X", 1, price=1e308),
+            new(3, BUY, 1.0, price=1e308),
+            new(4, SELL, 1.0),
+        ]
+    )
+
+
+def test_reference_agrees_under_a_low_precision_decimal_context():
+    with localcontext(Context(prec=6)):
+        assert_agreement([new(1, BUY, 12345678.91), new(2, SELL, 0.02)])
+        assert_agreement([new(1, BUY, 12345678.93), new(2, SELL, 12345678.93, kind=OrderType.FOK)])

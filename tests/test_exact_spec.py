@@ -5,6 +5,7 @@ makes the specification an independent check on it.
 """
 
 import ast
+from decimal import Context, Inexact, localcontext
 from pathlib import Path
 
 import pytest
@@ -158,6 +159,29 @@ def test_rejected_replacement_changes_nothing():
 )
 def test_rejections_change_nothing(event, reason):
     assert resting([new(1, BUY, 1.0), event]) == (reason, [(1, "1", "1")])
+
+
+@pytest.mark.parametrize(
+    "event,reason",
+    [
+        (new(2, BUY, 1.0, price=1e308), "INVALID_ORDER"),
+        (MarketEvent("replace", "X", 1, price=1e308), "INVALID_REPLACEMENT"),
+    ],
+)
+def test_prices_beyond_the_tick_grid_are_rejected(event, reason):
+    assert resting([new(1, BUY, 1.0), event]) == (reason, [(1, "1", "1")])
+
+
+def test_very_large_quantities_stay_exact():
+    events = [new(1, BUY, 1e16), new(2, SELL, 0.5)]
+    assert resting(events)[1] == [(1, "1", "9999999999999999.5")]
+
+
+def test_results_ignore_the_callers_decimal_context():
+    events = [new(1, SELL, 12345678.91, 1.23), new(2, SELL, 1.5, 1.22), new(3, BUY, 1.52, 1.23)]
+    expected = (None, [(1, "1.23", "12345678.89")])
+    with localcontext(Context(prec=3, traps=[Inexact])):
+        assert resting(events) == expected
 
 
 def test_cancel_and_full_reduction_remove_the_order():

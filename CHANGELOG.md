@@ -18,9 +18,16 @@ The project follows [Keep a Changelog](https://keepachangelog.com/) conventions.
   are now exact to 15 significant digits. Bundled suites and existing campaigns
   use sizes that binary floats represent exactly, so their published results,
   hashes and IDs are unchanged.
-- FIFO now accepts a quantity of exactly `1e-12`, rejects a reduction that exceeds
-  the remaining quantity by that amount, and rejects a replacement below it
-  instead of silently removing the original order.
+- FIFO now accepts a quantity of exactly `1e-12` and rejects a reduction that
+  exceeds the remaining quantity by that amount. FIFO and pro-rata both reject a
+  replacement too small to rest instead of silently removing the original order.
+- Pro-rata totals and remainders use the same arithmetic, so residue-sized digits
+  and state hashes can differ from 0.7.4 for fractional sizes. The bundled
+  pro-rata suite results are unchanged.
+- **Compatibility:** replay event logs that were recorded by 0.7.4 or earlier and
+  contain both fractional sizes and reductions with the version that recorded
+  them. Their stored reductions can include the old residue, so this version may
+  refuse them or finish with different resting orders.
 
 ## 0.7.4 — 2026-11-30
 
