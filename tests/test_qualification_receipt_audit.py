@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 
 import pytest
 
@@ -89,10 +90,76 @@ def test_wrong_generation_and_unreadable_inputs(tmp_path, capsys):
     path = tmp_path / "metadata.json"
     path.write_text('{"private":1,"private":2}')
     assert main(args) == 2
+    assert "private" not in capsys.readouterr().out
+
+
+def test_symlinked_receipt_is_rejected_even_when_its_target_is_valid(tmp_path, capsys):
+    args = ["baseline", str(tmp_path)]
+    record(tmp_path, baseline())
+    assert main(args) == 0
+    path = tmp_path / "metadata.json"
     path.rename(tmp_path / "other")
     path.symlink_to(tmp_path / "other")
+    capsys.readouterr()
     assert main(args) == 2
-    assert "private" not in capsys.readouterr().out
+    assert json.loads(capsys.readouterr().out)["receipt"] == "missing_invalid_or_unbound"
+
+
+def write_treatment(root, **changes):
+    metadata = dict(
+        baseline(),
+        agent="codex",
+        condition="docs",
+        treatment_freeze_sha256="f" * 64,
+        terminal_state="completed",
+    )
+    metadata.update(changes)
+    digest = record(root, metadata)
+    verdict = {
+        k: metadata[k] for k in ("protocol", "run_id", "exit_code", "timed_out", "terminal_state")
+    }
+    verdict.update(
+        kind="agent-qualification-pre-score-run-verdict-v1", valid=True, metadata_sha256=digest
+    )
+    (root / "pre-score-verdict.json").write_text(json.dumps(verdict))
+
+
+@pytest.mark.parametrize("freeze", ["", "yes", "f" * 63, "F" * 64, "f" * 64 + "\n", True, ["f"]])
+def test_treatment_requires_a_sha256_freeze_binding(tmp_path, capsys, freeze):
+    write_treatment(tmp_path, treatment_freeze_sha256=freeze)
+    assert main(["treatment", str(tmp_path)]) == 2
+    assert json.loads(capsys.readouterr().out)["receipt"] == "missing_invalid_or_unbound"
+
+
+@pytest.mark.parametrize(
+    "state,rc,classification",
+    [
+        ("completed", 0, "completed"),
+        ("completed-with-error-events", 1, "not_completed"),
+        ("failed", 1, "not_completed"),
+        ("incomplete", 1, "not_completed"),
+        ("unreadable", 2, "missing_or_invalid"),
+        ("Completed", 2, "missing_or_invalid"),
+        ("invented", 2, "missing_or_invalid"),
+        ("", 2, "missing_or_invalid"),
+        (None, 2, "missing_or_invalid"),
+    ],
+)
+def test_terminal_states_follow_the_frozen_runner(tmp_path, capsys, state, rc, classification):
+    write_treatment(tmp_path, terminal_state=state)
+    assert main(["treatment", str(tmp_path)]) == rc
+    assert json.loads(capsys.readouterr().out)["terminal_event"] == classification
+
+
+@pytest.mark.parametrize("missing", ["dir_fd", "O_NOFOLLOW", "O_DIRECTORY", "O_NONBLOCK"])
+def test_unsupported_platform_is_not_an_adverse_result(tmp_path, capsys, monkeypatch, missing):
+    record(tmp_path, baseline())
+    if missing == "dir_fd":
+        monkeypatch.setattr(os, "supports_dir_fd", set())
+    else:
+        monkeypatch.delattr(os, missing)
+    assert main(["baseline", str(tmp_path)]) == 2
+    assert json.loads(capsys.readouterr().out)["receipt"] == "unsupported_platform"
 
 
 def test_bound_completed_treatment_reads_without_changing_receipts(tmp_path, capsys):

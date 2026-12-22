@@ -6,16 +6,26 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import stat
 from pathlib import Path
 from typing import Any
 
 AUDIT = "qualification-receipt-audit-v1"
 PROTOCOL = "agent-qualification-v1"
+# The frozen V1 runner's other terminal state, "unreadable", means the transcript could not
+# be read. That is missing evidence, so it is deliberately absent here.
+NOT_COMPLETED_STATES = frozenset({"completed-with-error-events", "failed", "incomplete"})
 
 
 class ReceiptError(ValueError):
     """A receipt cannot support an audit finding."""
+
+
+def _platform_supported() -> bool:
+    return os.open in os.supports_dir_fd and all(
+        hasattr(os, flag) for flag in ("O_NOFOLLOW", "O_DIRECTORY", "O_NONBLOCK")
+    )
 
 
 def _unique(pairs: list[tuple[str, Any]]) -> dict:
@@ -48,7 +58,12 @@ def inspect(directory: int, generation: str) -> dict:
         if condition != "baseline" or "treatment_freeze_sha256" in metadata:
             raise ReceiptError("expected baseline receipt")
     elif generation == "treatment":
-        if condition not in ("docs", "skill") or not metadata.get("treatment_freeze_sha256"):
+        freeze = metadata.get("treatment_freeze_sha256")
+        if (
+            condition not in ("docs", "skill")
+            or not isinstance(freeze, str)
+            or re.fullmatch(r"[0-9a-f]{64}", freeze) is None
+        ):
             raise ReceiptError("expected treatment receipt")
     else:
         raise ReceiptError("unsupported generation")
@@ -101,10 +116,12 @@ def inspect(directory: int, generation: str) -> dict:
             return result
     result["technical_verdict"] = "accepted" if verdict["valid"] else "rejected"
     state = metadata.get("terminal_state")
-    if not isinstance(state, str) or not state:
-        result["terminal_event"] = "missing_or_invalid"
+    if state == "completed":
+        result["terminal_event"] = "completed"
+    elif isinstance(state, str) and state in NOT_COMPLETED_STATES:
+        result["terminal_event"] = "not_completed"
     else:
-        result["terminal_event"] = "completed" if state == "completed" else "not_completed"
+        result["terminal_event"] = "missing_or_invalid"
     return result
 
 
@@ -114,6 +131,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("run_directory", type=Path)
     args = parser.parse_args(argv)
     output = {"audit": AUDIT, "generation": args.generation}
+    if not _platform_supported():
+        print(json.dumps({**output, "receipt": "unsupported_platform"}))
+        return 2
     try:
         directory = os.open(args.run_directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         try:
