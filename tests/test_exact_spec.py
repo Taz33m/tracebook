@@ -12,7 +12,7 @@ import pytest
 
 import tracebook.conformance.exact_spec as exact_spec
 from tests.exact_spec_workloads import BUY, SELL, new
-from tracebook.conformance.exact_spec import ExactSpecAdapter
+from tracebook.conformance.exact_spec import ExactFifoBook, ExactSpecAdapter
 from tracebook.conformance.model import ConformanceConfig, ConformanceError
 from tracebook.core.order import OrderType, SelfTradePolicy
 from tracebook.events import MarketEvent
@@ -182,6 +182,12 @@ def test_results_ignore_the_callers_decimal_context():
     expected = (None, [(1, "1.23", "12345678.89")])
     with localcontext(Context(prec=3, traps=[Inexact])):
         assert resting(events) == expected
+
+
+def test_snapping_outside_apply_ignores_the_callers_decimal_context():
+    book = ExactFifoBook(0.01, SelfTradePolicy.NONE)
+    with localcontext(Context(prec=3, traps=[Inexact])):
+        assert str(book.snap(12345.678)) == "12345.68"
 
 
 def test_cancel_and_full_reduction_remove_the_order():

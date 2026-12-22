@@ -173,7 +173,7 @@ class ExactFifoBook:
         ticks = price / self.tick_size
         if not math.isfinite(ticks):
             return Decimal(0)  # Beyond the grid, so callers reject it like a zero price.
-        return Decimal(round(ticks)) * Decimal(repr(self.tick_size))
+        return EXACT_CONTEXT.multiply(Decimal(round(ticks)), Decimal(repr(self.tick_size)))
 
 
 def _quantity(event: MarketEvent) -> Decimal:
