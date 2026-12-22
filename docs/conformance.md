@@ -465,6 +465,10 @@ Quantities are rounded half-even to the configured
 `quantity_decimal_places` (default `12`) before trailing zeroes are removed.
 Zero is always `"0"`; exponent notation is forbidden.
 
+A rejected event leaves the book unchanged, including queue order. For example,
+a replacement whose price rounds to zero is rejected and the original order keeps
+its place.
+
 Stable rejection codes in protocol version 1 are:
 
 | Code | Meaning |

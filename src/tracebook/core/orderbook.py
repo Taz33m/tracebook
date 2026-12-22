@@ -545,6 +545,8 @@ class OrderBook:
                 if timestamp is not None:
                     replacement_order.timestamp = int(timestamp)
                     replacement_order.priority = int(timestamp)
+                # Reject an unusable price before the original leaves the queue.
+                self._snap_order_price(replacement_order)
             except (TypeError, ValueError, OverflowError) as exc:
                 # Invalid replacement: original order is left untouched.
                 return OrderResult(None, [], False, False, str(exc), accepted=False)

@@ -2,13 +2,14 @@
 
 import pytest
 
-from tests.exact_spec_workloads import spec_trace
+from tests.exact_spec_workloads import BUY, spec_trace
 from tracebook.conformance.campaign import generate_campaign_trace, get_campaign_profile
 from tracebook.conformance.compare import run_conformance
 from tracebook.conformance.exact_spec import ExactSpecAdapter
 from tracebook.conformance.model import ConformanceConfig
 from tracebook.core.matching_engine import MatchingEngine
 from tracebook.core.order import OrderType, SelfTradePolicy
+from tracebook.core.orderbook import OrderBook
 from tracebook.core.price_level import PriceLevel, PriceLevelManager
 
 
@@ -30,7 +31,7 @@ def test_reference_agrees_on_campaign_profiles(profile):
 def test_reference_agrees_on_specification_driven_traces(kind, policy):
     config = ConformanceConfig(self_trade_policy=policy)
     for seed in range(10):
-        assert_agreement(spec_trace(kind, seed, bad_prices=False), config)
+        assert_agreement(spec_trace(kind, seed), config)
 
 
 def test_generated_traces_reach_the_cases_they_exist_for():
@@ -85,3 +86,18 @@ def test_planted_reference_defects_are_caught(monkeypatch, owner, method, defect
     monkeypatch.setattr(owner, method, defect)
     divergences = [run_conformance(trace, ExactSpecAdapter).divergence for trace in traces]
     assert category in {divergence.category for divergence in divergences if divergence}
+
+
+@pytest.mark.parametrize("price", [0.001, 1e308])
+def test_rejected_replacement_leaves_the_book_alone(price):
+    book = OrderBook("X", tick_size=0.01)
+    log, seen = book.start_recording(), []
+    first = book.submit_limit_order(BUY, 1.0, 1.0).order
+    second = book.submit_limit_order(BUY, 1.0, 1.0).order
+    book.register_order_callback(lambda *args: seen.append(args))
+    before = (len(log.events), dict(book.stats))
+    assert not book.replace_order(first.order_id, price=price).accepted
+    queue = [order.order_id for order in book.get_resting_orders(BUY)]
+    assert queue == [first.order_id, second.order_id]
+    assert (len(log.events), dict(book.stats)) == before
+    assert seen == []

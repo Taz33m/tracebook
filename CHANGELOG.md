@@ -6,6 +6,12 @@ The project follows [Keep a Changelog](https://keepachangelog.com/) conventions.
 
 ## Unreleased
 
+- Added an exact FIFO specification that checks the reference engine in CI.
+- Fixed `replace_order` when the new price rounds to a non-positive tick or
+  overflows. The original order lost its queue priority and the call raised. It
+  now returns a rejected result and leaves the book unchanged. This affects
+  callers who replace orders at such prices; no bundled suite or campaign does.
+
 ## 0.7.4 — 2026-11-30
 
 - Export a single-trace comparison with `run --markdown-output replay.md` to inspect the last eight events and each engine’s ordered fills directly on GitHub.
