@@ -141,6 +141,35 @@ def test_remainder_below_the_smallest_lot_never_rests():
     assert book.get_order(order_id) is None
 
 
+def test_dropped_remainders_do_not_add_up_in_the_level_total():
+    book = OrderBook("X")
+    reduced = [book.submit_limit_order(BUY, 1.0, 1.0).order.order_id for _ in range(3)]
+    kept = book.submit_limit_order(BUY, 1.0, 1.0).order.order_id
+    for order_id in reduced:
+        book.reduce_order(order_id, 0.9999999999995)
+    level = book.matching_engine.buy_side.get_best_price_level()
+    assert list(level.orders) == [kept]
+    assert level.total_quantity == 1.0
+    assert not book.submit_fok_order(SELL, 1.0, 1.000000000001).trades
+    assert book.get_order(kept).remaining_quantity == 1.0
+
+
+@pytest.mark.parametrize("submit", ["submit_limit_order", "submit_ioc_order", "submit_fok_order"])
+def test_new_orders_below_the_smallest_lot_are_rejected(submit):
+    result = getattr(OrderBook("X"), submit)(BUY, 1.0, 5e-13)
+    assert not result.accepted
+    assert result.rejected_reason == "Order quantity must be positive"
+
+
+@pytest.mark.parametrize("algorithm,left", [("fifo", 1e-12), ("pro_rata", None)])
+def test_only_fifo_keeps_a_remainder_of_one_smallest_lot(algorithm, left):
+    book = OrderBook("X", matching_algorithm=algorithm)
+    order_id = book.submit_limit_order(BUY, 1.0, 1.0).order.order_id
+    assert book.reduce_order(order_id, 0.999999999999)
+    order = book.get_order(order_id)
+    assert (order.remaining_quantity if order else None) == left
+
+
 def test_pro_rata_keeps_its_tolerance():
     book, order_id = _resting_unit_order(matching_algorithm="pro_rata")
     assert book.reduce_order(order_id, 1.000000000001)

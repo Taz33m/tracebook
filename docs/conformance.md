@@ -472,7 +472,8 @@ Outside that range results are best effort. The smallest FIFO quantity is
 `0.000000000001`; a smaller remainder counts as filled. Pro-rata allocation uses
 binary ratios, so it also treats a remainder of exactly that size as filled.
 
-A rejected event leaves the book unchanged, including queue order. For example,
+A rejected event leaves every resting order and its queue position unchanged.
+The empty book created by rule 5 above is the only visible effect. For example,
 a replacement whose price rounds to zero is rejected and the original order keeps
 its place.
 

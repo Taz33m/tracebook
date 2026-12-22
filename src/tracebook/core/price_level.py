@@ -188,8 +188,9 @@ class PriceLevelManager:
 
         # Remove if fully filled
         if order.remaining_quantity <= self.dust:
-            order.remaining_quantity = 0.0
+            # Remove first, so the level total also gives up any dropped remainder.
             self.remove_order(order_id)
+            order.remaining_quantity = 0.0
 
         return True
 

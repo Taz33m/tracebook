@@ -48,7 +48,7 @@ def _draw_new(rng, kind, book, order_id):
     quantity = _draw_quantity(rng, kind)
     if order_type == OrderType.FOK and rng.random() < 0.7:
         # Ask for exactly what is there: the boundary float residue gets wrong.
-        available = sum(maker.quantity for maker in book.reachable(side, Decimal(repr(price))))
+        available = sum(maker.quantity for maker in book.reachable(side, book.snap(price)))
         quantity = float(available) or quantity
     return new(order_id, side, quantity, price, order_type, owner=rng.randrange(4))
 

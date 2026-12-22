@@ -92,7 +92,7 @@ class ExactFifoBook:
         if event.order_id is None or event.side is None:
             raise ConformanceError("new events require an order id and side")
         is_market = event.order_type == OrderType.MARKET
-        price = Decimal(0) if is_market else self._snap(event.price)
+        price = Decimal(0) if is_market else self.snap(event.price)
         quantity = _quantity(event)
         if quantity <= 0 or (price <= 0 and not is_market):
             return "INVALID_ORDER", []
@@ -110,7 +110,7 @@ class ExactFifoBook:
     def _replace(
         self, order: SpecOrder, event: MarketEvent
     ) -> Tuple[Optional[str], List[SpecTrade]]:
-        price = order.price if event.price is None else self._snap(event.price)
+        price = order.price if event.price is None else self.snap(event.price)
         quantity = order.quantity if event.quantity is None else _quantity(event)
         if price <= 0 or quantity <= 0:
             return "INVALID_REPLACEMENT", []
@@ -166,7 +166,7 @@ class ExactFifoBook:
             return False
         return taker.owner == maker.owner
 
-    def _snap(self, price: Optional[float]) -> Decimal:
+    def snap(self, price: Optional[float]) -> Decimal:
         """Apply the documented binary64 division, rounding ties to even."""
         if price is None:
             raise ConformanceError("a limit price is required")

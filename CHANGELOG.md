@@ -19,8 +19,12 @@ The project follows [Keep a Changelog](https://keepachangelog.com/) conventions.
   use sizes that binary floats represent exactly, so their published results,
   hashes and IDs are unchanged.
 - FIFO now accepts a quantity of exactly `1e-12` and rejects a reduction that
-  exceeds the remaining quantity by that amount. FIFO and pro-rata both reject a
-  replacement too small to rest instead of silently removing the original order.
+  exceeds the remaining quantity by that amount. FIFO and pro-rata both reject a new
+  or replacement order too small to trade. Previously `submit_*` calls accepted
+  and dropped it, and a replacement silently removed the original order. The
+  `add_*` methods now raise `ValueError` for such orders.
+- Fixed a price level's total keeping a dropped remainder below `1e-12`, which
+  could let a fill-or-kill order fill partially.
 - Pro-rata totals and remainders use the same arithmetic, so residue-sized digits
   and state hashes can differ from 0.7.4 for fractional sizes. The bundled
   pro-rata suite results are unchanged.

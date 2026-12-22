@@ -305,6 +305,8 @@ class OrderBook:
 
         # Matching and resting prices must use the same canonical tick.
         self._snap_order_price(working_order)
+        if working_order.remaining_quantity <= self.matching_engine.dust:
+            raise ValueError("Order quantity must be positive")
         if validate:
             self.order_factory.advance_past(order_id)
         self._mark_seen(order_id)
