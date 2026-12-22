@@ -2,7 +2,7 @@
 
 import pytest
 
-from tests.exact_spec_workloads import BUY, spec_trace
+from tests.exact_spec_workloads import BUY, KINDS, SELL, new, spec_trace
 from tracebook.conformance.campaign import generate_campaign_trace, get_campaign_profile
 from tracebook.conformance.compare import run_conformance
 from tracebook.conformance.exact_spec import ExactSpecAdapter
@@ -10,6 +10,7 @@ from tracebook.conformance.model import ConformanceConfig
 from tracebook.core.matching_engine import MatchingEngine
 from tracebook.core.order import OrderType, SelfTradePolicy
 from tracebook.core.orderbook import OrderBook
+from tracebook.events import MarketEvent
 from tracebook.core.price_level import PriceLevel, PriceLevelManager
 
 
@@ -27,7 +28,7 @@ def test_reference_agrees_on_campaign_profiles(profile):
 
 
 @pytest.mark.parametrize("policy", list(SelfTradePolicy), ids=lambda policy: policy.name)
-@pytest.mark.parametrize("kind", ["halves", "tenths"])
+@pytest.mark.parametrize("kind", KINDS)
 def test_reference_agrees_on_specification_driven_traces(kind, policy):
     config = ConformanceConfig(self_trade_policy=policy)
     for seed in range(10):
@@ -101,3 +102,44 @@ def test_rejected_replacement_leaves_the_book_alone(price):
     assert queue == [first.order_id, second.order_id]
     assert (len(log.events), dict(book.stats)) == before
     assert seen == []
+
+
+QUANTITY_REGRESSIONS = {
+    "fill-residue": [new(1, BUY, 4096.02), new(2, SELL, 2170.16)],
+    "exact-fok": [
+        new(1, SELL, 9412.35),
+        new(2, SELL, 9008.75),
+        new(3, SELL, 1661.72),
+        new(4, BUY, 20082.82, kind=OrderType.FOK),
+    ],
+    "over-reduce": [new(1, BUY, 1.0), MarketEvent("reduce", "X", 1, quantity=1.000000000001)],
+    "smallest-lot": [new(1, BUY, 1.000000000001), new(2, SELL, 1.0), new(3, SELL, 1e-12)],
+}
+
+
+@pytest.mark.parametrize("name", QUANTITY_REGRESSIONS)
+def test_quantity_regressions(name):
+    assert_agreement(QUANTITY_REGRESSIONS[name])
+
+
+def _resting_unit_order(**options):
+    book = OrderBook("X", **options)
+    return book, book.submit_limit_order(BUY, 1.0, 1.0).order.order_id
+
+
+def test_replacement_below_the_smallest_lot_keeps_the_original():
+    book, order_id = _resting_unit_order()
+    assert not book.replace_order(order_id, quantity=5e-13).accepted
+    assert book.get_order(order_id).remaining_quantity == 1.0
+
+
+def test_remainder_below_the_smallest_lot_never_rests():
+    book, order_id = _resting_unit_order()
+    assert book.reduce_order(order_id, 0.9999999999995)
+    assert book.get_order(order_id) is None
+
+
+def test_pro_rata_keeps_its_tolerance():
+    book, order_id = _resting_unit_order(matching_algorithm="pro_rata")
+    assert book.reduce_order(order_id, 1.000000000001)
+    assert book.get_order(order_id) is None

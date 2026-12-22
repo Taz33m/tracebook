@@ -465,6 +465,13 @@ Quantities are rounded half-even to the configured
 `quantity_decimal_places` (default `12`) before trailing zeroes are removed.
 Zero is always `"0"`; exponent notation is forbidden.
 
+FIFO quantity arithmetic is decimal-exact when every order quantity and
+price-level total in a trace fits in 15 significant digits on one decimal grid
+of at most twelve places. At two decimal places that is just under ten trillion.
+Outside that range results are best effort. The smallest FIFO quantity is
+`0.000000000001`; a smaller remainder counts as filled. Pro-rata allocation uses
+binary ratios, so it also treats a remainder of exactly that size as filled.
+
 A rejected event leaves the book unchanged, including queue order. For example,
 a replacement whose price rounds to zero is rejected and the original order keeps
 its place.

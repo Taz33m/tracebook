@@ -19,8 +19,7 @@ from .order import (
     orders_can_match,
 )
 from .price_level import PriceLevelManager, MarketDataSnapshot
-
-EPSILON = 1e-12
+from .quantity import FIFO_DUST, PRO_RATA_DUST, sub, total
 
 
 class MatchingEngine:
@@ -45,10 +44,11 @@ class MatchingEngine:
         self.matching_algorithm = matching_algorithm.lower()
         self.tick_size = tick_size
         self.self_trade_policy = SelfTradePolicy(self_trade_policy)
+        self.dust = PRO_RATA_DUST if self.matching_algorithm == "pro_rata" else FIFO_DUST
 
         # Price level managers for each side
-        self.buy_side = PriceLevelManager(is_buy_side=True, tick_size=tick_size)
-        self.sell_side = PriceLevelManager(is_buy_side=False, tick_size=tick_size)
+        self.buy_side = PriceLevelManager(is_buy_side=True, tick_size=tick_size, dust=self.dust)
+        self.sell_side = PriceLevelManager(is_buy_side=False, tick_size=tick_size, dust=self.dust)
 
         # Trade history: bounded so a long-running book doesn't leak memory.
         # get_recent_trades reads the tail; total_matches tracks the true total.
@@ -95,7 +95,7 @@ class MatchingEngine:
             trades = self._match_sell_order(order)
 
         # Add remaining quantity to book if not fully filled
-        if order.remaining_quantity > EPSILON and order.can_rest():
+        if order.remaining_quantity > self.dust and order.can_rest():
             if order.is_buy():
                 self.buy_side.add_order(order)
             else:
@@ -129,7 +129,7 @@ class MatchingEngine:
         """Match a buy order against sell side."""
         trades = []
 
-        while buy_order.remaining_quantity > EPSILON:
+        while buy_order.remaining_quantity > self.dust:
             best_sell_level = self.sell_side.get_best_price_level()
             if best_sell_level is None:
                 break
@@ -155,7 +155,7 @@ class MatchingEngine:
         """Match a sell order against buy side."""
         trades = []
 
-        while sell_order.remaining_quantity > EPSILON:
+        while sell_order.remaining_quantity > self.dust:
             best_buy_level = self.buy_side.get_best_price_level()
             if best_buy_level is None:
                 break
@@ -196,13 +196,13 @@ class MatchingEngine:
         # the whole level per aggressive order. A matched head is removed by
         # update_order_quantity when fully filled, advancing the head; a partial
         # fill of the incoming order exits the loop with the head still resting.
-        while incoming_order.remaining_quantity > EPSILON:
+        while incoming_order.remaining_quantity > self.dust:
             order_id = price_level.get_first_order_id()
             if order_id == -1:
                 break
 
             resting_order = side_manager.get_order(order_id)
-            if resting_order is None or resting_order.remaining_quantity <= EPSILON:
+            if resting_order is None or resting_order.remaining_quantity <= self.dust:
                 # Stale/spent head (unreachable under the level/orders invariant):
                 # evict it, cleaning the index if the level empties, then keep
                 # matching the depth behind it rather than stalling at this price.
@@ -252,7 +252,7 @@ class MatchingEngine:
 
         for order_id in list(price_level.orders):
             resting_order = side_manager.get_order(order_id)
-            if resting_order is None or resting_order.remaining_quantity <= EPSILON:
+            if resting_order is None or resting_order.remaining_quantity <= self.dust:
                 continue
 
             if not orders_can_match(
@@ -272,8 +272,8 @@ class MatchingEngine:
 
             resting_orders.append(resting_order)
 
-        available_quantity = sum(order.remaining_quantity for order in resting_orders)
-        if available_quantity <= EPSILON:
+        available_quantity = total(order.remaining_quantity for order in resting_orders)
+        if available_quantity <= self.dust:
             if self_trade_seen and self.self_trade_policy == SelfTradePolicy.CANCEL_INCOMING:
                 self.self_trades_prevented += 1
                 incoming_order.remaining_quantity = 0.0
@@ -284,7 +284,7 @@ class MatchingEngine:
         remaining_fill = total_fill
 
         for index, resting_order in enumerate(resting_orders):
-            if incoming_order.remaining_quantity <= EPSILON or remaining_fill <= EPSILON:
+            if incoming_order.remaining_quantity <= self.dust or remaining_fill <= self.dust:
                 break
 
             if index == len(resting_orders) - 1:
@@ -293,7 +293,7 @@ class MatchingEngine:
                 allocation = total_fill * (resting_order.remaining_quantity / available_quantity)
                 fill_qty = min(resting_order.remaining_quantity, allocation, remaining_fill)
 
-            if fill_qty <= EPSILON:
+            if fill_qty <= self.dust:
                 continue
 
             if incoming_order.is_buy():
@@ -321,7 +321,7 @@ class MatchingEngine:
 
             incoming_order.fill(fill_qty)
             side_manager.update_order_quantity(resting_order.order_id, fill_qty)
-            remaining_fill -= fill_qty
+            remaining_fill = sub(remaining_fill, fill_qty)
             progressed = True
 
         # Having contacted a same-owner order, CANCEL_INCOMING drops the remainder
@@ -356,7 +356,7 @@ class MatchingEngine:
             buy_order_id = resting_order.order_id
             sell_order_id = incoming_order.order_id
 
-        if execution_quantity > EPSILON:
+        if execution_quantity > self.dust:
             trade = Trade(
                 buy_order_id=buy_order_id,
                 sell_order_id=sell_order_id,
@@ -392,8 +392,8 @@ class MatchingEngine:
                 break
 
             if not owner_aware:
-                remaining_needed -= level.total_quantity
-                if remaining_needed <= EPSILON:
+                remaining_needed = sub(remaining_needed, level.total_quantity)
+                if remaining_needed <= self.dust:
                     return True
                 continue
 
@@ -411,8 +411,8 @@ class MatchingEngine:
                     if resting.owner == order.owner:
                         self_trade_seen = True
                     else:
-                        remaining_needed -= resting.remaining_quantity
-                if remaining_needed <= EPSILON:
+                        remaining_needed = sub(remaining_needed, resting.remaining_quantity)
+                if remaining_needed <= self.dust:
                     return True
                 if self_trade_seen:
                     return False
@@ -428,8 +428,8 @@ class MatchingEngine:
                         return False
                     # CANCEL_RESTING: own order is skipped, keep scanning.
                     continue
-                remaining_needed -= resting.remaining_quantity
-                if remaining_needed <= EPSILON:
+                remaining_needed = sub(remaining_needed, resting.remaining_quantity)
+                if remaining_needed <= self.dust:
                     return True
 
         return False

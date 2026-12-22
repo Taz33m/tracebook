@@ -11,6 +11,7 @@ from decimal import Decimal
 
 from typing import Dict, List, Optional, Tuple
 from .order import Order
+from .quantity import FIFO_DUST, add, sub, total
 
 
 def infer_price_decimals(tick_size: float) -> int:
@@ -47,14 +48,14 @@ class PriceLevel:
     def add_order(self, order_id, quantity):
         """Add an order to this price level."""
         self.orders[order_id] = True
-        self.total_quantity += quantity
+        self.total_quantity = add(self.total_quantity, quantity)
         self.order_count += 1
 
     def remove_order(self, order_id, quantity):
         """Remove an order from this price level in O(1)."""
         if order_id in self.orders:
             del self.orders[order_id]
-            self.total_quantity -= quantity
+            self.total_quantity = sub(self.total_quantity, quantity)
             self.order_count -= 1
             return True
 
@@ -62,7 +63,7 @@ class PriceLevel:
 
     def update_quantity(self, quantity_change):
         """Update total quantity (for partial fills)."""
-        self.total_quantity += quantity_change
+        self.total_quantity = add(self.total_quantity, quantity_change)
 
     def is_empty(self):
         """Check if price level has no orders."""
@@ -86,11 +87,12 @@ class PriceLevelManager:
     tick so every consumer (execution price, snapshots) sees one value per level.
     """
 
-    def __init__(self, is_buy_side: bool, tick_size: float = 0.01):
+    def __init__(self, is_buy_side: bool, tick_size: float = 0.01, dust: float = FIFO_DUST):
         if not math.isfinite(tick_size) or tick_size <= 0:
             raise ValueError("tick_size must be a positive, finite number")
         self.is_buy_side = is_buy_side
         self.tick_size = tick_size
+        self.dust = dust
         self._price_decimals = infer_price_decimals(tick_size)
         self.price_levels: Dict[int, PriceLevel] = {}  # tick -> PriceLevel
         self.sorted_ticks: List[int] = []  # ticks in book order (buy desc, sell asc)
@@ -136,7 +138,7 @@ class PriceLevelManager:
             # and recompute the level total from the orders that remain, so the
             # cached total is not left overstated.
             price_level.remove_order(order_id, 0.0)
-            price_level.total_quantity = sum(
+            price_level.total_quantity = total(
                 self.orders[oid].remaining_quantity
                 for oid in price_level.orders
                 if oid in self.orders
@@ -178,14 +180,14 @@ class PriceLevelManager:
         tick = self.price_to_tick(order.price)
 
         # Update order
-        order.remaining_quantity -= quantity_filled
+        order.remaining_quantity = sub(order.remaining_quantity, quantity_filled)
 
         # Update price level
         if tick in self.price_levels:
             self.price_levels[tick].update_quantity(-quantity_filled)
 
         # Remove if fully filled
-        if order.remaining_quantity <= 1e-12:
+        if order.remaining_quantity <= self.dust:
             order.remaining_quantity = 0.0
             self.remove_order(order_id)
 
@@ -217,7 +219,7 @@ class PriceLevelManager:
 
     def get_total_quantity(self) -> float:
         """Get total quantity across all price levels."""
-        return sum(level.total_quantity for level in self.price_levels.values())
+        return total(level.total_quantity for level in self.price_levels.values())
 
     def get_total_orders(self) -> int:
         """Get total number of orders."""

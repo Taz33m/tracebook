@@ -11,6 +11,16 @@ The project follows [Keep a Changelog](https://keepachangelog.com/) conventions.
   overflows. The original order lost its queue priority and the call raised. It
   now returns a rejected result and leaves the book unchanged. This affects
   callers who replace orders at such prices; no bundled suite or campaign does.
+- Fixed FIFO quantity arithmetic for fractional sizes. Binary residue could
+  leave `1925.860000000001` where `1925.86` was due, wrongly reject a fill-or-kill
+  order that matched the book exactly, and report a correct engine as
+  non-conformant. Errors became common from quantities of roughly 1,000. Results
+  are now exact to 15 significant digits. Bundled suites and existing campaigns
+  use sizes that binary floats represent exactly, so their published results,
+  hashes and IDs are unchanged.
+- FIFO now accepts a quantity of exactly `1e-12`, rejects a reduction that exceeds
+  the remaining quantity by that amount, and rejects a replacement below it
+  instead of silently removing the original order.
 
 ## 0.7.4 — 2026-11-30
 
