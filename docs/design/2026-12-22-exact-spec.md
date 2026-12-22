@@ -107,6 +107,7 @@ New module `src/tracebook/conformance/exact_spec.py`, shipped in the wheel.
 - An unfillable FOK or an unfilled IOC or market remainder is an *applied* event
   with no resting order. A failed FOK changes nothing, including same-owner
   makers.
+- Quantities with more than twelve decimal places are refused with a clear error.
 - Prices follow the documented binary64 tick rule. A price that rounds to zero
   or below is rejected, and a rejected event changes nothing.
 - Target: matching rules under 120 lines. If it needs more, simplify it before
@@ -131,14 +132,16 @@ therefore also compare raw trades and queues directly, not only hashes.
   `matching_engine.py`: fills, level totals, FOK availability, and pro-rata
   totals and remainders. Pro-rata allocation ratios stay as they are.
 - Public types, rejection codes and the wire protocol do not change.
-- **FIFO comparisons become exact.** Today, amounts up to `1e-12` count as zero.
-  That would delete a valid twelve-place remainder, and it lets a 1-unit order
-  be reduced by 1.000000000001. Pro-rata keeps its tolerance, because its
-  allocation ratios still produce float dust.
-- An order quantity below `1e-12` is still rejected as `INVALID_ORDER`. Exactly
-  `1e-12`, the smallest twelve-place lot, becomes valid.
+- **FIFO uses a smallest lot of `1e-12`.** Today, amounts up to and including
+  `1e-12` count as zero. That deletes a valid twelve-place remainder, and it lets
+  a 1-unit order be reduced by 1.000000000001. FIFO will treat only amounts
+  *below* `1e-12` as zero. Within the stated range that is exact. Outside it, a
+  finer remainder is still dropped, so no order rests with a reported quantity
+  of `0`. Pro-rata keeps its current tolerance.
+- A new or replacement quantity below `1e-12` is rejected through the conformance
+  interface. Exactly `1e-12` becomes valid for FIFO.
 - `orderbook.py` validates a replacement's rounded price before cancelling the
-  original, and uses the exact comparisons too.
+  original, and uses the same smallest-lot rule.
 - **Stated range:** FIFO results are exact when every order quantity and
   price-level total in the trace fits in 15 significant decimal digits on a
   shared decimal grid of no more than twelve places. At two decimals that is
