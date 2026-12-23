@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360" viewBox="9 15 240 180" role="img" aria-labelledby="title description">
+<title id="title">Tracebook</title>
+<desc id="description">An open book built from order-book rows. One right-hand row disagrees with its left-hand match.</desc>
+<g stroke-width="5" stroke-linejoin="round">
+  <path d="M18 38C54.1 29 90.2 33 113 54V84C90.2 63 54.1 59 18 68Z" fill="#00a3d3" stroke="#00a3d3" />
+  <path d="M18 85C54.1 76 90.2 80 113 101V131C90.2 110 54.1 106 18 115Z" fill="#00a3d3" stroke="#00a3d3" />
+  <path d="M18 132C54.1 123 90.2 127 113 148V178C90.2 157 54.1 153 18 162Z" fill="#00a3d3" stroke="#00a3d3" />
+  <path d="M222 38C185.9 29 149.8 33 127 54V84C149.8 63 185.9 59 222 68Z" fill="#00a3d3" stroke="#00a3d3" />
+  <path d="M240 85C196.7 76 149.8 80 127 101V131C149.8 110 196.7 106 240 115Z" fill="#ff435a" stroke="#ff435a" />
+  <path d="M222 132C185.9 123 149.8 127 127 148V178C149.8 157 185.9 153 222 162Z" fill="#00a3d3" stroke="#00a3d3" />
+</g>
+</svg>

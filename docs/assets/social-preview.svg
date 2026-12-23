@@ -6,11 +6,15 @@
   <rect x="0" y="214" width="12" height="212" fill="#00c2e8" />
   <rect x="0" y="426" width="12" height="214" fill="#ff435a" />
 
-  <g transform="translate(78 78)">
-    <rect x="0" y="0" width="72" height="12" rx="6" fill="#00d084" />
-    <rect x="0" y="26" width="104" height="12" rx="6" fill="#00d084" />
-    <rect x="0" y="52" width="54" height="12" rx="6" fill="#ff435a" />
-    <path d="M126 44 H160 L177 6 L202 78 L220 34 H258" fill="none" stroke="#00c2e8" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" />
+  <g transform="translate(69 32) scale(.62)">
+<g stroke-width="5" stroke-linejoin="round">
+  <path d="M18 38C54.1 29 90.2 33 113 54V84C90.2 63 54.1 59 18 68Z" fill="#00a3d3" stroke="#00a3d3" />
+  <path d="M18 85C54.1 76 90.2 80 113 101V131C90.2 110 54.1 106 18 115Z" fill="#00a3d3" stroke="#00a3d3" />
+  <path d="M18 132C54.1 123 90.2 127 113 148V178C90.2 157 54.1 153 18 162Z" fill="#00a3d3" stroke="#00a3d3" />
+  <path d="M222 38C185.9 29 149.8 33 127 54V84C149.8 63 185.9 59 222 68Z" fill="#00a3d3" stroke="#00a3d3" />
+  <path d="M240 85C196.7 76 149.8 80 127 101V131C149.8 110 196.7 106 240 115Z" fill="#ff435a" stroke="#ff435a" />
+  <path d="M222 132C185.9 123 149.8 127 127 148V178C149.8 157 185.9 153 222 162Z" fill="#00a3d3" stroke="#00a3d3" />
+</g>
   </g>
 
   <text x="78" y="254" fill="#f4f7f9" font-family="Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="88" font-weight="750">Tracebook</text>
