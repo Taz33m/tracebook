@@ -39,14 +39,14 @@ Tracebook requires Python 3.10-3.13. Install the dependency-light conformance
 distribution and materialize the current hash-verified adversarial suite:
 
 If this environment already contains `tracebook-sim` 0.5.x, remove that
-legacy package owner **before installing either 0.7.4 distribution**:
+legacy package owner **before installing either 0.8.0 distribution**:
 
 ```bash
 python -m pip uninstall -y tracebook-sim
 ```
 
 ```bash
-python -m pip install "tracebook-conformance==0.7.4"
+python -m pip install "tracebook-conformance==0.8.0"
 tracebook-conformance sample ./tracebook-suite-v2 --suite-version v2
 tracebook-conformance --help
 ```
@@ -54,12 +54,12 @@ tracebook-conformance --help
 Suite v2 is the current default; the explicit option makes the copied contract
 unambiguous if a later release adds another suite. These commands do not
 require a source checkout, NumPy, or psutil. Install
-`tracebook-sim==0.7.4` instead when you need the simulator, benchmark,
+`tracebook-sim==0.8.0` instead when you need the simulator, benchmark,
 profiling, visualization, replay, or corpus commands. Users migrating that
 distribution from 0.5.x must use the uninstall-first handoff above:
 
 ```bash
-python -m pip install "tracebook-sim==0.7.4"
+python -m pip install "tracebook-sim==0.8.0"
 ```
 
 The
@@ -124,7 +124,7 @@ reduces to four events while preserving the same maker-priority defect.
   <img src="https://raw.githubusercontent.com/Taz33m/tracebook/main/docs/assets/failure-proof.png" alt="Tracebook finds queue-priority drift at event 173 and reduces it to four events" width="860" />
 </p>
 
-With the 0.7.4 wheel installed, rustup with Rust 1.88.0, a native linker, and
+With the 0.8.0 wheel installed, rustup with Rust 1.88.0, a native linker, and
 access to the pinned Cargo dependencies, run this in an empty directory:
 
 ```bash
@@ -174,7 +174,7 @@ behavior, so seeds and campaign hashes remain reproducible.
 | Profile | Contract |
 | --- | --- |
 | `fifo-limit-v1` | FIFO limit orders, partial fills, cancel, reduce, replace, clear, duplicates, inactive requests, and multiple symbols |
-| `fifo-decimal-v1` | `fifo-limit-v1` with two-decimal quantities from 0.01 to 20,000.00 (on `main`; not in 0.7.4) |
+| `fifo-decimal-v1` | `fifo-limit-v1` with two-decimal quantities from 0.01 to 20,000.00 |
 | `fifo-full-v1` | `fifo-limit-v1` plus market, IOC, and FOK instructions |
 | `fifo-partial-fill-v1` | Portable FIFO lifecycle plus the real partial-fill continuation probe |
 | Bundled suite v2 (current default) | Nine adversarial fixtures covering FIFO, instructions, encounter-based STP, tick grids, deep cancellation, multiple symbols, and pro-rata |
@@ -208,11 +208,11 @@ these are separate version boundaries. `fifo-limit-v1` qualification does not
 run STP or pro-rata cases, so unsupported features stay explicit without
 becoming false failures.
 
-With the 0.7.4 conformance wheel installed, `tracebook-conformance qualify-pair` takes the
+With the 0.8.0 conformance wheel installed, `tracebook-conformance qualify-pair` takes the
 adapter and a pinned Git commit, builds two independent captures, and verifies
 the resulting FIFO evidence. [Run the Go example or bring your adapter](https://github.com/Taz33m/tracebook/blob/main/docs/conformance.md#captured-two-run-evidence).
 
-The 0.7.4 wheel includes the captured evidence commands. Record the wheel
+The 0.8.0 wheel includes the captured evidence commands. Record the wheel
 hash and candidate revision with the two qualification reports.
 
 For release evidence, do not rely on one successful workspace. Start a captured
@@ -309,7 +309,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - run: python -m pip install "tracebook-conformance==0.7.4"
+      - run: python -m pip install "tracebook-conformance==0.8.0"
       - run: make build
       - run: |
           tracebook-conformance qualify \

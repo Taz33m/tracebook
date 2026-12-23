@@ -6,6 +6,8 @@ The project follows [Keep a Changelog](https://keepachangelog.com/) conventions.
 
 ## Unreleased
 
+## 0.8.0 — 2026-12-22
+
 - Added an exact FIFO specification that checks the reference engine in CI.
 - Added the `fifo-decimal-v1` campaign profile, with two-decimal quantities from
   0.01 to 20,000.00. It exposes binary rounding residue that the other profiles

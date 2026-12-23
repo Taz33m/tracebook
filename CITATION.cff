@@ -10,11 +10,11 @@ abstract: >-
 authors:
   - name: "Taz33m"
     email: "tazeemmahashin@gmail.com"
-version: "0.7.4"
-date-released: 2026-11-30
+version: "0.8.0"
+date-released: 2026-12-22
 license: MIT
 repository-code: "https://github.com/Taz33m/tracebook"
-url: "https://pypi.org/project/tracebook-conformance/0.7.4/"
+url: "https://pypi.org/project/tracebook-conformance/0.8.0/"
 keywords:
   - matching engine
   - conformance testing

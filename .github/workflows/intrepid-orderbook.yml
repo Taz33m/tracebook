@@ -113,7 +113,7 @@ jobs:
               (Path(os.environ["REPORT_ROOT"]) / "fifo-limit" / "qualification.json").read_text()
           )
           assert report["qualified"] is True
-          assert report["qualification_id"] == "sha256:21ae1d9f8ab965dd433d2fa0fc9a5e3da02bb2160814093388ff4ebbaf582054"
+          assert report["qualification_id"] == "sha256:9f2c1a9ad283d4ad2a906a5c8db20389203e05324dbd8445c33d4d58f920b361"
           assert report["campaign"]["campaign_id"] == "sha256:59d70645ff13f12fa4af23af69631714df22ef5f25cd1104b0c1124f98f71f6a"
           assert report["candidate_runs"] == 28
           assert report["suite"]["report"]["conformant_cases"] == 3
@@ -142,7 +142,7 @@ jobs:
               (Path(os.environ["REPORT_ROOT"]) / "fifo-partial" / "qualification.json").read_text()
           )
           assert report["qualified"] is True
-          assert report["qualification_id"] == "sha256:4d02adcd7c0ed8d4e5ee993c927e70cf24ae54fe2c7dcc740f79973e4ddd4916"
+          assert report["qualification_id"] == "sha256:d1adc9bf27e40f321f01066e7e2e6293dca85431f6c51126ee3faf4a1f16ee1f"
           assert report["campaign"]["campaign_id"] == "sha256:297f895b99ac26f92287ababd1dcc25b68b0be98787e9b9d814d5cd241769cf9"
           assert report["candidate_runs"] == 28
           assert report["suite"]["report"]["conformant_cases"] == 3
@@ -171,7 +171,7 @@ jobs:
               (Path(os.environ["REPORT_ROOT"]) / "fifo-decimal" / "qualification.json").read_text()
           )
           assert report["qualified"] is True
-          assert report["qualification_id"] == "sha256:08a2a324569f22537a22566a1962f9978fde86437a5cb0b84098d16f215602a3"
+          assert report["qualification_id"] == "sha256:2a8eb60fc3682bf170b8d47a159ada6624a0d9be6904879c490ca46e95e651f5"
           assert report["campaign"]["campaign_id"] == "sha256:65451ec20feefb54f74f2f7e194170ab6b77ff0e5f2a7370ba91d1219827dbf6"
           assert report["candidate_runs"] == 28
           assert report["suite"]["report"]["conformant_cases"] == 3
@@ -213,7 +213,7 @@ jobs:
               (Path(os.environ["REPORT_ROOT"]) / "fifo-full" / "failure.json").read_text()
           )
           assert report["qualified"] is False
-          assert report["qualification_id"] == "sha256:0be5545ccfa4a0a337b7a98c04a1fff25f026426d9806f178437c37c2629c1fb"
+          assert report["qualification_id"] == "sha256:38c9688fa64ad9c24e7cb67165795c68c7efe806f059d780f7c51a36e3ae5717"
           assert report["campaign"]["campaign_id"] == "sha256:61464afc70170352bc6eecb6ccb22f120d05166d6f5cb7926ce5d43adf8a6b41"
           assert failure["failure_id"] == "failure-1ce2954857800b3a068d"
           assert failure["original_event_count"] == 7
