@@ -110,7 +110,7 @@ path from workload to first difference, reduced trace, and passing control.
 
 ## Next Milestones
 
-1. Ship paired engine qualification and shareable event replays in the coordinated 0.7.4 distributions.
+1. Ship the exact reference check and decimal-quantity profile in the coordinated 0.8.0 distributions.
 2. Keep the four-event proof runnable from an empty directory with one command.
    Measure the installed path on each candidate release.
 3. Track first divergent event, reduced size, minimizer runs and budget,
