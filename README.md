@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Taz33m/tracebook/main/docs/logo.png" alt="Tracebook" width="170" />
+  <img src="https://raw.githubusercontent.com/Taz33m/tracebook/main/docs/logo.png" alt="Tracebook logo: an open book of order-book rows, with one row out of line" width="150" />
 </p>
 
 <h1 align="center">Tracebook</h1>
