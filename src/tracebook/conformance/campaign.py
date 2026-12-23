@@ -9,7 +9,7 @@ import shutil
 import tempfile
 import uuid
 from dataclasses import dataclass, replace
-from decimal import Decimal
+from decimal import ROUND_DOWN, Decimal
 from numbers import Integral
 from pathlib import Path
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple, TypeVar, cast
@@ -153,7 +153,32 @@ _PROFILES: Mapping[str, CampaignProfile] = {
             "multiple-symbols",
         ),
     ),
+    "fifo-decimal-v1": CampaignProfile(
+        name="fifo-decimal-v1",
+        description=(
+            "The fifo-limit-v1 lifecycle with two-decimal quantities from 0.01 to 20,000.00."
+        ),
+        config=ConformanceConfig(matching_algorithm="fifo"),
+        order_types=(OrderType.LIMIT,),
+        capabilities=(
+            "limit-orders",
+            "fifo-price-time-priority",
+            "partial-fills",
+            "cancellation",
+            "reduction",
+            "replacement",
+            "book-clear",
+            "duplicate-active-order-id",
+            "inactive-lifecycle-request",
+            "multiple-symbols",
+        ),
+    ),
 }
+
+# Selected by name rather than by a CampaignProfile field: a new serialized field
+# would change the campaign ID of every existing profile.
+_DECIMAL_PROFILES = frozenset({"fifo-decimal-v1"})
+_CENT = Decimal("0.01")
 
 
 def campaign_profile_names() -> Tuple[str, ...]:
@@ -243,8 +268,29 @@ def _price(rng: _SplitMix64, profile: CampaignProfile) -> Decimal:
     return Decimal("100") + tick * Decimal(rng.choice((-2, -1, 0, 1, 2)))
 
 
-def _quantity(rng: _SplitMix64) -> Decimal:
+def _quantity(rng: _SplitMix64, profile: CampaignProfile) -> Decimal:
+    if profile.name in _DECIMAL_PROFILES:
+        return _CENT * (1 + rng.randbelow(2_000_000))
     return rng.choice((Decimal("0.5"), Decimal("1"), Decimal("2"), Decimal("3"), Decimal("5")))
+
+
+def _reduction(remaining: Decimal, profile: CampaignProfile) -> Decimal:
+    if profile.name in _DECIMAL_PROFILES:
+        return (remaining / 2).quantize(_CENT, rounding=ROUND_DOWN) or remaining
+    return remaining / 2 if remaining > Decimal("0.25") else remaining
+
+
+def _resized(rng: _SplitMix64, remaining: Decimal, profile: CampaignProfile) -> Decimal:
+    """Return the new quantity for a same-price replacement."""
+    if profile.name in _DECIMAL_PROFILES:
+        return _quantity(rng, profile)
+    return remaining / 2 if remaining > Decimal("0.25") else remaining + Decimal("0.5")
+
+
+def _upsized(rng: _SplitMix64, remaining: Decimal, profile: CampaignProfile) -> Decimal:
+    """Return the new quantity for a quantity-only replacement."""
+    drawn = _quantity(rng, profile)
+    return drawn if profile.name in _DECIMAL_PROFILES else remaining + drawn
 
 
 def _active_orders(state: BookState) -> Tuple[_ActiveOrder, ...]:
@@ -291,7 +337,7 @@ def _new_event(
         side=rng.choice((OrderSide.BUY, OrderSide.SELL)),
         order_type=order_type,
         price=price,
-        quantity=float(_quantity(rng)),
+        quantity=float(_quantity(rng, profile)),
         owner=1 + rng.randbelow(4),
         timestamp_ns=index,
     )
@@ -319,32 +365,22 @@ def _generated_event(
             timestamp_ns=index,
         )
     if roll < 75:
-        reduction = (
-            selected.remaining_quantity / 2
-            if selected.remaining_quantity > Decimal("0.25")
-            else selected.remaining_quantity
-        )
         return MarketEvent(
             op="reduce",
             symbol=selected.symbol,
             order_id=selected.order_id,
-            quantity=float(reduction),
+            quantity=float(_reduction(selected.remaining_quantity, profile)),
             timestamp_ns=index,
         )
     if roll < 87:
         mode = rng.randbelow(3)
         if mode == 0:
-            quantity = (
-                selected.remaining_quantity / 2
-                if selected.remaining_quantity > Decimal("0.25")
-                else selected.remaining_quantity + Decimal("0.5")
-            )
             return MarketEvent(
                 op="replace",
                 symbol=selected.symbol,
                 order_id=selected.order_id,
                 price=float(selected.price),
-                quantity=float(quantity),
+                quantity=float(_resized(rng, selected.remaining_quantity, profile)),
                 timestamp_ns=index,
             )
         if mode == 1:
@@ -359,7 +395,7 @@ def _generated_event(
             op="replace",
             symbol=selected.symbol,
             order_id=selected.order_id,
-            quantity=float(selected.remaining_quantity + _quantity(rng)),
+            quantity=float(_upsized(rng, selected.remaining_quantity, profile)),
             timestamp_ns=index,
         )
     if roll < 92:

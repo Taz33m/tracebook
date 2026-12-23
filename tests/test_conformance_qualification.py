@@ -30,6 +30,7 @@ def test_qualification_v1_selects_only_cases_inside_the_declared_profile():
         "tick-grid",
         "deep-cancellation",
     )
+    assert qualification_case_names("fifo-decimal-v1") == qualification_case_names("fifo-limit-v1")
     assert qualification_case_names("fifo-full-v1") == (
         "fifo-lifecycle",
         "order-instructions",
