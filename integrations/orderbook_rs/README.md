@@ -129,7 +129,8 @@ That deterministic 1,000-event campaign is conformant with campaign ID
 
 The adapter also qualifies for `fifo-decimal-v1`, which uses two-decimal
 quantities up to 20,000.00. With seed `42` and 25 traces of 200 events it passes
-3/3 fixed cases, 25/25 traces and 10/10 capabilities. The qualification ID is
+3/3 fixed cases, 25/25 traces and 10/10 capabilities. With the 0.7.4 reference
+version the qualification ID is
 `sha256:38c71936e8f8ce018d0311f5c856c62d1316ac99a80d280b088d50a0991abec9`
 and the campaign ID is
 `sha256:65451ec20feefb54f74f2f7e194170ab6b77ff0e5f2a7370ba91d1219827dbf6`.

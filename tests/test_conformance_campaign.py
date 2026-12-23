@@ -3,7 +3,7 @@ import shlex
 import shutil
 import sys
 import threading
-from decimal import Decimal
+from decimal import Context, Decimal, Inexact, localcontext
 from xml.etree import ElementTree
 from pathlib import Path
 
@@ -153,6 +153,18 @@ def test_decimal_profile_reductions_are_half_or_everything_in_whole_cents():
             reductions += 1
         adapter.apply(event, index)
     assert reductions > 100
+
+
+@pytest.mark.parametrize("remaining,reduction", [("0.01", "0.01"), ("0.03", "0.01"), ("5", "2.5")])
+def test_decimal_profile_never_reduces_by_zero(remaining, reduction):
+    profile = get_campaign_profile("fifo-decimal-v1")
+    assert campaign_module._reduction(Decimal(remaining), profile) == Decimal(reduction)
+
+
+def test_decimal_profile_ignores_the_callers_decimal_context():
+    expected = generate_campaign_trace("fifo-decimal-v1", 42, 200)
+    with localcontext(Context(prec=6, traps=[Inexact])):
+        assert generate_campaign_trace("fifo-decimal-v1", 42, 200) == expected
 
 
 def test_full_fifo_profile_generates_every_instruction_type():

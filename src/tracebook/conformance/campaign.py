@@ -9,7 +9,7 @@ import shutil
 import tempfile
 import uuid
 from dataclasses import dataclass, replace
-from decimal import ROUND_DOWN, Decimal
+from decimal import Context, Decimal
 from numbers import Integral
 from pathlib import Path
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple, TypeVar, cast
@@ -179,6 +179,8 @@ _PROFILES: Mapping[str, CampaignProfile] = {
 # would change the campaign ID of every existing profile.
 _DECIMAL_PROFILES = frozenset({"fifo-decimal-v1"})
 _CENT = Decimal("0.01")
+# A private context, so a caller's precision cannot change a published workload.
+_CENT_CONTEXT = Context(prec=50)
 
 
 def campaign_profile_names() -> Tuple[str, ...]:
@@ -270,24 +272,29 @@ def _price(rng: _SplitMix64, profile: CampaignProfile) -> Decimal:
 
 def _quantity(rng: _SplitMix64, profile: CampaignProfile) -> Decimal:
     if profile.name in _DECIMAL_PROFILES:
-        return _CENT * (1 + rng.randbelow(2_000_000))
+        return _CENT_CONTEXT.multiply(_CENT, 1 + rng.randbelow(2_000_000))
     return rng.choice((Decimal("0.5"), Decimal("1"), Decimal("2"), Decimal("3"), Decimal("5")))
 
 
 def _reduction(remaining: Decimal, profile: CampaignProfile) -> Decimal:
     if profile.name in _DECIMAL_PROFILES:
-        return (remaining / 2).quantize(_CENT, rounding=ROUND_DOWN) or remaining
+        cents = _CENT_CONTEXT.divide_int(remaining, Decimal("0.02"))
+        return _CENT_CONTEXT.multiply(cents, _CENT) or remaining
     return remaining / 2 if remaining > Decimal("0.25") else remaining
 
 
-def _resized(rng: _SplitMix64, remaining: Decimal, profile: CampaignProfile) -> Decimal:
+def _same_price_replacement(
+    rng: _SplitMix64, remaining: Decimal, profile: CampaignProfile
+) -> Decimal:
     """Return the new quantity for a same-price replacement."""
     if profile.name in _DECIMAL_PROFILES:
         return _quantity(rng, profile)
     return remaining / 2 if remaining > Decimal("0.25") else remaining + Decimal("0.5")
 
 
-def _upsized(rng: _SplitMix64, remaining: Decimal, profile: CampaignProfile) -> Decimal:
+def _quantity_only_replacement(
+    rng: _SplitMix64, remaining: Decimal, profile: CampaignProfile
+) -> Decimal:
     """Return the new quantity for a quantity-only replacement."""
     drawn = _quantity(rng, profile)
     return drawn if profile.name in _DECIMAL_PROFILES else remaining + drawn
@@ -380,7 +387,7 @@ def _generated_event(
                 symbol=selected.symbol,
                 order_id=selected.order_id,
                 price=float(selected.price),
-                quantity=float(_resized(rng, selected.remaining_quantity, profile)),
+                quantity=float(_same_price_replacement(rng, selected.remaining_quantity, profile)),
                 timestamp_ns=index,
             )
         if mode == 1:
@@ -395,7 +402,7 @@ def _generated_event(
             op="replace",
             symbol=selected.symbol,
             order_id=selected.order_id,
-            quantity=float(_upsized(rng, selected.remaining_quantity, profile)),
+            quantity=float(_quantity_only_replacement(rng, selected.remaining_quantity, profile)),
             timestamp_ns=index,
         )
     if roll < 92:

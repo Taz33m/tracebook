@@ -37,8 +37,9 @@ tracebook-conformance qualify \
 The frozen run produces 3/3 passing fixed cases, 25/25 conformant generated
 traces, 10/10 covered capabilities, and 28 candidate process runs.
 
-The same command with `--profile fifo-decimal-v1` uses two-decimal quantities up
-to 20,000.00 and gives the same counts. Its qualification ID is
+The same command with `--profile fifo-decimal-v1` and a new `--output-dir` uses
+two-decimal quantities up to 20,000.00 and gives the same counts. With the 0.7.4
+reference version its qualification ID is
 `sha256:8185c5979d61f671ceae40b1d7e2d33156b51e8184bfff06cddbd3fad27553e2`
 and its campaign ID is
 `sha256:65451ec20feefb54f74f2f7e194170ab6b77ff0e5f2a7370ba91d1219827dbf6`.
