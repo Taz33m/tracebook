@@ -7,6 +7,10 @@ The project follows [Keep a Changelog](https://keepachangelog.com/) conventions.
 ## Unreleased
 
 - Added an exact FIFO specification that checks the reference engine in CI.
+- Added the `fifo-decimal-v1` campaign profile, with two-decimal quantities from
+  0.01 to 20,000.00. It exposes binary rounding residue that the other profiles
+  cannot. The maintained `intrepidkarthi/orderbook`, `gocronx/matcher` and
+  `orderbook-rs` adapters qualify for it. Existing profiles are unchanged.
 - Fixed `replace_order` when the new price rounds to a non-positive tick or
   overflows. The original order lost its queue priority and the call raised. It
   now returns a rejected result and leaves the book unchanged. This affects

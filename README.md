@@ -174,6 +174,7 @@ behavior, so seeds and campaign hashes remain reproducible.
 | Profile | Contract |
 | --- | --- |
 | `fifo-limit-v1` | FIFO limit orders, partial fills, cancel, reduce, replace, clear, duplicates, inactive requests, and multiple symbols |
+| `fifo-decimal-v1` | `fifo-limit-v1` with two-decimal quantities from 0.01 to 20,000.00 |
 | `fifo-full-v1` | `fifo-limit-v1` plus market, IOC, and FOK instructions |
 | `fifo-partial-fill-v1` | Portable FIFO lifecycle plus the real partial-fill continuation probe |
 | Bundled suite v2 (current default) | Nine adversarial fixtures covering FIFO, instructions, encounter-based STP, tick grids, deep cancellation, multiple symbols, and pro-rata |
@@ -342,6 +343,19 @@ The bundled Python engine is intentionally small and inspectable. It supports:
 
 It is the executable oracle for declared Tracebook profiles, not a production
 exchange engine.
+
+## Who Checks The Reference?
+
+A second, much smaller implementation. The
+[exact FIFO specification](https://github.com/Taz33m/tracebook/blob/main/src/tracebook/conformance/exact_spec.py)
+restates the written contract in about 100 lines, using decimals and plain lists
+and none of the engine's matching code. CI replays every campaign profile and
+separately generated traces through both, and confirms that planted engine
+defects are caught.
+
+It covers FIFO, not pro-rata. The same project wrote both, so a shared misreading
+of the contract could pass, and agreement on tested traces is evidence rather
+than proof. [Read how disagreements are settled](https://github.com/Taz33m/tracebook/blob/main/docs/conformance.md#checking-the-reference).
 
 ## Additional Workbench Tools
 

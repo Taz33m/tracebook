@@ -50,6 +50,7 @@ body:
       label: Profile attempted
       options:
         - fifo-limit-v1
+        - fifo-decimal-v1
         - fifo-full-v1
         - fifo-partial-fill-v1
         - Unsure which profile applies
