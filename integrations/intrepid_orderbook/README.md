@@ -97,7 +97,7 @@ The passing proof IDs are:
   campaign `sha256:59d70645ff13f12fa4af23af69631714df22ef5f25cd1104b0c1124f98f71f6a`;
 - FIFO partial-fill qualification `sha256:08bf641bfa57da1892d744c08bca0be00f5ac1ade580ae8fcf7f195f0fcad6eb`,
   campaign `sha256:297f895b99ac26f92287ababd1dcc25b68b0be98787e9b9d814d5cd241769cf9`;
-- FIFO decimal qualification `sha256:08a2a324569f22537a22566a1962f9978fde86437a5cb0b84098d16f215602a3`,
+- `fifo-decimal-v1` qualification `sha256:08a2a324569f22537a22566a1962f9978fde86437a5cb0b84098d16f215602a3`,
   campaign `sha256:65451ec20feefb54f74f2f7e194170ab6b77ff0e5f2a7370ba91d1219827dbf6`.
 
 The nine-case standard suite passes 6/9 cases. All three stopped cases reach

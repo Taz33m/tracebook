@@ -348,8 +348,8 @@ exchange engine.
 
 A second, much smaller implementation. The
 [exact FIFO specification](https://github.com/Taz33m/tracebook/blob/main/src/tracebook/conformance/exact_spec.py)
-restates the written contract in about 100 lines, using decimals and plain lists
-and none of the engine's matching code. CI replays every campaign profile and
+restates the written contract using exact decimals and plain lists, and none of
+the engine's matching code. CI replays every campaign profile and
 separately generated traces through both, and confirms that planted engine
 defects are caught.
 

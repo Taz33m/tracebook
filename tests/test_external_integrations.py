@@ -1,4 +1,5 @@
 import importlib.util
+import re
 import sys
 from pathlib import Path
 
@@ -263,10 +264,15 @@ def test_maintained_adapters_qualify_on_decimal_quantities(
     workflow = (ROOT / ".github" / "workflows" / f"{workflow_name}.yml").read_text(encoding="utf-8")
     readme = (integration / "README.md").read_text(encoding="utf-8")
 
-    assert "--profile fifo-decimal-v1" in workflow
-    for proof_id in (qualification_id, campaign_id):
-        assert proof_id in workflow
-        assert proof_id in readme
+    step = workflow.split("- name: Qualify fifo-decimal-v1\n", 1)[1].split("\n      - ", 1)[0]
+    assert "--profile fifo-decimal-v1" in step
+    assert f'assert report["qualification_id"] == "{qualification_id}"' in step
+    assert f'assert report["campaign"]["campaign_id"] == "{campaign_id}"' in step
+
+    claims = [claim for claim in re.split(r"\n\n|\n- ", readme) if qualification_id in claim]
+    assert len(claims) == 1
+    assert "fifo-decimal-v1" in claims[0]
+    assert campaign_id in claims[0]
 
 
 def test_native_adapters_share_one_rust_protocol_contract():
