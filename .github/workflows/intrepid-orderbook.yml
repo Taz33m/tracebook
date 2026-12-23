@@ -152,6 +152,34 @@ jobs:
           assert report["campaign"]["semantic_coverage"]["coverage_ratio"] == 1.0
           PY
 
+      - name: Qualify fifo-decimal-v1
+        run: |
+          tracebook-conformance qualify \
+            --profile fifo-decimal-v1 \
+            --seed 42 \
+            --traces 25 \
+            --events-per-trace 200 \
+            --max-minimize-runs 100 \
+            --candidate-cmd "$ADAPTER" \
+            --output-dir "$REPORT_ROOT/fifo-decimal"
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          report = json.loads(
+              (Path(os.environ["REPORT_ROOT"]) / "fifo-decimal" / "qualification.json").read_text()
+          )
+          assert report["qualified"] is True
+          assert report["qualification_id"] == "sha256:08a2a324569f22537a22566a1962f9978fde86437a5cb0b84098d16f215602a3"
+          assert report["campaign"]["campaign_id"] == "sha256:65451ec20feefb54f74f2f7e194170ab6b77ff0e5f2a7370ba91d1219827dbf6"
+          assert report["candidate_runs"] == 28
+          assert report["suite"]["report"]["conformant_cases"] == 3
+          assert report["campaign"]["completed_traces"] == 25
+          assert report["campaign"]["generated_events"] == 5000
+          assert report["campaign"]["semantic_coverage"]["coverage_ratio"] == 1.0
+          PY
+
       - name: Regenerate the full-profile FOK divergence
         run: |
           set +e

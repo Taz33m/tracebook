@@ -81,13 +81,14 @@ arithmetic limits including rejection without replacing an existing order.
 
 ## Qualification Results
 
-Using Tracebook 0.6.0, generator version 2, seed `42`, 25 traces of 200 events,
-and the pinned candidate:
+Using Tracebook 0.6.0 unless noted, generator version 2, seed `42`, 25 traces of
+200 events, and the pinned candidate:
 
 | Profile | Fixed | Generated | Events | Coverage | Result |
 | --- | ---: | ---: | ---: | ---: | --- |
 | `fifo-limit-v1` | 3/3 | 25/25 | 5,000 | 10/10 | pass |
 | `fifo-partial-fill-v1` | 3/3 | 25/25 | 5,000 | 10/10 | pass |
+| `fifo-decimal-v1` (0.7.4 plus the unreleased profile) | 3/3 | 25/25 | 5,000 | 10/10 | pass |
 | `fifo-full-v1` | 4/5 | stopped at trace 1, event 7 | 7 before stop | n/a | expected divergence |
 
 The passing proof IDs are:
@@ -95,7 +96,9 @@ The passing proof IDs are:
 - FIFO limit qualification `sha256:f8db775baabe7e665d45bbb920a67e43d405acf445de4951617df68ffa24eb69`,
   campaign `sha256:59d70645ff13f12fa4af23af69631714df22ef5f25cd1104b0c1124f98f71f6a`;
 - FIFO partial-fill qualification `sha256:08bf641bfa57da1892d744c08bca0be00f5ac1ade580ae8fcf7f195f0fcad6eb`,
-  campaign `sha256:297f895b99ac26f92287ababd1dcc25b68b0be98787e9b9d814d5cd241769cf9`.
+  campaign `sha256:297f895b99ac26f92287ababd1dcc25b68b0be98787e9b9d814d5cd241769cf9`;
+- FIFO decimal qualification `sha256:08a2a324569f22537a22566a1962f9978fde86437a5cb0b84098d16f215602a3`,
+  campaign `sha256:65451ec20feefb54f74f2f7e194170ab6b77ff0e5f2a7370ba91d1219827dbf6`.
 
 The nine-case standard suite passes 6/9 cases. All three stopped cases reach
 the same exact difference: an unfillable FOK is `applied` with no reason in the

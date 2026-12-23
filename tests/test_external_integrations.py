@@ -236,6 +236,39 @@ def test_intrepid_orderbook_is_pinned_qualified_and_retains_the_fok_boundary():
     assert (INTREPID_INTEGRATION / "regressions" / "fok-rejection-failure.json").is_file()
 
 
+@pytest.mark.parametrize(
+    "workflow_name,integration,qualification_id",
+    [
+        (
+            "intrepid-orderbook",
+            INTREPID_INTEGRATION,
+            "sha256:08a2a324569f22537a22566a1962f9978fde86437a5cb0b84098d16f215602a3",
+        ),
+        (
+            "gocronx-matcher",
+            GOCRONX_INTEGRATION,
+            "sha256:8185c5979d61f671ceae40b1d7e2d33156b51e8184bfff06cddbd3fad27553e2",
+        ),
+        (
+            "orderbook-rs",
+            RUST_INTEGRATION,
+            "sha256:38c71936e8f8ce018d0311f5c856c62d1316ac99a80d280b088d50a0991abec9",
+        ),
+    ],
+)
+def test_maintained_adapters_qualify_on_decimal_quantities(
+    workflow_name, integration, qualification_id
+):
+    campaign_id = "sha256:65451ec20feefb54f74f2f7e194170ab6b77ff0e5f2a7370ba91d1219827dbf6"
+    workflow = (ROOT / ".github" / "workflows" / f"{workflow_name}.yml").read_text(encoding="utf-8")
+    readme = (integration / "README.md").read_text(encoding="utf-8")
+
+    assert "--profile fifo-decimal-v1" in workflow
+    for proof_id in (qualification_id, campaign_id):
+        assert proof_id in workflow
+        assert proof_id in readme
+
+
 def test_native_adapters_share_one_rust_protocol_contract():
     shared_source = (RUST_PROTOCOL / "src" / "lib.rs").read_text(encoding="utf-8")
     shared_server = (RUST_PROTOCOL / "src" / "server.rs").read_text(encoding="utf-8")
