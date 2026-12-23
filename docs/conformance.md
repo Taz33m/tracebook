@@ -149,6 +149,7 @@ pro-rata or self-trade-prevention behavior it did not claim.
 | Profile | Fixed cases selected by qualification contract v1 |
 | --- | --- |
 | `fifo-limit-v1` | `fifo-lifecycle`, `tick-grid`, `deep-cancellation` |
+| `fifo-decimal-v1` | The same cases as `fifo-limit-v1` |
 | `fifo-full-v1` | The limit cases plus `order-instructions` and `multi-symbol` |
 | `fifo-partial-fill-v1` | The limit cases; the generated campaign supplies the distinct continuation probe |
 
@@ -308,6 +309,7 @@ public reproducibility boundary:
 | Profile | Generated surface |
 | --- | --- |
 | `fifo-limit-v1` | FIFO limit orders, partial fills, cancel, reduce, replace, clear, duplicate active IDs, inactive lifecycle requests, multiple symbols, and a structured queue-priority probe |
+| `fifo-decimal-v1` | Everything in `fifo-limit-v1`, with quantities drawn from 0.01 to 20,000.00 in steps of 0.01 |
 | `fifo-full-v1` | Everything in `fifo-limit-v1`, plus market, IOC, and FOK instructions |
 | `fifo-partial-fill-v1` | The `fifo-limit-v1` lifecycle surface with a four-event probe that verifies a partially filled maker keeps priority over a later maker |
 
@@ -351,6 +353,13 @@ quantity increase receives a fresh insertion sequence. Tracebook locks that
 guarantee with a native snapshot-and-next-trade regression. Any future profile
 that adds upsize still needs a new versioned capability contract and portable
 regression rather than silently changing `fifo-limit-v1` traces and hashes.
+
+`fifo-decimal-v1` keeps the `fifo-limit-v1` capability boundary, event mix and
+priority probe, and changes only the sizes. The other profiles use sizes that
+binary floats represent exactly, such as `0.5` and `3`, so an engine with float
+residue passes them. A reduction takes half the remaining quantity, rounded down
+to `0.01`, or all of it when only `0.01` remains. A replacement that sets a
+quantity draws a fresh one.
 
 Generator version 2 specifies SplitMix64 independently of Python's `random`
 module and adds a five-event FIFO priority probe in an isolated symbol. Its end
@@ -490,6 +499,29 @@ Stable rejection codes in protocol version 1 are:
 The optional human-readable rejection `message` is retained in reports but is
 not compared. This avoids requiring a Rust or Java engine to reproduce Python
 exception text.
+
+## Checking The Reference
+
+[`exact_spec.py`](../src/tracebook/conformance/exact_spec.py) is a second
+implementation of the FIFO rules above. It favors being read over being fast:
+quantities are exact decimals, each book is one list in arrival order, and a
+test forbids it from importing the engine. CI compares it with the reference on:
+
+- every campaign profile;
+- traces whose events are chosen from the specification's own state, covering all
+  four order types, all three self-trade policies, small, large and twelve-place
+  quantities, off-grid prices, and prices that round to zero;
+- traces with a defect planted in the reference, which must be caught.
+
+When the two disagree, this document decides which is wrong. If it is silent or
+ambiguous, clarify it first, in the same pull request, then fix the wrong side.
+Never change the specification only to make CI pass.
+
+The specification refuses pro-rata, because this document does not define
+pro-rata rounding precisely enough to restate independently, and it refuses
+quantities finer than twelve decimal places. The same project wrote the contract,
+the reference and the specification, so a shared misreading would pass. Agreement
+on tested traces is evidence, not proof.
 
 ## Protocol Version 1
 

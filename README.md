@@ -174,6 +174,7 @@ behavior, so seeds and campaign hashes remain reproducible.
 | Profile | Contract |
 | --- | --- |
 | `fifo-limit-v1` | FIFO limit orders, partial fills, cancel, reduce, replace, clear, duplicates, inactive requests, and multiple symbols |
+| `fifo-decimal-v1` | `fifo-limit-v1` with two-decimal quantities from 0.01 to 20,000.00 (on `main`; not in 0.7.4) |
 | `fifo-full-v1` | `fifo-limit-v1` plus market, IOC, and FOK instructions |
 | `fifo-partial-fill-v1` | Portable FIFO lifecycle plus the real partial-fill continuation probe |
 | Bundled suite v2 (current default) | Nine adversarial fixtures covering FIFO, instructions, encounter-based STP, tick grids, deep cancellation, multiple symbols, and pro-rata |
@@ -250,9 +251,9 @@ the canonical protocol.
 
 | Candidate | Native surface | Evidence |
 | --- | --- | --- |
-| [`intrepidkarthi/orderbook` v0.26.0](https://github.com/Taz33m/tracebook/tree/main/integrations/intrepid_orderbook) | Go submitted-order CLOB using native process, cancel, reduce, replace, FIFO/pro-rata, STP, trades, and resting-order inspection | `fifo-limit-v1` and `fifo-partial-fill-v1` each pass 3/3 fixed cases, 25/25 generated traces, 5,000 events, and 10/10 capabilities; one native unfillable-FOK rejection is retained as the explicit `fifo-full-v1` contract difference |
-| [`orderbook-rs` 0.12.0](https://github.com/Taz33m/tracebook/tree/main/integrations/orderbook_rs) | Rust FIFO lifecycle, market/IOC/FOK, STP, deterministic trade IDs, consumption-order queue snapshots | Conformant generated FIFO campaign; `7/9` standard cases with pro-rata and one STP policy difference explicit; semantics reviewed in upstream [issue #203](https://github.com/joaquinbejar/OrderBook-rs/issues/203) and Tracebook [issue #57](https://github.com/Taz33m/tracebook/issues/57) |
-| [`gocronx/matcher` 0.2.0](https://github.com/Taz33m/tracebook/tree/main/integrations/gocronx_matcher) | Pinned Rust FIFO limit lifecycle over native events and snapshot format v1 | `fifo-limit-v1` qualification passes 3/3 fixed cases, 25/25 generated traces, and 10/10 capabilities; upstream observation and replacement questions remain explicitly pending in [issue #7](https://github.com/gocronx/matcher/issues/7) |
+| [`intrepidkarthi/orderbook` v0.26.0](https://github.com/Taz33m/tracebook/tree/main/integrations/intrepid_orderbook) | Go submitted-order CLOB using native process, cancel, reduce, replace, FIFO/pro-rata, STP, trades, and resting-order inspection | `fifo-limit-v1`, `fifo-partial-fill-v1` and `fifo-decimal-v1` each pass 3/3 fixed cases, 25/25 generated traces, 5,000 events, and 10/10 capabilities; one native unfillable-FOK rejection is retained as the explicit `fifo-full-v1` contract difference |
+| [`orderbook-rs` 0.12.0](https://github.com/Taz33m/tracebook/tree/main/integrations/orderbook_rs) | Rust FIFO lifecycle, market/IOC/FOK, STP, deterministic trade IDs, consumption-order queue snapshots | Conformant generated FIFO campaign; `fifo-limit-v1` and `fifo-decimal-v1` qualify; `7/9` standard cases with pro-rata and one STP policy difference explicit; semantics reviewed in upstream [issue #203](https://github.com/joaquinbejar/OrderBook-rs/issues/203) and Tracebook [issue #57](https://github.com/Taz33m/tracebook/issues/57) |
+| [`gocronx/matcher` 0.2.0](https://github.com/Taz33m/tracebook/tree/main/integrations/gocronx_matcher) | Pinned Rust FIFO limit lifecycle over native events and snapshot format v1 | `fifo-limit-v1` and `fifo-decimal-v1` each pass 3/3 fixed cases, 25/25 generated traces, and 10/10 capabilities; upstream observation and replacement questions remain explicitly pending in [issue #7](https://github.com/gocronx/matcher/issues/7) |
 | Historical `orderbook-rs` issue #88 | Exact affected Rust dependency behind an opt-in Cargo feature | Flash sequence `15738` and generated event `173` independently reduce to four-event regressions |
 | `faulty-orderbook-adapter` | Real Rust engine plus one documented injected queue-priority fault | Synthetic negative control reduced from event `173` to five causal events |
 | [PythonMatchingEngine](https://github.com/Taz33m/tracebook/tree/main/integrations/python_matching_engine) | Pinned FIFO limit lifecycle, cancellation, reduction, replacement, clear, and queue snapshots | Compatible trace passes; unsupported instructions, STP, tick grid, and pro-rata remain visible differences |
@@ -342,6 +343,19 @@ The bundled Python engine is intentionally small and inspectable. It supports:
 
 It is the executable oracle for declared Tracebook profiles, not a production
 exchange engine.
+
+## Who Checks The Reference?
+
+A second, much smaller implementation. The
+[exact FIFO specification](https://github.com/Taz33m/tracebook/blob/main/src/tracebook/conformance/exact_spec.py)
+restates the written contract using exact decimals and plain lists, and none of
+the engine's matching code. CI replays every campaign profile and
+separately generated traces through both, and confirms that planted engine
+defects are caught.
+
+It covers FIFO, not pro-rata. The same project wrote both, so a shared misreading
+of the contract could pass, and agreement on tested traces is evidence rather
+than proof. [Read how disagreements are settled](https://github.com/Taz33m/tracebook/blob/main/docs/conformance.md#checking-the-reference).
 
 ## Additional Workbench Tools
 

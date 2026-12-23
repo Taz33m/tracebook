@@ -5,7 +5,11 @@ from decimal import Context, localcontext
 import pytest
 
 from tests.exact_spec_workloads import BUY, KINDS, SELL, new, spec_trace
-from tracebook.conformance.campaign import generate_campaign_trace, get_campaign_profile
+from tracebook.conformance.campaign import (
+    campaign_profile_names,
+    generate_campaign_trace,
+    get_campaign_profile,
+)
 from tracebook.conformance.compare import run_conformance
 from tracebook.conformance.exact_spec import ExactSpecAdapter
 from tracebook.conformance.model import ConformanceConfig
@@ -22,7 +26,7 @@ def assert_agreement(events, config=None):
     assert report.compared_events == len(events)
 
 
-@pytest.mark.parametrize("profile", ["fifo-limit-v1", "fifo-full-v1", "fifo-partial-fill-v1"])
+@pytest.mark.parametrize("profile", campaign_profile_names())
 def test_reference_agrees_on_campaign_profiles(profile):
     config = get_campaign_profile(profile).config
     for seed in range(5):

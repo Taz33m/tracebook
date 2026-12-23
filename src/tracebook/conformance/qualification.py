@@ -38,6 +38,11 @@ _PROFILE_CASES: Mapping[str, Tuple[str, ...]] = {
         "tick-grid",
         "deep-cancellation",
     ),
+    "fifo-decimal-v1": (
+        "fifo-lifecycle",
+        "tick-grid",
+        "deep-cancellation",
+    ),
     "fifo-full-v1": (
         "fifo-lifecycle",
         "order-instructions",

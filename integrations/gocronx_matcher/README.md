@@ -9,9 +9,10 @@ Framing, protocol validation, and canonical state hashing come from the shared
 [`rust_protocol`](../rust_protocol) crate. This crate contains only the matcher
 translation boundary and engine-specific state reconstruction.
 
-The adapter qualifies for `fifo-limit-v1`: FIFO limit orders, partial fills,
-cancellation, quantity reduction, priority-losing replacement, clear, duplicate
-active IDs, inactive lifecycle requests, and independent symbol books.
+The adapter qualifies for `fifo-limit-v1` and `fifo-decimal-v1`: FIFO limit orders,
+partial fills, cancellation, quantity reduction, priority-losing replacement,
+clear, duplicate active IDs, inactive lifecycle requests, and independent symbol
+books.
 
 ## Reproduce The Qualification
 
@@ -35,6 +36,13 @@ tracebook-conformance qualify \
 
 The frozen run produces 3/3 passing fixed cases, 25/25 conformant generated
 traces, 10/10 covered capabilities, and 28 candidate process runs.
+
+The same command with `--profile fifo-decimal-v1` and a new `--output-dir` uses
+two-decimal quantities up to 20,000.00 and gives the same counts. With the 0.7.4
+reference version its qualification ID is
+`sha256:8185c5979d61f671ceae40b1d7e2d33156b51e8184bfff06cddbd3fad27553e2`
+and its campaign ID is
+`sha256:65451ec20feefb54f74f2f7e194170ab6b77ff0e5f2a7370ba91d1219827dbf6`.
 
 ## Translation Boundary
 
@@ -82,8 +90,8 @@ those assumptions into promises about future upstream releases.
 
 ## Scope
 
-The public qualification claim is only `fifo-limit-v1`. The adapter can translate
-MARKET, IOC, and FOK submissions, but `fifo-full-v1` is not part of this evidence
-bundle. `matcher` has no pro-rata or Tracebook STP policy surface, so those
+The public qualification claims are only `fifo-limit-v1` and `fifo-decimal-v1`. The
+adapter can translate MARKET, IOC, and FOK submissions, but `fifo-full-v1` is not
+part of this evidence bundle. `matcher` has no pro-rata or Tracebook STP policy surface, so those
 profiles are rejected during the protocol handshake rather than silently
 approximated.

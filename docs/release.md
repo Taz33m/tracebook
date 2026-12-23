@@ -19,7 +19,9 @@ See the [0.7.4 notes](releases/0.7.4.md) for this release and the
 6. Rerun the pinned Rust and Go qualifications with the release candidate.
    The qualification ID includes the Tracebook reference version. Compare the
    full reports with the previous release before updating the expected IDs in
-   the integration workflows and their tests.
+   the integration workflows, their tests, and the integration READMEs, which
+   name the reference version. Remove any "not in" version note from the README
+   profile table once the profile ships.
 
 ## Local Verification
 

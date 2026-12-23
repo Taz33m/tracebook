@@ -3,6 +3,7 @@ import shlex
 import shutil
 import sys
 import threading
+from decimal import Context, Decimal, Inexact, localcontext
 from xml.etree import ElementTree
 from pathlib import Path
 
@@ -21,6 +22,7 @@ from tracebook.conformance import (
     ReferenceEngineAdapter,
     campaign_profile_names,
     generate_campaign_trace,
+    get_campaign_profile,
     is_partial_fill_priority_probe,
     is_queue_priority_probe,
     run_campaign,
@@ -29,6 +31,7 @@ from tracebook.conformance import (
 )
 from tracebook.conformance.cli import main
 from tracebook.conformance.model import trace_sha256
+from tracebook.conformance.semantic_coverage import measure_semantic_coverage
 from tracebook.core.order import OrderType
 from tracebook.events import load_market_events
 
@@ -93,6 +96,7 @@ def test_campaign_generator_is_versioned_deterministic_and_stateful():
 
     assert CAMPAIGN_GENERATOR_VERSION == 2
     assert campaign_profile_names() == (
+        "fifo-decimal-v1",
         "fifo-full-v1",
         "fifo-limit-v1",
         "fifo-partial-fill-v1",
@@ -109,6 +113,58 @@ def test_campaign_generator_is_versioned_deterministic_and_stateful():
     assert {event.op for event in first} >= {"new", "cancel", "reduce", "replace", "clear"}
     assert all(event.op != "update" for event in first)
     assert {event.order_type for event in first if event.op == "new"} == {OrderType.LIMIT}
+
+
+def test_decimal_profile_has_the_limit_contract_with_realistic_quantities():
+    profile = get_campaign_profile("fifo-decimal-v1")
+    declared, limit = profile.to_dict(), get_campaign_profile("fifo-limit-v1").to_dict()
+    assert declared.keys() == limit.keys()
+    assert {key for key in limit if declared[key] != limit[key]} == {"name", "description"}
+
+    traces = [generate_campaign_trace(profile, seed, 200) for seed in range(5)]
+    events = [event for trace in traces for event in trace if "PROBE" not in event.symbol]
+    quantities = [Decimal(repr(event.quantity)) for event in events if event.quantity is not None]
+    assert all(Decimal("0.01") <= quantity <= 20_000 for quantity in quantities)
+    assert all(quantity == round(quantity, 2) for quantity in quantities)
+    assert sum(quantity > 1_000 and quantity % 1 != 0 for quantity in quantities) > 400
+    prices = {event.price for event in events if event.price is not None}
+    assert prices == {99.98, 99.99, 100.0, 100.01, 100.02}
+    coverage = measure_semantic_coverage(traces, profile.config, profile.capabilities)
+    assert coverage.to_dict()["coverage_ratio"] == 1.0
+    assert trace_sha256(generate_campaign_trace(profile, 42, 80)) == (
+        "sha256:340c3dbb1d11408e111f3c2b39875443ad8075bd27f7d977e6bdb37a094a2423"
+    )
+
+
+def test_decimal_profile_reductions_are_half_or_everything_in_whole_cents():
+    adapter = ReferenceEngineAdapter(ConformanceConfig())
+    reductions = 0
+    for index, event in enumerate(generate_campaign_trace("fifo-decimal-v1", 3, 2_000), 1):
+        if event.op == "reduce" and "PROBE" not in event.symbol:
+            remaining = next(
+                Decimal(order.remaining_quantity)
+                for book in adapter.snapshot().books
+                if book.symbol == event.symbol
+                for order in book.bids + book.asks
+                if order.order_id == event.order_id
+            )
+            half = remaining // Decimal("0.02") * Decimal("0.01")
+            assert Decimal(repr(event.quantity)) == (half or remaining)
+            reductions += 1
+        adapter.apply(event, index)
+    assert reductions > 100
+
+
+@pytest.mark.parametrize("remaining,reduction", [("0.01", "0.01"), ("0.03", "0.01"), ("5", "2.5")])
+def test_decimal_profile_never_reduces_by_zero(remaining, reduction):
+    profile = get_campaign_profile("fifo-decimal-v1")
+    assert campaign_module._reduction(Decimal(remaining), profile) == Decimal(reduction)
+
+
+def test_decimal_profile_ignores_the_callers_decimal_context():
+    expected = generate_campaign_trace("fifo-decimal-v1", 42, 200)
+    with localcontext(Context(prec=6, traps=[Inexact])):
+        assert generate_campaign_trace("fifo-decimal-v1", 42, 200) == expected
 
 
 def test_full_fifo_profile_generates_every_instruction_type():
