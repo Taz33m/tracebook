@@ -85,14 +85,27 @@ def pointer(key: str) -> str:
     return "/" + key.replace("~", "~0").replace("/", "~1")
 
 
-def walk(row: dict[str, Any], parent: str = "") -> Iterator[tuple[str, Any]]:
+def walk(
+    row: dict[str, Any],
+    parent: str = "",
+    *,
+    paths: dict[tuple[str, str], str] | None = None,
+) -> Iterator[tuple[str, Any]]:
     """Keep arrays opaque. An order command must correspond to one row."""
+    if paths is None:
+        paths = {}
     for key, value in row.items():
-        path = parent + pointer(key)
-        _validate_path(path)
+        # Keep validated field names only, bounded by the same shape budget.
+        # The same leaf under a different parent still needs its own validation.
+        identity = (parent, key)
+        path = paths.get(identity)
+        if path is None:
+            path = _validate_path(parent + pointer(key))
+            if len(paths) < MAX_FIELDS:
+                paths[identity] = path
         yield path, value
         if isinstance(value, dict):
-            yield from walk(value, path)
+            yield from walk(value, path, paths=paths)
 
 
 def label(value: object) -> str | int:

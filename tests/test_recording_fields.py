@@ -46,3 +46,22 @@ def test_reviewed_pointers_compile_before_reading_and_preserve_escaped_diagnosti
     assert [next(events).symbol for _ in range(3)] == ["X", "X", "X"]
     with pytest.raises(RecordingError, match=r"line 4: clear.symbol \(/~0name/\): missing"):
         next(events)
+
+
+def test_discovery_cache_contains_only_bounded_paths_and_keeps_parents_distinct():
+    from tracebook.recording._fields import MAX_FIELDS
+
+    paths = {}
+    for value in ("private", "later"):
+        row = {"order/id": 1, "order": {"id": 2}, "trade": {"id": value}}
+        fields = dict(walk(row, paths=paths))
+        assert fields["/order~1id"] == 1
+        assert fields["/order/id"] == 2
+        assert fields["/trade/id"] == value
+    assert len(paths) == 5
+    assert "private" not in repr(paths)
+    for index in range(MAX_FIELDS):
+        assert list(walk({str(index): True}, paths=paths)) == [(f"/{index}", True)]
+    assert len(paths) == MAX_FIELDS
+    with pytest.raises(RecordingError, match="JSON Pointer"):
+        list(walk({"x" * 510: {"id": 1}}, paths=paths))

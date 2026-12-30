@@ -224,6 +224,7 @@ def propose_mapping(
     groups: dict[str | int, _Profile] = {}
     candidates: set[str] = set()
     header_paths: tuple[str, ...] = ()
+    paths: dict[tuple[str, str], str] = {}
     variant_fields = 0
     for number, row in commands(source, input_format, csv_columns=columns):
         try:
@@ -233,7 +234,7 @@ def propose_mapping(
                     header_paths = tuple(map(pointer, row))
                 items = dict(zip(header_paths, row.values(), strict=True))
             else:
-                items = dict(islice(walk(row), MAX_FIELDS + 1))
+                items = dict(islice(walk(row, paths=paths), MAX_FIELDS + 1))
             profile.add(items, None if tabular else candidates)
             if tabular and profile.rows == 1:
                 candidates.update(path for path in items if _name(path, tabular) in _SELECTORS)
