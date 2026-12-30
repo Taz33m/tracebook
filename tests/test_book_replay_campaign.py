@@ -422,3 +422,44 @@ def test_reduced_trace_tracks_original_positions_even_for_repeated_events(max_ru
     assert payload["retained_event_indexes"] == kept
     assert tuple(source[i - 1] for i in kept) == result.events
     assert payload["book_replay_report"]["trace"]["sha256"] == trace_sha256(result.events)
+
+
+def test_cli_minimize_stdout_is_exactly_one_json_document(tmp_path, monkeypatch, capsys):
+    from tracebook.book_replay import cli
+
+    monkeypatch.setattr(cli, "_candidate_factory", lambda args: _ReorderingAdapter)
+    trace = tmp_path / "trace.jsonl"
+    trace.write_text(
+        "".join(json.dumps(e.to_dict()) + "\n" for e in generate_book_replay_trace(0, 3))
+    )
+    reduced = tmp_path / "reduced.jsonl"
+    assert (
+        main(["minimize", str(trace), "--events-output", str(reduced), "--candidate", "fixture"])
+        == 1
+    )
+    captured = capsys.readouterr()
+    assert json.loads(captured.out)["minimized_event_count"] == 3
+    assert str(reduced) in captured.err
+
+
+@pytest.mark.parametrize("command", ["run", "campaign", "minimize"])
+def test_cli_file_reports_surface_the_original_divergence(command, tmp_path, monkeypatch, capsys):
+    from tracebook.book_replay import cli
+
+    monkeypatch.setattr(cli, "_candidate_factory", lambda args: _ReorderingAdapter)
+    report = tmp_path / "report.json"
+    args = [command]
+    if command != "campaign":
+        trace = tmp_path / "trace.jsonl"
+        events = (BookReplayEvent("delete", "OTHER", 9), *generate_book_replay_trace(0, 3))
+        trace.write_text("".join(json.dumps(e.to_dict()) + "\n" for e in events))
+        args.append(str(trace))
+    if command == "minimize":
+        args.extend(["--events-output", str(tmp_path / "reduced.jsonl")])
+    assert main([*args, "--output", str(report), "--candidate", "fixture"]) == 1
+    messages = capsys.readouterr().err
+    location = "trace 1, event 3" if command == "campaign" else "event 4"
+    assert f"{location} at $.state.books[0].bids[0].order_id" in messages
+    assert "Reference 1, candidate 2" in messages
+    if command != "run":
+        assert "Reduced to 3 events (one-minimal)" in messages

@@ -108,7 +108,10 @@ python -m tracebook.book_replay run \
 ```
 
 Exit `0` means semantic agreement, `1` means the first semantic divergence was
-recorded, and `2` means input, process, or protocol failure.
+recorded, and `2` means input, process, or protocol failure. With a report
+file, stderr identifies the first differing event and field. Omit `--output`
+on `run` or `minimize` to receive one JSON document on stdout. The path to
+the reduced events is printed on stderr for `minimize`.
 
 File outputs must be new paths. Existing files, directories, and symlinks are
 refused with exit `2`; input/output aliases and outputs nested inside one

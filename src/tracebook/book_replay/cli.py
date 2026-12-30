@@ -97,6 +97,30 @@ def _copy_sample(destination: str) -> Path:
     return target
 
 
+def _summarize_failure(payload: dict) -> None:
+    """Report the original location, even when the saved trace has been reduced."""
+    failure = payload.get("failure")
+    source = failure or payload
+    original = source.get("original_report") or source
+    divergence = original.get("divergence")
+    if not divergence:
+        return
+    trace = f"trace {failure['trace_index']}, " if failure else ""
+    location = f"{trace}event {divergence['event_index']} at {divergence['path']}"
+    print(f"{divergence['category']} ({divergence['kind']}) at {location}", file=sys.stderr)
+    if divergence["category"] == "protocol":
+        print(json.dumps(divergence["message"]), file=sys.stderr)
+    else:
+        expected = json.dumps(divergence["reference"])
+        observed = json.dumps(divergence["candidate"])
+        print(f"Reference {expected}, candidate {observed}", file=sys.stderr)
+    if divergence.get("close_error"):
+        print(json.dumps(divergence["close_error"]), file=sys.stderr)
+    if "minimized_event_count" in source:
+        verdict = "one-minimal" if source["one_minimal"] else "run budget exhausted"
+        print(f"Reduced to {source['minimized_event_count']} events ({verdict})", file=sys.stderr)
+
+
 def _emit(
     payload: dict,
     output: Optional[str],
@@ -122,6 +146,7 @@ def _emit(
         print(rendered, end="")
     else:
         print(f"Report written: {Path(output)}")
+        _summarize_failure(payload)
 
 
 def _resolve_path(path: str) -> Path:
@@ -194,7 +219,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                     events=minimization.events,
                     events_output=args.events_output,
                 )
-                print(f"Minimized events written: {Path(args.events_output)}")
+                print(f"Minimized events written: {Path(args.events_output)}", file=sys.stderr)
                 return 2 if minimization.report.operational_failure else 1
             report = run_book_replay(
                 load_book_replay_events(str(events_path)),
