@@ -1,0 +1,101 @@
+"""Use Tracebook's existing Python transport and canonical observation model."""
+
+from tracebook.conformance.model import BookSnapshot, EngineMetadata
+from tracebook.conformance.protocol import serve_stdio
+from tracebook.scaffold.runtime import Binding, applied, rejected
+
+from units import Units, unsigned
+import _tracebook_cpp as cpp
+
+
+class Engine(Binding):
+    metadata = EngineMetadata(cpp.name, cpp.version, "C++")
+
+    def __init__(self, config):
+        super().__init__(config)
+        self.units = Units(config, cpp.lot_places)
+        self.native = {}
+
+    def apply(self, event, index):
+        try:
+            if event.timestamp_ns is not None:
+                unsigned(event.timestamp_ns, "timestamp_ns")
+            if event.op != "clear":
+                unsigned(event.order_id, "order_id")
+            self.at = cpp.At(unsigned(index, "index"), event.timestamp_ns)
+            if event.symbol not in self.native:
+                self.native[event.symbol] = cpp.Book(event.symbol)
+            self.book = self.native[event.symbol]
+            return super().apply(event, index)
+        except Exception as error:
+            raise RuntimeError(f"event {index} {event.op} {event.symbol!r}: {error}") from error
+
+    def result(self, symbol, reply):
+        if isinstance(reply, cpp.Reject):
+            return rejected(reply.name)
+        fills = (
+            self.fill(
+                symbol,
+                fill.buy_id,
+                fill.sell_id,
+                self.units.price(fill.ticks),
+                self.units.quantity(fill.lots),
+            )
+            for fill in reply
+        )
+        return applied(*fills)
+
+    def submit(self, event):
+        if event.order_type.name != "LIMIT":
+            raise RuntimeError(f"fifo-limit-v1 cannot submit {event.order_type.name}")
+        if not -(2**63) <= event.owner < 2**63:
+            raise RuntimeError("owner exceeds the signed 64-bit range")
+        order = cpp.Limit(
+            event.order_id,
+            getattr(cpp.Side, event.side.name),
+            self.units.ticks(event.price),
+            self.units.lots(event.quantity),
+            event.owner,
+        )
+        return self.result(event.symbol, self.book.submit(order, self.at))
+
+    def cancel(self, event):
+        return self.result(event.symbol, self.book.cancel(event.order_id, self.at))
+
+    def reduce(self, event):
+        by = self.units.lots(event.quantity)
+        return self.result(event.symbol, self.book.reduce(event.order_id, by, self.at))
+
+    def replace(self, event):
+        change = cpp.Change(
+            event.order_id,
+            None if event.price is None else self.units.ticks(event.price),
+            None if event.quantity is None else self.units.lots(event.quantity),
+        )
+        return self.result(event.symbol, self.book.replace(change, self.at))
+
+    def clear(self, event):
+        return self.result(event.symbol, self.book.clear(self.at))
+
+    def books(self):
+        for symbol, book in self.native.items():
+            bids, asks = [], []
+            for order in book.snapshot():
+                side = bids if order.side == cpp.Side.BUY else asks
+                side.append(
+                    self.resting(
+                        order.id,
+                        order.owner,
+                        self.units.price(order.ticks),
+                        self.units.quantity(order.lots),
+                    )
+                )
+            yield BookSnapshot(symbol, tuple(bids), tuple(asks))
+
+    def close(self):
+        self.native.clear()
+        self.book = None
+
+
+if __name__ == "__main__":
+    raise SystemExit(serve_stdio(Engine))
