@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
+from collections import Counter
+from dataclasses import dataclass, field, replace
 from itertools import zip_longest
 from typing import Iterable, Iterator
 
@@ -61,6 +62,35 @@ def read_frames(
         raise ValueError(f"{source}: expected at least one checkpoint")
 
 
+@dataclass
+class _Coverage:
+    by_field: Counter[str] = field(default_factory=Counter)
+    orders: Counter[str] = field(default_factory=Counter)
+    omissions: Counter[str] = field(default_factory=Counter)
+
+    def observe(self, report: dict) -> None:
+        self.by_field["depth"] += 1
+        if orders := report.get("order_coverage"):
+            self.orders.update(orders)
+            self.by_field["orders"] += 1
+            # A single shared ID cannot distinguish queue permutations.
+            self.by_field["priority"] += int(orders["shared_priority_queues"] > 0)
+            self.by_field["owners"] += int(orders["owners_compared"] > 0)
+        if scope := report.get("scope"):
+            for key in ("expected_omitted_levels", "actual_omitted_levels"):
+                self.omissions[key] += scope[key]
+
+    def summarize(self, output: dict, levels_per_side: int | None) -> None:
+        fields = ("depth", "orders", "priority", "owners")
+        output["checked_checkpoints"] = {k: self.by_field[k] for k in fields}
+        output["unchecked"].extend(k for k in fields if not self.by_field[k])
+        if self.orders:
+            output["order_coverage"] = dict(self.orders)
+        if levels_per_side is not None:
+            output["scope"] = dict(levels_per_side=levels_per_side, **self.omissions)
+            output["unchecked"].append("deeper_levels")
+
+
 def compare_frames(
     expected: Iterable[Snapshot],
     actual: Iterable[Snapshot],
@@ -69,6 +99,7 @@ def compare_frames(
     levels_per_side: int | None = None,
 ) -> dict:
     """Check every pair, keeping the earliest disagreement even after recovery."""
+    coverage = _Coverage()
     first_difference: dict | None = None
     previous = None
     different = 0
@@ -98,6 +129,7 @@ def compare_frames(
             report = compare(left, right, depth_only=depth_only, levels_per_side=levels_per_side)
         except ValueError as exc:
             raise ValueError(f"event checkpoint {index}: {exc}") from exc
+        coverage.observe(report)
         if not report["matches"]:
             different += 1
             if first_difference is None:
@@ -118,7 +150,7 @@ def compare_frames(
         unchecked.append("initial_state")
     if skipped:
         unchecked.append("unsampled_events")
-    return dict(
+    result = dict(
         artifact_type="tracebook.snapshot.series_diff",
         sampling=dict(
             first_index=first_index,
@@ -136,3 +168,5 @@ def compare_frames(
         last_matches=report["matches"],
         first_difference=first_difference,
     )
+    coverage.summarize(result, levels_per_side)
+    return result

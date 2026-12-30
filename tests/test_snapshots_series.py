@@ -146,3 +146,31 @@ def test_bound_sampling_to_the_supplied_prefix(indexes, events, skipped, longest
     assert ("initial_state" in report["unchecked"]) == (indexes[0] != 0)
     assert ("unsampled_events" in report["unchecked"]) == (skipped > 0)
     assert {"fills", "outcomes", "input_trace", "after_last_checkpoint"} <= set(report["unchecked"])
+
+
+def test_count_order_evidence_only_on_comparable_checkpoints():
+    from tracebook.snapshots.series import compare_frames
+
+    book = {"symbol": "X", "bids": [], "asks": []}
+    frames = [_frame(0, book)]
+    for i in range(1, 4):
+        book["bids"].append({"price": 2 if i < 3 else 1, "quantity": 4, "order_id": i, "owner": i})
+        frames.append(_frame(i, book))
+    frames.append(_frame(4, book))
+
+    def stream():
+        return read_frames(frames, source="test")
+
+    result = compare_frames(stream(), stream(), levels_per_side=1)
+    assert result["checked_checkpoints"] == dict(depth=5, orders=4, priority=3, owners=4)
+    assert result["order_coverage"] == dict(
+        expected=7, actual=7, shared_at_level=7, shared_priority_queues=3, owners_compared=7
+    )
+    assert result["scope"] == dict(
+        levels_per_side=1, expected_omitted_levels=2, actual_omitted_levels=2
+    )
+    assert "deeper_levels" in result["unchecked"]
+    depth = compare_frames(stream(), stream(), depth_only=True)
+    assert depth["checked_checkpoints"] == dict(depth=5, orders=0, priority=0, owners=0)
+    assert {"orders", "priority", "owners"} <= set(depth["unchecked"])
+    assert "scope" not in depth and "order_coverage" not in depth
