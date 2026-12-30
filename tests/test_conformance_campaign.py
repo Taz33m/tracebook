@@ -770,3 +770,60 @@ def test_reproduction_outputs_cannot_replace_discovered_metadata(tmp_path, flag)
         == 2
     )
     assert metadata.read_bytes() == original
+
+
+@pytest.mark.parametrize("changed", ["campaign", "marker", "extra"])
+def test_campaign_publication_checks_installed_files_before_removing_marker(
+    tmp_path, monkeypatch, changed
+):
+    result = run_campaign(ReferenceEngineAdapter, traces=1, events_per_trace=1)
+    destination = tmp_path / "campaign"
+    marker = destination / ".tracebook-campaign-reservation"
+    write = campaign_module._write_exclusive_bytes
+
+    def change_after_write(name, payload, directory_fd):
+        installed = write(name, payload, directory_fd)
+        if name == "summary.json":
+            if changed == "campaign":
+                report = destination / "campaign.json"
+                data = report.read_bytes()
+                report.write_bytes(data.replace(b'"seed": 1337', b'"seed": 9999'))
+            elif changed == "marker":
+                marker.write_bytes(b"foreign")
+            else:
+                summary = destination / name
+                summary.rename(tmp_path / "old")
+                summary.write_bytes(payload)
+        return installed
+
+    monkeypatch.setattr(campaign_module, "_write_exclusive_bytes", change_after_write)
+    with campaign_module._CampaignOutputReservation(destination) as reservation:
+        with pytest.raises(ConformanceError, match="changed before commit"):
+            reservation.write(result, extra_files={"summary.json": b"{}"})
+    assert marker.is_file()
+    if changed == "marker":
+        assert marker.read_bytes() == b"foreign"
+
+
+@pytest.mark.parametrize("changed", ["failure-directory", "nested-report", "top-level"])
+def test_campaign_reinstates_marker_if_failure_bundle_changes_at_commit(
+    tmp_path, monkeypatch, changed
+):
+    result = run_campaign(_DroppingFirstAdapter, seed=9, traces=1, events_per_trace=10)
+    destination = tmp_path / "campaign"
+    unlink = campaign_module._unlink_relative
+
+    def change_at_unlink(name, directory_fd):
+        unlink(name, directory_fd)
+        if changed == "failure-directory":
+            (destination / "failure").rename(tmp_path / "displaced")
+            (destination / "failure").mkdir()
+        elif changed == "nested-report":
+            (destination / "failure/minimization.json").write_bytes(b"{}")
+        else:
+            (destination / "reduced.jsonl").write_bytes(b"{}")
+
+    monkeypatch.setattr(campaign_module, "_unlink_relative", change_at_unlink)
+    with pytest.raises(ConformanceError, match="changed during commit"):
+        write_campaign_artifacts(result, destination)
+    assert (destination / ".tracebook-campaign-reservation").is_file()
