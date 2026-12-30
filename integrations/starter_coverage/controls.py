@@ -10,6 +10,9 @@ from tracebook.conformance.model import (
     BookState,
     ConformanceConfig,
     EngineMetadata,
+    Outcome,
+    TradeFill,
+    canonical_decimal,
     RestingOrder,
 )
 from tracebook.conformance.protocol import AdapterFactory
@@ -29,9 +32,16 @@ BINDING = (
     "three-level-cap",
     "sort-by-source",
     "sort-by-time",
+    "incoming-price",
+    "first-price-for-all",
+    "reverse-fills",
+    "reverse-buy-fills",
+    "fill-id-as-float",
+    "cancel-missing-applied",
+    "duplicate-applied",
 )
-RUNTIME = ("duplicate-resting-row",)
-EXCLUDED = ("discard-timestamp",)
+RUNTIME = ("duplicate-resting-row", "rejection-with-fill")
+EXCLUDED = ("discard-timestamp", "rewrite-rejection-message")
 
 
 def _request(fault: str, event: MarketEvent) -> MarketEvent:
@@ -49,6 +59,38 @@ def _request(fault: str, event: MarketEvent) -> MarketEvent:
         if fault == "source-as-owner" and event.order_id is not None:
             return replace(event, owner=event.order_id)
     return event
+
+
+def _result(
+    fault: str, event: MarketEvent, outcome: Outcome, fills: tuple[TradeFill, ...]
+) -> Result:
+    if fault == "incoming-price" and event.price is not None:
+        fills = tuple(replace(f, price=canonical_decimal(event.price)) for f in fills)
+    if fault == "first-price-for-all" and fills:
+        fills = tuple(replace(f, price=fills[0].price) for f in fills)
+    if fault == "reverse-fills" or (
+        fault == "reverse-buy-fills" and fills and fills[0].buy_order_id == event.order_id
+    ):
+        fills = fills[::-1]
+    if fault == "fill-id-as-float":
+        fills = tuple(
+            replace(
+                f,
+                buy_order_id=int(float(f.buy_order_id)),
+                sell_order_id=int(float(f.sell_order_id)),
+            )
+            for f in fills
+        )
+    if outcome.status == "rejected":
+        if fault == "cancel-missing-applied" and event.op == "cancel":
+            outcome = Outcome("applied")
+        if fault == "duplicate-applied" and outcome.reason == "DUPLICATE_ORDER_ID":
+            outcome = Outcome("applied")
+        if fault == "rejection-with-fill":
+            fills = (TradeFill(event.symbol, 101, 102, "1", "1"),)
+        if fault == "rewrite-rejection-message":
+            outcome = replace(outcome, message="alternate native diagnostic")
+    return Result(outcome, fills)
 
 
 class Control(Binding):
@@ -86,7 +128,7 @@ class Control(Binding):
         ):
             stamp = command.timestamp_ns if command.timestamp_ns is not None else self.index
             self.times[command.symbol, command.order_id] = stamp
-        return Result(observation.outcome, observation.trades)
+        return _result(self.fault, event, observation.outcome, observation.trades)
 
     submit = cancel = reduce = replace = clear = _execute
 
