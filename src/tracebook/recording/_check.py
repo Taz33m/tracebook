@@ -10,11 +10,15 @@ from ..conformance.model import canonical_event_jsonl_line
 from ..core.order import NO_OWNER
 from ..events import MarketEvent
 from ._input import RecordingError, Source
-from ._translate import translate_recording
+from ._translate import located_events
 
 
 def check_recording(
-    source: Source, mapping: object, *, expected: Iterable[MarketEvent] | None = None
+    source: Source,
+    mapping: object,
+    *,
+    input_format: str = "jsonl",
+    expected: Iterable[MarketEvent] | None = None,
 ) -> dict[str, Any]:
     """Return translation coverage and the canonical trace hash, without running an engine."""
     digest = hashlib.sha256()
@@ -22,16 +26,19 @@ def check_recording(
     instructions: Counter[str] = Counter()
     anonymous = unstamped = 0
     reference = iter(expected) if expected is not None else None
-    for index, event in enumerate(translate_recording(source, mapping), 1):
+    for index, (number, event) in enumerate(located_events(source, mapping, input_format), 1):
         if reference is not None:
             match = next(reference, None)
             if match is None:
-                raise RecordingError(f"event {index}: translated trace exceeds expected length")
+                raise RecordingError(
+                    f"event {index}: translated trace exceeds expected length at line {number}"
+                )
             fields = match.to_dict()
             changed = sorted(k for k, v in event.to_dict().items() if fields[k] != v)
             if changed:
                 raise RecordingError(
-                    f"event {index}: differs from expected fields {', '.join(changed)}"
+                    f"event {index}: differs from expected fields {', '.join(changed)} "
+                    f"at line {number}"
                 )
         digest.update(canonical_event_jsonl_line(event))
         operations[event.op] += 1
