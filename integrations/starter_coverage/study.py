@@ -5,7 +5,7 @@ from __future__ import annotations
 from functools import partial
 
 from tracebook.conformance import run_conformance
-from tracebook.conformance.model import ConformanceConfig, EngineMetadata
+from tracebook.conformance.model import ConformanceConfig, EngineMetadata, trace_sha256
 from tracebook.conformance.protocol import AdapterFactory, EngineAdapter
 from tracebook.scaffold.checks import Check
 
@@ -87,8 +87,6 @@ def measure(checks: tuple[Check, ...], factory: AdapterFactory) -> dict:
 
 def compare_sets(factory: AdapterFactory) -> dict:
     """Run each input once per control, then score three overlapping selections."""
-    from hashlib import sha256
-
     from tracebook.scaffold.checks import cases
 
     from .holdout import challenges
@@ -119,7 +117,7 @@ def compare_sets(factory: AdapterFactory) -> dict:
         engine=measured["engine"],
         config=ConformanceConfig().to_dict(),
         groups=groups,
-        canonical_trace_sha256={c.name: sha256(c.encode()).hexdigest() for c in inputs},
+        canonical_trace_sha256={c.name: trace_sha256(c.events) for c in inputs},
         excluded=measured["excluded"],
         evidence=evidence,
     )
