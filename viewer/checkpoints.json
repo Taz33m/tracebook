@@ -47,7 +47,8 @@
           "matches": true,
           "changes": [
             "0"
-          ]
+          ],
+          "totalChange": "0"
         },
         {
           "index": 2,
@@ -81,7 +82,8 @@
           "changes": [
             "0",
             "0"
-          ]
+          ],
+          "totalChange": "0"
         },
         {
           "index": 3,
@@ -115,7 +117,8 @@
           "changes": [
             "-0.000000666667",
             "+0.000000666667"
-          ]
+          ],
+          "totalChange": "0"
         },
         {
           "index": 4,
@@ -128,7 +131,8 @@
             "orders": []
           },
           "matches": true,
-          "changes": []
+          "changes": [],
+          "totalChange": "0"
         }
       ],
       "different": 1
@@ -212,7 +216,8 @@
           "changes": [
             "0",
             "0"
-          ]
+          ],
+          "totalChange": "0"
         },
         {
           "index": 4,
@@ -225,7 +230,8 @@
             "orders": []
           },
           "matches": true,
-          "changes": []
+          "changes": [],
+          "totalChange": "0"
         }
       ],
       "different": 0

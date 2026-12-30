@@ -38,7 +38,7 @@ input:checked + span { background: var(--ink); color: var(--paper) }
 input:focus-visible + span, button:focus-visible { outline: 3px solid var(--rust); outline-offset: 3px }
 #verdict { font-size: 1.3rem; font-weight: 600; letter-spacing: -.03em; padding: 1rem 0; margin: 1.6rem 0 0; border-block: 1px solid var(--ink); color: var(--green) }
 #verdict.diff, .different, tr.diff td { color: var(--rust) }
-.compare:not([hidden]) { display: grid; grid-template-columns: 38% 1fr; gap: 5% }
+.compare:not([hidden]) { display: grid; grid-template-columns: 34% 1fr; gap: 5% }
 h2 { font-size: 1rem; margin: 1.35rem 0 .8rem; display: flex; justify-content: space-between }
 ol { margin: 0; padding: 0; list-style: none }
 button { width: 100%; min-height: 3.25rem; background: transparent; color: inherit; border: 0; border-top: 1px solid var(--rule); padding: .6rem; display: grid; align-items: center; grid-template-columns: 16% 32% 22% auto; text-align: left; font: .87rem/1.5 var(--mono); cursor: pointer }
@@ -47,7 +47,12 @@ button:hover { background: #edeee6 }
 small { text-align: right }
 .match { color: var(--green) }
 .skipped, button span, h2 span { color: var(--muted) }
-table { width: 100%; border-collapse: collapse; text-align: right; font: .95rem/1.5 var(--mono) }
+table { width: 100%; border-collapse: collapse; text-align: right; font: clamp(.76rem, 1.19vw, .95rem)/1.5 var(--mono) }
+td.amount { font-weight: 600 }
+@media (max-width: 895px) {
+    .amount { display: none }
+    .compare:not([hidden]) { grid-template-columns: 38% 1fr }
+}
 th, td { border-top: 1px solid var(--rule); padding: .75rem 0 }
 th { font-size: .9rem; font-weight: 500; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif }
 th:first-child { text-align: left }

@@ -80,6 +80,10 @@ def case(every: int, depth: bool) -> dict:
                 diff = b.quantity - a.quantity
                 changes.append(("+" if diff > 0 else "") + display(diff))
             frame["changes"] = changes
+            total_change = sum(o.quantity for o in actual_rows) - sum(
+                o.quantity for o in expected_rows
+            )
+            frame["totalChange"] = ("+" if total_change > 0 else "") + display(total_change)
         frames.append(frame)
     if report["different_checkpoints"] != sum(not f["matches"] for f in frames):
         raise ValueError("the demo would lose a compared field")

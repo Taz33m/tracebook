@@ -12,17 +12,23 @@ function selectedCase(data) {
     return data.cases[values.get("sample") + "-" + values.get("fields")];
 }
 
-function row(title, left, right) {
+function row(title, left, right, change) {
     const line = element("tr");
     const label = element("th", title);
     label.scope = "row";
     if (left !== right) line.className = "diff";
     line.append(label, element("td", left), element("td", right));
+    if (change !== undefined) {
+        const cell = element("td", change);
+        cell.className = "amount";
+        line.append(cell);
+    }
     return line;
 }
 
 function show(frame, index) {
-    byId("title").textContent = "After event " + index;
+    const action = byId("events").children[index - 1].querySelector("b").textContent;
+    byId("title").textContent = "After event " + index + " · " + action;
     const panel = byId("evidence");
     if (!frame) {
         panel.replaceChildren(element("p", "No book was sampled here."));
@@ -32,17 +38,20 @@ function show(frame, index) {
     const { reference, native } = frame;
     const table = element("table");
     const headers = table.createTHead().insertRow();
-    for (const name of ["Remaining", "Reference", "Go"]) {
+    const columns = ["Remaining", "Reference", "Go"];
+    if (frame.changes) columns.push("Go − reference");
+    for (const name of columns) {
         const heading = element("th", name);
         heading.scope = "col";
+        if (name === "Go − reference") heading.className = "amount";
         headers.append(heading);
     }
     const body = table.createTBody();
     const right = new Map(native.orders);
-    for (const [id, quantity] of reference.orders || []) {
-        body.append(row("#" + id, quantity, right.get(id)));
+    for (const [i, [id, quantity]] of (reference.orders || []).entries()) {
+        body.append(row("#" + id, quantity, right.get(id), frame.changes[i]));
     }
-    body.append(row("Total", reference.total, native.total));
+    body.append(row("Total", reference.total, native.total, frame.changes ? frame.totalChange : undefined));
     panel.replaceChildren(table);
     let note = "The resting quantities agree.";
     if (reference.total === "0") note = "Both books are empty. The final state cannot tell us how earlier trades were split.";
