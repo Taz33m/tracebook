@@ -43,6 +43,7 @@ from .reproduce import (
     reproduction_config,
     run_reproduction,
 )
+from .verify_reduction import verify_reduction
 from .suite import (
     BUNDLED_SUITE_VERSIONS,
     LATEST_BUNDLED_SUITE_VERSION,
@@ -148,6 +149,21 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     _add_config_arguments(minimize)
     _add_candidate_arguments(minimize)
+
+    verify = commands.add_parser(
+        "verify-reduction", help="Rebuild and compare a saved paired minimization report."
+    )
+    verify.add_argument("original")
+    verify.add_argument("reduced")
+    verify.add_argument("report")
+    verify.add_argument("--control-cmd", required=True)
+    verify.add_argument(
+        "--max-runs",
+        type=int,
+        default=DEFAULT_MINIMIZE_RUNS,
+        help="Highest saved candidate budget to allow (default 100).",
+    )
+    _add_candidate_arguments(verify)
 
     campaign = commands.add_parser(
         "campaign",
@@ -296,6 +312,13 @@ def _candidate_factory(args) -> ExternalProcessAdapterFactory:
         timeout_seconds=args.timeout,
         expected_identity=expected_identity,
     )
+
+
+def _control_factory(args) -> ExternalProcessAdapterFactory:
+    command = shlex.split(args.control_cmd)
+    if not command:
+        raise ConformanceError("--control-cmd requires a command")
+    return ExternalProcessAdapterFactory(command, timeout_seconds=args.timeout)
 
 
 def _config(args) -> ConformanceConfig:
@@ -457,6 +480,17 @@ def main(argv: Optional[List[str]] = None) -> int:
             _emit_report(suite_report, args.output)
             _emit_junit(suite_report, args.junit_output)
             return exit_code_for_artifact(suite_report)
+        if args.command == "verify-reduction":
+            verification = verify_reduction(
+                load_market_events(args.original),
+                load_market_events(args.reduced),
+                Path(args.report),
+                _candidate_factory(args),
+                _control_factory(args),
+                max_runs=args.max_runs,
+            )
+            _emit_report(verification, None)
+            return 0 if verification["verified"] else 1
         if args.command == "minimize":
             _require_distinct_paths(
                 args.events,
@@ -464,18 +498,10 @@ def main(argv: Optional[List[str]] = None) -> int:
                 args.output,
                 args.junit_output,
             )
-            control_factory = None
-            if args.control_cmd is not None:
-                control_command = shlex.split(args.control_cmd)
-                if not control_command:
-                    raise ConformanceError("--control-cmd requires a command")
-                control_factory = ExternalProcessAdapterFactory(
-                    control_command, timeout_seconds=args.timeout
-                )
             minimization_result = minimize_failing_trace(
                 load_market_events(args.events),
                 _candidate_factory(args),
-                control_factory=control_factory,
+                control_factory=_control_factory(args) if args.control_cmd is not None else None,
                 config=_config(args),
                 max_runs=args.max_runs,
                 trace_name=str(Path(args.events)),
