@@ -240,3 +240,23 @@ def test_pinned_trial_builds_twice_and_validates_every_bundle_byte(tmp_path, che
         receipt = json.loads((run / "build/compile-inputs.json").read_bytes())
         assert receipt["snapshot_id"] == capture.SNAPSHOT
         assert "candidate/src/book/matching.rs" in receipt["checked_dependencies"]
+
+
+@pytest.mark.parametrize(
+    "changed", ["build/tracebook-adapter", "adapter/Cargo.lock", "adapter/src/engine.rs"]
+)
+def test_local_build_pins_detect_translation_dependency_and_binary_drift(tmp_path, changed):
+    from integrations.scaffold_rust.build import Build, file_digest
+
+    binary = tmp_path / "build/tracebook-adapter"
+    binary.parent.mkdir()
+    binary.write_bytes(b"executable")
+    adapter = tmp_path / "adapter"
+    (adapter / "src").mkdir(parents=True)
+    (adapter / "Cargo.lock").write_bytes(b"locked")
+    (adapter / "src/engine.rs").write_bytes(b"source")
+    compiled = Build(binary, file_digest(binary), candidate_snapshot_id(adapter))
+    compiled.verify()
+    (tmp_path / changed).write_bytes(b"new contents")
+    with pytest.raises(ConformanceError, match="changed"):
+        compiled.verify()

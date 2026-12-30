@@ -8,8 +8,10 @@ import os
 import shutil
 import subprocess  # nosec B404
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 
+from tracebook.conformance.evidence import candidate_snapshot_id
 from tracebook.conformance.model import ConformanceError
 
 
@@ -68,7 +70,21 @@ def file_digest(path: Path) -> str:
     return "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def compile_pinned(run: Path, revision: str, snapshot: str) -> Path:
+@dataclass(frozen=True)
+class Build:
+    binary: Path
+    binary_digest: str
+    adapter_snapshot: str
+
+    def verify(self) -> None:
+        run = self.binary.parents[1]
+        if self.binary.is_symlink() or file_digest(self.binary) != self.binary_digest:
+            raise ConformanceError(f"{run.name} binary changed after compilation")
+        if candidate_snapshot_id(run / "adapter") != self.adapter_snapshot:
+            raise ConformanceError(f"{run.name} adapter changed during the trial")
+
+
+def compile_pinned(run: Path, revision: str, snapshot: str) -> Build:
     """Compile offline, retain the verified executable, discard this run's target cache."""
     cargo = shutil.which("cargo")
     if cargo is None:
@@ -94,6 +110,7 @@ def compile_pinned(run: Path, revision: str, snapshot: str) -> Path:
             check=True,
             timeout=90,
         )
+        adapter_snapshot = candidate_snapshot_id(adapter)
         result = subprocess.run(  # nosec B603
             [cargo, "build", "--offline", "--locked", "--message-format=json-render-diagnostics"],
             cwd=adapter,
@@ -109,15 +126,18 @@ def compile_pinned(run: Path, revision: str, snapshot: str) -> Path:
         with binary.open("rb") as source, output.open("xb") as destination:
             shutil.copyfileobj(source, destination)
         output.chmod(0o755)
+        build = Build(output, file_digest(binary), adapter_snapshot)
+        build.verify()
         # This local build receipt is separate from Tracebook's verified bundle.
         receipt = {
             "revision": revision,
             "snapshot_id": snapshot,
             "checked_dependencies": inputs,
-            "binary_sha256": file_digest(output),
+            "binary_sha256": build.binary_digest,
+            "adapter_snapshot": build.adapter_snapshot,
             "translation_sha256": file_digest(adapter / "src/engine.rs"),
             "lock_sha256": file_digest(adapter / "Cargo.lock"),
         }
         with (run / "build/compile-inputs.json").open("x", encoding="utf-8") as handle:
             handle.write(json.dumps(receipt, indent=2, sort_keys=True) + "\n")
-    return output
+    return build
