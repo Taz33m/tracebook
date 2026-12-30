@@ -6,9 +6,10 @@ from collections import Counter
 from dataclasses import dataclass
 from typing import Mapping, Sequence, Tuple
 
+from ..core.order import OrderSide
 from ..events import MarketEvent
 from .classification import is_partial_fill_priority_probe, is_queue_priority_probe
-from .model import ConformanceConfig
+from .model import ConformanceConfig, Observation
 from .reference import ReferenceEngineAdapter
 
 
@@ -65,6 +66,46 @@ class SemanticCoverage:
         }
 
 
+def _fills_maker(observation: Observation, order_id: int) -> bool:
+    return any(
+        order_id in (trade.buy_order_id, trade.sell_order_id) for trade in observation.trades
+    )
+
+
+def _priority_maker(
+    reference: ReferenceEngineAdapter,
+    events: Sequence[MarketEvent],
+    index: int,
+    last_rejection: int,
+    previous: Observation | None,
+) -> int | None:
+    """Identify a live two-maker FIFO test just before its deciding taker."""
+    if reference.config.matching_algorithm != "fifo":
+        return None
+    if index - last_rejection >= 5 and is_queue_priority_probe(events, index):
+        first, second = events[index - 5 : index - 3]
+        expected = second.order_id  # Replacement moves the first maker to the back.
+    elif index - last_rejection >= 4 and is_partial_fill_priority_probe(events, index):
+        first, second = events[index - 4 : index - 2]
+        expected = first.order_id
+        if previous is None or expected is None or not _fills_maker(previous, expected):
+            return None
+    else:
+        return None
+
+    # A syntactically matching sequence can include a non-resting IOC or
+    # makers already consumed by liquidity preceding the probe.
+    if first.order_id is None or second.order_id is None:
+        return None
+    for book in reference.snapshot().books:
+        if book.symbol == first.symbol:
+            queue = book.bids if first.side == OrderSide.BUY else book.asks
+            prices = {order.order_id: order.price for order in queue}
+            if first.order_id in prices and prices[first.order_id] == prices.get(second.order_id):
+                return expected
+    return None
+
+
 def measure_semantic_coverage(
     traces: Sequence[Sequence[MarketEvent]],
     config: ConformanceConfig,
@@ -87,20 +128,28 @@ def measure_semantic_coverage(
     for events in traces:
         trace_symbols: set[str] = set()
         reference = ReferenceEngineAdapter(config)
+        last_rejection = 0
+        previous: Observation | None = None
         try:
             for index, event in enumerate(events, 1):
                 operations[event.op] += 1
                 if event.op == "new":
                     order_types[event.order_type.name] += 1
+                maker = _priority_maker(reference, events, index, last_rejection, previous)
                 observation = reference.apply(event, index)
+                previous = observation
                 outcomes[observation.outcome.status] += 1
                 if observation.outcome.status == "applied":
+                    if maker is not None and _fills_maker(observation, maker):
+                        queue_priority_probes += 1
                     applied_operations[event.op] += 1
                     trace_symbols.add(event.symbol)
                     if event.op == "new":
                         applied_order_types[event.order_type.name] += 1
-                elif observation.outcome.reason is not None:
-                    rejection_reasons[observation.outcome.reason] += 1
+                else:
+                    last_rejection = index
+                    if observation.outcome.reason is not None:
+                        rejection_reasons[observation.outcome.reason] += 1
                 if observation.trades:
                     trade_events += 1
                     trade_count += len(observation.trades)
@@ -122,12 +171,6 @@ def measure_semantic_coverage(
             applied_symbols.update(trace_symbols)
             if len(trace_symbols) >= 2:
                 paired_symbols.update(trace_symbols)
-            queue_priority_probes += sum(
-                1
-                for end_index in range(4, len(events) + 1)
-                if is_queue_priority_probe(events, end_index)
-                or is_partial_fill_priority_probe(events, end_index)
-            )
         finally:
             reference.close()
 
