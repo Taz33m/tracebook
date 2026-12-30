@@ -1,0 +1,87 @@
+[
+  {
+    "after": "ce1d453c6fdfdaf8a730bb2905d7495b89cb5067",
+    "before": "c354ff37fa3f085656ed9bfae6f6d7a5d0c53977",
+    "cases": 192,
+    "changes": [
+      {
+        "baseline": "$.observation.trades",
+        "candidate": "$.state.books[0].asks",
+        "case": "owners=(1, 2, 1) prices=(99, 100, 100) qty=3 policy=CANCEL_RESTING kind=LIMIT"
+      },
+      {
+        "baseline": "$.observation.trades",
+        "candidate": "$.state.books[0].asks",
+        "case": "owners=(1, 2, 1) prices=(99, 100, 100) qty=5 policy=CANCEL_RESTING kind=LIMIT"
+      },
+      {
+        "baseline": "$.observation.trades",
+        "candidate": "$.state.books[0].asks",
+        "case": "owners=(1, 2, 1) prices=(99, 100, 100) qty=6 policy=CANCEL_RESTING kind=LIMIT"
+      },
+      {
+        "baseline": "$.observation.trades",
+        "candidate": "$.state.books[0].asks[0].order_id",
+        "case": "owners=(1, 1, 2) prices=(99, 100, 100) qty=3 policy=CANCEL_RESTING kind=LIMIT"
+      }
+    ],
+    "counts": {
+      "changed_failure": 4,
+      "fixed": 128,
+      "pass": 24,
+      "regression": 0,
+      "same_failure": 36,
+      "unmeasured": 0
+    },
+    "evidence_sha256": "3304a888d5a9a5123a8b031cd84a77e940b16479e73672d06e27b20350a31d25",
+    "repository": "intrepidkarthi/orderbook"
+  },
+  {
+    "after": "25a2ce7fbcd44bebeae6a503b23221b018422438",
+    "before": "111def110fde5eee5c756463f7546e3e22fb4f8f",
+    "cases": 576,
+    "changes": [],
+    "counts": {
+      "changed_failure": 0,
+      "fixed": 69,
+      "pass": 426,
+      "regression": 0,
+      "same_failure": 81,
+      "unmeasured": 0
+    },
+    "evidence_sha256": "3c22122358bc1db2a00b2dd4c0cc4cee148dda6f519a6977b8c18670fa4ed69c",
+    "repository": "joaquinbejar/OrderBook-rs"
+  },
+  {
+    "after": "f5ea5ee2fa5e77e18c530649b1bbffcb27950b6d",
+    "before": "586f2f01f2de79480b091d64ce3ff13f62c050e9",
+    "cases": 576,
+    "changes": [],
+    "counts": {
+      "changed_failure": 0,
+      "fixed": 27,
+      "pass": 495,
+      "regression": 0,
+      "same_failure": 54,
+      "unmeasured": 0
+    },
+    "evidence_sha256": "dec2eaabdcd3fe3e5be1c52db5567d6078b15024becd4371aaf19029bdc6c536",
+    "repository": "joaquinbejar/OrderBook-rs"
+  },
+  {
+    "after": "7b45d670dd114662dee0cc0236d7921bec2d6c3e",
+    "before": "8ba6511a04ffc39c5eb66c28b61fdef2d62c9845",
+    "cases": 576,
+    "changes": [],
+    "counts": {
+      "changed_failure": 0,
+      "fixed": 0,
+      "pass": 522,
+      "regression": 0,
+      "same_failure": 54,
+      "unmeasured": 0
+    },
+    "evidence_sha256": "b9c51219be32e7eed8b16fa302fcdebee1305dca9a2f755e24d47b6422155184",
+    "repository": "joaquinbejar/OrderBook-rs"
+  }
+]
