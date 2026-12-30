@@ -123,6 +123,10 @@ def main():
     )
     args = parser.parse_args()
     try:
+        # A new pin can leave the local adapter files unchanged. Never serve
+        # an older archive after a failed request for a different engine.
+        if args.pin_sources:
+            JAR.unlink(missing_ok=True)
         with tempfile.TemporaryDirectory(dir=ROOT) as scratch:
             build(args, Path(scratch))
     except (OSError, ValueError, subprocess.SubprocessError) as error:
