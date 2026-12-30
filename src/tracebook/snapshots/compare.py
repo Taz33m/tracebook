@@ -103,6 +103,10 @@ def compare(
     for key in sorted(keys, key=_priority):
         left = expected.levels.get(key, ())
         right = actual.levels.get(key, ())
+        if ids and left == right:
+            shared_orders += len(left)
+            priority_queues += int(len(left) >= 2)
+            continue
         before, after = _side(left, ids), _side(right, ids)
         if ids:
             # IDs at different prices are additions/removals, not evidence of
@@ -113,7 +117,6 @@ def compare(
             priority_queues += int(shared >= 2)
         if before == after and (
             not ids
-            or left == right
             or (
                 not owners
                 and all(
@@ -130,14 +133,17 @@ def compare(
         if ids:
             diff["queue"] = _explain(left, right, owners)
         changes.append(diff)
+    ownership_compared = owners and shared_orders > 0
     report: dict = dict(
         artifact_type="tracebook.snapshot.diff",
         schema_version=1,
         checked=["depth"]
-        + (["orders", "priority"] if ids else [])
-        + (["owners"] if owners else []),
-        unchecked=([] if ids else ["orders", "priority"])
-        + ([] if owners else ["owners"])
+        + (["orders"] if ids else [])
+        + (["priority"] if shared_orders else [])
+        + (["owners"] if ownership_compared else []),
+        unchecked=([] if ids else ["orders"])
+        + ([] if shared_orders else ["priority"])
+        + ([] if ownership_compared else ["owners"])
         + ["fills", "outcomes", "intermediate_state"],
         levels=len(keys),
         differences=changes,
