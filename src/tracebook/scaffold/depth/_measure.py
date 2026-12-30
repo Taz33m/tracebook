@@ -50,7 +50,7 @@ def measure(case: Case, factory: AdapterFactory) -> tuple[dict, EngineMetadata]:
         raise RuntimeError("candidate never started")
     diff = report.divergence
     index = report.compared_events
-    result = dict(
+    result: dict = dict(
         name=case.name,
         side=case.queue,
         dimension=case.dimension,
@@ -71,7 +71,19 @@ def measure(case: Case, factory: AdapterFactory) -> tuple[dict, EngineMetadata]:
             last_pass=index - 1 or None,
             divergence=diff.to_dict(),
         )
-        if not report.operational_failure:
+        if report.operational_failure:
+            result["phase"] = reader.phase
+            if diff.kind == "adapter_close_error":
+                result.update(
+                    last_pass=index, first_failure=None, reason="close_error", phase="close"
+                )
+            elif diff.close_error is not None:
+                result.update(reason="close_error", phase="close")
+            elif reader.inconsistent:
+                result["reason"] = "inconsistent_snapshot"
+            if reader.timeout_phase:
+                result.update(reason="timeout", phase=reader.timeout_phase)
+        else:
             if _missing_tail(case, reader.state, diff):
                 tail = events[0] if case.dimension == "levels" else events[index - 1]
                 result.update(

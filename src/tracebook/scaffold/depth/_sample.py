@@ -8,6 +8,12 @@ from ...conformance.protocol import EngineAdapter
 from ...events import MarketEvent
 
 
+def timed_out(error: Exception) -> bool:
+    return isinstance(error, TimeoutError) or (
+        isinstance(error, AdapterProtocolError) and str(error).startswith("candidate timed out ")
+    )
+
+
 class Reader:
     """Expose one checked read per event to the normal conformance comparator."""
 
@@ -17,8 +23,17 @@ class Reader:
         self.state: BookState | None = None
         self.phase = "start"
         self.inconsistent = False
+        self.timeout_phase: str | None = None
 
     def apply(self, event: MarketEvent, index: int) -> Observation:
+        try:
+            return self._read(event, index)
+        except Exception as error:
+            if timed_out(error):
+                self.timeout_phase = self.phase
+            raise
+
+    def _read(self, event: MarketEvent, index: int) -> Observation:
         self.phase = "event"
         self.state = None
         observation = self.adapter.apply(event, index)
@@ -51,4 +66,9 @@ class Reader:
         return self.state
 
     def close(self) -> None:
-        self.adapter.close()
+        try:
+            self.adapter.close()
+        except Exception as error:
+            if timed_out(error) and self.timeout_phase is None:
+                self.timeout_phase = "close"
+            raise
