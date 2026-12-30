@@ -1,0 +1,63 @@
+"""Optional Cargo checks for a generated project independent of its source tree."""
+
+import json
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from tracebook.scaffold.rust import render
+
+pytestmark = pytest.mark.skipif(
+    os.environ.get("TRACEBOOK_TEST_SCAFFOLD_RUST") != "1",
+    reason="set TRACEBOOK_TEST_SCAFFOLD_RUST=1 to run the native build",
+)
+
+HELLO = {"type": "hello", "protocol": "tracebook.conformance", "protocol_version": 1}
+
+
+@pytest.fixture(scope="module")
+def project(tmp_path_factory):
+    root = tmp_path_factory.mktemp("rust trial")
+    for relative, content in render().items():
+        path = root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+    return root
+
+
+@pytest.fixture(scope="module")
+def binary(project):
+    subprocess.run(["cargo", "build", "--locked"], cwd=project, timeout=180, check=True)
+    target = Path(os.environ.get("CARGO_TARGET_DIR", "target"))
+    return project / target / "debug/tracebook-adapter"
+
+
+def session(binary, *frames, expected_exit=2):
+    proc = subprocess.run(
+        [binary],
+        input="".join(json.dumps(frame) + "\n" for frame in frames),
+        text=True,
+        capture_output=True,
+        timeout=5,
+    )
+    assert proc.returncode == expected_exit, proc
+    return [json.loads(line) for line in proc.stdout.splitlines()]
+
+
+def test_shared_server_checks_protocol_before_native_code(binary):
+    (error,) = session(binary, dict(HELLO, protocol_version=2))
+    assert error["code"] == "PROTOCOL_ERROR"
+    ready, error = session(binary, HELLO, {"type": "finish", "event_count": 2})
+    assert ready["type"] == "ready" and ready["engine"]["language"] == "Rust"
+    assert error["code"] == "PROTOCOL_ERROR"
+
+
+def test_unfinished_project_never_observes_success(binary):
+    ready, error = session(
+        binary, HELLO, {"type": "event", "index": 1, "event": {"op": "clear", "symbol": "A"}}
+    )
+    assert ready["type"] == "ready"
+    assert error["type"] == "error"
+    assert error["code"] == "ADAPTER_ERROR"

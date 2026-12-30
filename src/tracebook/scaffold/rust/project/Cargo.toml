@@ -1,0 +1,13 @@
+[package]
+name = "tracebook-adapter"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+publish = false
+
+[dependencies]
+tracebook-conformance-protocol = { path = "rust_protocol" }
+serde_json = { version = "1", features = ["arbitrary_precision"] }
+
+# Keep this project buildable inside an existing Cargo workspace.
+[workspace]
