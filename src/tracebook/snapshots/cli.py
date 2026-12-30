@@ -23,6 +23,12 @@ def register(commands) -> None:
         default=None,
         help="Show the first N changed price levels in text output. JSON keeps every level.",
     )
+    parser.add_argument(
+        "--levels-per-side",
+        type=int,
+        metavar="N",
+        help="Compare the best N complete prices per symbol and side on each export.",
+    )
     parser.add_argument("expected", type=Path, help="Baseline CSV or JSON, or - for stdin.")
     parser.add_argument("actual", type=Path, help="Candidate CSV or JSON, or - for stdin.")
     parser.add_argument(
@@ -73,6 +79,12 @@ def describe(report: dict, limit: int | None = None) -> str:
     status = "Match" if report["matches"] else "Different"
     unit = "price level" if report["levels"] == 1 else "price levels"
     lines = [f"{status} across {report['levels']} {unit}"]
+    if scope := report.get("scope"):
+        lines.append(
+            f"Best {scope['levels_per_side']} per side and symbol. "
+            f"Omitted levels  expected {scope['expected_omitted_levels']}, "
+            f"actual {scope['actual_omitted_levels']}"
+        )
     for name in report["missing_symbols"]:
         lines.append(f"Missing symbol {name}")
     for name in report["unexpected_symbols"]:
@@ -120,12 +132,15 @@ def describe(report: dict, limit: int | None = None) -> str:
 def run(args: argparse.Namespace) -> int:
     if args.limit is not None and args.limit < 1:
         raise ValueError("--limit must be positive")
+    if args.levels_per_side is not None and args.levels_per_side < 1:
+        raise ValueError("--levels-per-side must be a positive integer")
     if args.expected == args.actual == Path("-"):
         raise ValueError("only one book can come from stdin")
     report = compare(
         read(args.expected, args.expected_map, args.symbol),
         read(args.actual, args.actual_map, args.symbol),
         depth_only=args.depth_only,
+        levels_per_side=args.levels_per_side,
     )
     for kind in ("fills", "outcomes"):
         if files := getattr(args, kind):

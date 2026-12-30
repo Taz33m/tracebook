@@ -132,3 +132,21 @@ def test_empty_native_checkpoint_is_only_empty_by_explicit_contract():
             parse_json(raw, {**config, "null_rows_empty": invalid})
     with pytest.raises(ValueError, match="symbol_field"):
         parse_json('{"Orders":null}', {"rows": "Orders", "null_rows_empty": True})
+
+
+def test_native_snapshot_depth_is_a_comparison_boundary_not_an_output_limit(capsys):
+    from tracebook.conformance.cli import main
+
+    args = ["diff", str(GO / "depth.json"), str(GO / "top.json")]
+    assert main([*args, "--limit", "1"]) == 1
+    assert "TEST BID @ 10000" in capsys.readouterr().out
+    assert main([*args, "--levels-per-side", "1"]) == 0
+    output = capsys.readouterr().out
+    assert "Match across 2 price levels" in output
+    assert "Best 1 per side and symbol" in output
+    assert "Omitted levels  expected 1, actual 0" in output
+    assert "deeper_levels" in output
+    assert main([*args, "--json", "--levels-per-side", "1"]) == 0
+    assert json.loads(capsys.readouterr().out)["scope"]["expected_omitted_levels"] == 1
+    assert main([*args, "--levels-per-side", "0"]) == 2
+    assert "positive integer" in capsys.readouterr().err
