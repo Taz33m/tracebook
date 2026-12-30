@@ -1,16 +1,18 @@
 # Scale of recording inspection and translation
 
-On a 275,120-command historical session, checking a JSONL fixture verified
+In the original 275,120-command trial, checking a JSONL fixture verified
 against native dispatches used **34.1 MiB** of peak resident memory, down from **127.7 MiB**.
 The checker reads the fixture alongside the native commands. A mismatch
 can now stop the check before a later fixture error. Use JSONL, NDJSON or
 CSV for a long expected trace. A JSON array still requires a complete
 document in memory. See the [input and publication limits](recording.md#local-data-and-limits).
 
-## Results on one machine
+## Historical results on one machine
 
-The comparison used CPython 3.12.10 on macOS arm64, baseline `98defc9`
-and updated recording code at `1b3f6de`. Each cell reports either median
+The original comparison used CPython 3.12.10 on macOS arm64 and two
+local development trees. The [public comparison](#compare-public-source-trees)
+below uses the same workloads with later source revisions.
+Each cell reports either median
 wall time in seconds or the highest process peak RSS in MiB across three
 runs. ANA had 27,056 commands, SAN had 275,120 and Nested had 65,536.
 The 72 successful runs agreed on output digests and diagnostics within each
@@ -39,29 +41,68 @@ compiles paths once. Nested inspection reuses validated field names within
 the 512-path budget. CSV inspection combines per-operation counts for
 the overall shape.
 
-## Reproduce the comparison
+## Compare public source trees
 
-Use a trusted Tracebook checkout on macOS or Linux. The harness executes
-the local CLI code from both source trees in fresh Python processes. It
-needs only the standard library. From the repository root, prepare the
-baseline using the commit from this comparison, or substitute a local tree
-that already supports these recording commands.
+Use Bash from the root of a trusted, full Tracebook clone on macOS or
+Linux. The harness needs only the Python standard library. The recipe
+archives the public baseline and the first revision with the complete
+late-error checks. It prints both commit IDs followed by the candidate
+tree IDs in the order below. Compare them before interpreting results.
+For a comparison against your own committed changes, set
+`candidate=$(git rev-parse HEAD)` instead.
+
+| Candidate directory | Git tree ID for the public comparison |
+| --- | --- |
+| `src/tracebook/recording` | `7e70dc557018403ea67629f47393e5180f8ccc8e` |
+| `src/tracebook/events` | `0158304744652dd66b29e2c999100e0cb5d6cb71` |
+| `src/tracebook/conformance` | `f66a148e2537713283066df53392d1c1220da717` |
+| `integrations/recording_trials` | `76d1559be8b3ecadb39e42c486d84cec858b83f3` |
 
 ```bash
+set -eo pipefail
+baseline=01cf0d807d6aeb532b0dd46146bdfe55a938adb6
+candidate=$(git log --reverse --format=%H -S 'def _late_controls(' -- \
+  integrations/recording_trials/scale.py | sed -n '1p')
+test -n "$candidate"
+git rev-parse "$baseline" "$candidate"
+for path in src/tracebook/recording src/tracebook/events \
+            src/tracebook/conformance integrations/recording_trials; do
+  git rev-parse "${candidate}:$path"
+done
 work=$(mktemp -d)
-mkdir "$work/baseline"
-git archive 98defc9d9cb56e38d13b4c59f520a0693e3ccfe7 src | tar -x -C "$work/baseline"
-PYTHONPATH="$PWD/src" python -m integrations.recording_trials.scale \
-  --baseline "$work/baseline" --case nested --repeats 3
+mkdir "$work/baseline" "$work/candidate"
+git archive "$baseline" src | tar -x -C "$work/baseline"
+git archive "$candidate" src integrations/__init__.py integrations/recording_trials \
+  | tar -x -C "$work/candidate"
+cd "$work/candidate"
+export PYTHONPATH="$PWD/src"
+python -m integrations.recording_trials.scale \
+  --baseline "$work/baseline" --case nested --repeats 1
 ```
 
-For the full run, set `upstream` to the root of the
+In a single run of this recipe on CPython 3.12.10, macOS arm64, the two
+versions agreed on all four outputs for 65,536 commands. Both passed
+`invalid_expected_tail` and `stale_trace`. The nested trace digest was
+`sha256:1e19d759d267aabe5835ae942d20d3dd7ea595ea1b86fdebdd52de2cb9229451`.
+Peak RSS for `check --expected` was 58.4 MiB on the baseline and 33.9 MiB
+on the candidate.
+
+**Scope of the comparison.** The historical table above predates four
+recording fixes present on both sides of this public comparison. They
+affect single-column CSV headers, mixed timestamp offsets during inspection,
+decimal diagnostics and missing fixtures with redirected stdin. The source
+trees also include later scaffold and snapshot changes. The workload
+generator, bundled cases and pinned historical input bytes are unchanged.
+Only Nested was rerun against the public pair.
+
+For a three-round run including ANA and SAN, stay in the archived candidate
+directory and set `upstream` to the absolute path of the
 [pinned PythonMatchingEngine checkout](recording-trials.md#run-a-local-check).
 The harness reads the two verified CSV files locally. It never imports
 upstream code or downloads data.
 
 ```bash
-PYTHONPATH="$PWD/src" python -m integrations.recording_trials.scale \
+python -m integrations.recording_trials.scale \
   --baseline "$work/baseline" --checkout "$upstream" --repeats 3 \
   > "$work/recording-scale.json"
 ```
