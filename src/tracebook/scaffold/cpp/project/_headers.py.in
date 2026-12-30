@@ -10,8 +10,15 @@ from tracebook.conformance.evidence import candidate_snapshot_id
 class Headers:
     def __init__(self, directory, header, revision, snapshot):
         self.directory = Path(directory).resolve()
-        self.header = (self.directory / header).resolve()
-        if not self.header.is_relative_to(self.directory) or not self.header.is_file():
+        # Compilers list the include spelling, even for symlinks within a checkout.
+        self.header = self.directory / header
+        resolved = self.header.resolve()
+        if (
+            not self.header.is_relative_to(self.directory)
+            or ".." in self.header.relative_to(self.directory).parts
+            or not resolved.is_relative_to(self.directory)
+            or not resolved.is_file()
+        ):
             raise ValueError("expected a header inside the candidate include directory")
         if not re.fullmatch("[0-9a-f]{40}|[0-9a-f]{64}", revision):
             raise ValueError("supply the full lowercase Git revision")

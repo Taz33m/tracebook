@@ -105,6 +105,23 @@ def test_pinned_header_must_reach_the_compiler_dependencies(headers, tmp_path):
         source.check_build(depfile)
 
 
+def test_include_alias_uses_the_compiler_path_but_must_resolve_inside(headers, tmp_path):
+    from tracebook.conformance.evidence import candidate_snapshot_id
+
+    cls, (root, name, revision, _) = headers
+    link = root / "alias.hpp"
+    link.symlink_to(name)
+    source = cls(root, link.name, revision, candidate_snapshot_id(root))
+    deps = tmp_path / "build.d"
+    escaped = str(link).replace(" ", "\\ ")
+    deps.write_text(f"adapter.o: helper.cpp {escaped}\n")
+    source.check_build(deps)
+    link.unlink()
+    link.symlink_to(tmp_path / "_headers.py")
+    with pytest.raises(ValueError, match="inside"):
+        cls(root, link.name, revision, source.snapshot)
+
+
 def test_mislabeled_liquibook_source_cannot_build_a_trial(tmp_path, monkeypatch):
     from integrations.scaffold_cpp import trial
 
