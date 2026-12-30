@@ -88,3 +88,29 @@ func TestSupportPriceBoundary(t *testing.T) {
 		}
 	}
 }
+
+func TestSupportOrderConversion(t *testing.T) {
+	g := testGrid(t, "0.01", 6, 0)
+	for _, tc := range []struct {
+		e           Event
+		price, size int64
+	}{
+		{Event{Op: "new", OrderType: "MARKET", Quantity: "0.11"}, 0, 110000},
+		{Event{Op: "new", OrderType: "IOC", Price: "1.015", Quantity: "2.5"}, 101, 2500000},
+		{Event{Op: "replace", Price: "1.25"}, 125, 990000},
+		{Event{Op: "replace", Quantity: "0.2"}, 100, 200000},
+	} {
+		price, size, err := g.Order(tc.e, 100, 990000)
+		if err != nil || price != tc.price || size != tc.size {
+			t.Errorf("Order(%+v) = %d, %d, %v", tc.e, price, size, err)
+		}
+	}
+	for _, e := range []Event{
+		{Op: "reduce", Quantity: "1"}, {Op: "new", Price: "3"}, {Op: "replace"},
+		{Op: "replace", Price: "0"}, {Op: "replace", Price: "1", Quantity: "1.0000001"},
+	} {
+		if price, size, err := g.Order(e, 100, 990000); err == nil || price != 0 || size != 0 {
+			t.Errorf("unsafe conversion of %+v: %d, %d, %v", e, price, size, err)
+		}
+	}
+}
