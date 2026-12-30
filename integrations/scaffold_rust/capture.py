@@ -2,14 +2,26 @@
 
 from __future__ import annotations
 
+import argparse
 import os
 import shutil
 import subprocess  # nosec B404
 import tempfile
 from pathlib import Path
 
-from tracebook.conformance.evidence import candidate_snapshot_id, prepare_evidence_workspace
-from tracebook.conformance.model import ConformanceError
+from tracebook.conformance import (
+    ExternalProcessAdapterFactory,
+    run_qualification,
+    write_qualification_artifacts,
+)
+from tracebook.conformance.evidence import (
+    candidate_snapshot_id,
+    load_evidence_plan,
+    prepare_evidence_workspace,
+    write_evidence_manifest,
+)
+from tracebook.conformance.model import ConformanceError, PinnedCandidateIdentity
+from integrations.scaffold_rust.build import compile_pinned
 from tracebook.scaffold.rust import render
 
 ENGINE = "gocronx/matcher (scaffold trial)"
@@ -65,11 +77,11 @@ def prepare(checkout: Path, workspace: Path) -> Path:
         )
 
 
-def checked_candidate(run: Path) -> Path:
-    candidate = run / "candidate"
-    if candidate_snapshot_id(candidate) != SNAPSHOT:
+def checked_candidate(run: Path) -> str:
+    observed = candidate_snapshot_id(run / "candidate")
+    if observed != SNAPSHOT:
         raise ConformanceError(f"{run.name} source no longer matches the matcher pin")
-    return candidate
+    return observed
 
 
 def stage_adapter(run: Path) -> None:
@@ -87,3 +99,56 @@ def stage_adapter(run: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("xb") as handle:
             handle.write(content)
+
+
+def qualify_run(run: Path, identity: PinnedCandidateIdentity, params: dict) -> None:
+    """Build using independently observed inputs. The host enforces the plan at every hello."""
+    stage_adapter(run)
+    binary = compile_pinned(run, REVISION, checked_candidate(run))
+    checked_candidate(run)
+    factory = ExternalProcessAdapterFactory(
+        [str(binary)], expected_identity=identity, timeout_seconds=10, cwd=run
+    )
+    result = run_qualification(
+        factory,
+        profile=params["profile"],
+        suite_version=params["suite_version"],
+        seed=params["seed"],
+        traces=params["traces"],
+        events_per_trace=params["events_per_trace"],
+        max_minimize_runs=params["max_minimize_runs"],
+    )
+    write_qualification_artifacts(result, run / "qualification")
+    checked_candidate(run)
+    if not result.qualified:
+        raise ConformanceError(f"{run.name} failed, see {run / 'qualification'}")
+    print(f"{run.name} qualified {result.qualification_id}", flush=True)
+
+
+def trial(checkout: Path, workspace: Path) -> Path:
+    path, plan = load_evidence_plan(prepare(checkout, workspace))
+    identity = PinnedCandidateIdentity.from_dict(plan["candidate"])
+    if identity != PinnedCandidateIdentity(ENGINE, REVISION, SNAPSHOT):
+        raise ConformanceError("evidence plan no longer matches the reviewed matcher pin")
+    for record in plan["runs"]:
+        run = path.parent / "runs" / record["run_id"]
+        qualify_run(run, identity, plan["qualification"])
+    return write_evidence_manifest(
+        path, expected_revision=REVISION, expected_plan_id=plan["plan_id"]
+    )
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("checkout", type=Path, help="Local matcher Git checkout containing the pin")
+    parser.add_argument("workspace", type=Path, help="New evidence directory for both builds")
+    args = parser.parse_args()
+    try:
+        manifest = trial(args.checkout, args.workspace)
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        parser.error(str(exc))
+    print(f"Verified {manifest}")
+
+
+if __name__ == "__main__":
+    main()

@@ -203,3 +203,40 @@ def test_matching_inputs_must_belong_to_the_final_binary(tmp_path):
     dep_info.write_text(f"app: {wrong}\nother: {sources}\n", encoding="utf-8")
     with pytest.raises(ConformanceError, match="matching.rs"):
         check_inputs(run, binary)
+
+
+def test_source_change_during_compile_stops_before_startup(tmp_path, monkeypatch):
+    candidate = tmp_path / "candidate"
+    candidate.mkdir()
+    monkeypatch.setattr(capture, "SNAPSHOT", candidate_snapshot_id(candidate))
+
+    def contaminate(run, revision, snapshot):
+        (candidate / "changed").touch()
+        return run / "build/never-launch"
+
+    monkeypatch.setattr(capture, "compile_pinned", contaminate)
+    identity = capture.PinnedCandidateIdentity(capture.ENGINE, capture.REVISION, capture.SNAPSHOT)
+    with pytest.raises(ConformanceError, match="no longer matches"):
+        capture.qualify_run(tmp_path, identity, {})
+    assert not (tmp_path / "qualification").exists()
+
+
+@pytest.mark.skipif(
+    os.environ.get("TRACEBOOK_TEST_SCAFFOLD_RUST_CAPTURE") != "1",
+    reason="set TRACEBOOK_TEST_SCAFFOLD_RUST_CAPTURE=1 for two complete offline builds",
+)
+def test_pinned_trial_builds_twice_and_validates_every_bundle_byte(tmp_path, checkout):
+    workspace = tmp_path / "matcher trial"
+    path = capture.trial(checkout, workspace)
+    manifest = json.loads(path.read_bytes())
+    assert manifest["status"] == "qualified"
+    assert manifest["equality"]["artifact_bytes"]
+    assert len(manifest["runs"]) == 2
+    for record in manifest["runs"]:
+        run = path.parent / "runs" / record["run_id"]
+        assert record["candidate_engine"]["revision"] == capture.REVISION
+        assert record["candidate_engine"]["snapshot_id"] == capture.SNAPSHOT
+        assert not list((run / "cache").iterdir())
+        receipt = json.loads((run / "build/compile-inputs.json").read_bytes())
+        assert receipt["snapshot_id"] == capture.SNAPSHOT
+        assert "candidate/src/book/matching.rs" in receipt["checked_dependencies"]
