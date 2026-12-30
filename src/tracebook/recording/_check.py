@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import hashlib
 from collections import Counter
-from typing import Any, Iterable
+from contextlib import closing
+from typing import Any, Iterable, Iterator
 
 from ..conformance.model import canonical_event_jsonl_line
 from ..core.order import NO_OWNER
 from ..events import MarketEvent
+from ._files import open_expected
 from ._input import RecordingError, Source
 from ._translate import located_events
 
@@ -21,12 +23,21 @@ def check_recording(
     expected: Iterable[MarketEvent] | None = None,
 ) -> dict[str, Any]:
     """Return translation coverage and the canonical trace hash, without running an engine."""
+    with (
+        open_expected(expected) as reference,
+        closing(located_events(source, mapping, input_format)) as events,
+    ):
+        return _summarize(events, reference)
+
+
+def _summarize(
+    events: Iterable[tuple[int, MarketEvent]], reference: Iterator[MarketEvent] | None
+) -> dict[str, Any]:
     digest = hashlib.sha256()
     operations: Counter[str] = Counter()
     instructions: Counter[str] = Counter()
     anonymous = unstamped = 0
-    reference = iter(expected) if expected is not None else None
-    for index, (number, event) in enumerate(located_events(source, mapping, input_format), 1):
+    for index, (number, event) in enumerate(events, 1):
         if reference is not None:
             match = next(reference, None)
             if match is None:

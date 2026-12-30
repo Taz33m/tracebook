@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Iterator
+from typing import Any, Generator, Iterator
 
 from ..events import MarketEvent, MarketReplayError
 from ._fields import MISSING, label, lookup
@@ -26,7 +26,7 @@ def _event(row: dict[str, Any], variant: Variant) -> MarketEvent:
         raise RecordingError(f"{variant.op}: {exc}") from None
 
 
-def _translate(source: Source, plan: Plan) -> Iterator[tuple[int, MarketEvent]]:
+def _translate(source: Source, plan: Plan) -> Generator[tuple[int, MarketEvent], None, None]:
     selector, variants = plan.selector, plan.variants
     for number, row in commands(source, plan.input_format, csv_columns=plan.columns):
         try:
@@ -46,7 +46,7 @@ def _translate(source: Source, plan: Plan) -> Iterator[tuple[int, MarketEvent]]:
 
 def located_events(
     source: Source, mapping: object, input_format: str
-) -> Iterator[tuple[int, MarketEvent]]:
+) -> Generator[tuple[int, MarketEvent], None, None]:
     return _translate(source, compile_mapping(mapping, input_format))
 
 
