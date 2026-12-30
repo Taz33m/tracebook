@@ -2,12 +2,21 @@
 
 import json
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 
+from tracebook.conformance import ExternalProcessAdapterFactory, run_conformance
+from tracebook.events import load_market_events
 from tracebook.scaffold.rust import render
+
+ROOT = Path(__file__).resolve().parents[1]
+MATCHER = ROOT / "integrations/gocronx_matcher"
+TRANSLATION = ROOT / "integrations/scaffold_rust/engine.rs"
+FIXTURES = ROOT / "src/tracebook/conformance/fixtures/v2"
+
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("TRACEBOOK_TEST_SCAFFOLD_RUST") != "1",
@@ -17,9 +26,7 @@ pytestmark = pytest.mark.skipif(
 HELLO = {"type": "hello", "protocol": "tracebook.conformance", "protocol_version": 1}
 
 
-@pytest.fixture(scope="module")
-def project(tmp_path_factory):
-    root = tmp_path_factory.mktemp("rust trial")
+def write_project(root):
     for relative, content in render().items():
         path = root / relative
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -27,11 +34,32 @@ def project(tmp_path_factory):
     return root
 
 
+def build(project):
+    result = subprocess.run(
+        ["cargo", "build", "--locked", "--message-format=json-render-diagnostics"],
+        cwd=project,
+        timeout=180,
+        check=True,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    # Keep the requested build even if another trial shares our target dir.
+    (binary,) = (
+        item["executable"]
+        for item in map(json.loads, result.stdout.splitlines())
+        if item.get("executable") and item["target"]["name"] == "tracebook-adapter"
+    )
+    return shutil.copy2(binary, project / "candidate")
+
+
+@pytest.fixture(scope="module")
+def project(tmp_path_factory):
+    return write_project(tmp_path_factory.mktemp("rust trial"))
+
+
 @pytest.fixture(scope="module")
 def binary(project):
-    subprocess.run(["cargo", "build", "--locked"], cwd=project, timeout=180, check=True)
-    target = Path(os.environ.get("CARGO_TARGET_DIR", "target"))
-    return project / target / "debug/tracebook-adapter"
+    return build(project)
 
 
 def session(binary, *frames, expected_exit=2):
@@ -127,3 +155,35 @@ def test_each_first_event_routes_to_its_specific_hook(binary, fields, hook):
     assert error["code"] == "ADAPTER_ERROR"
     assert f'event 1 {fields["op"]} "ABC"' in error["message"]
     assert f"implement Book::{hook} in src/engine.rs" in error["message"]
+
+
+def matcher_project(root):
+    """Only supply the native engine, its upstream pin and a starting dependency lock."""
+    write_project(root)
+    manifest = root / "Cargo.toml"
+    source = (MATCHER / "Cargo.toml").read_text(encoding="utf-8")
+    (pin,) = [line for line in source.splitlines() if line.startswith("matcher = ")]
+    manifest.write_text(
+        manifest.read_text(encoding="utf-8").replace("[dependencies]", f"[dependencies]\n{pin}"),
+        encoding="utf-8",
+    )
+    shutil.copyfile(MATCHER / "Cargo.lock", root / "Cargo.lock")
+    shutil.copyfile(TRANSLATION, root / "src/engine.rs")
+    return root
+
+
+@pytest.fixture(scope="module")
+def matcher(tmp_path_factory):
+    root = matcher_project(tmp_path_factory.mktemp("rust with matcher"))
+    # Cargo reconciles the copied lock with the generated root package.
+    subprocess.run(["cargo", "test"], cwd=root, check=True, timeout=180)
+    return build(root)
+
+
+@pytest.mark.parametrize("case", ["fifo-lifecycle", "tick-grid", "deep-cancellation"])
+def test_completed_scaffold_runs_real_matcher(matcher, case):
+    events = load_market_events(FIXTURES / f"{case}.jsonl")
+    report = run_conformance(events, ExternalProcessAdapterFactory([str(matcher)]))
+    assert report.conformant, report.divergence
+    assert report.compared_events == len(events)
+    assert report.candidate_engine.version == "b8d48356c8a2"
