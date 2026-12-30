@@ -98,11 +98,19 @@ def compare(
     ids = not depth_only and True in known
     owners = ids and expected.owners is True and actual.owners is True
     changes = []
+    shared_orders = priority_queues = 0
     keys = expected.levels.keys() | actual.levels.keys()
     for key in sorted(keys, key=_priority):
         left = expected.levels.get(key, ())
         right = actual.levels.get(key, ())
         before, after = _side(left, ids), _side(right, ids)
+        if ids:
+            # IDs at different prices are additions/removals, not evidence of
+            # owner or relative queue equality at this price.
+            here = {order.order_id for order in left}
+            shared = sum(order.order_id in here for order in right)
+            shared_orders += shared
+            priority_queues += int(shared >= 2)
         if before == after and (
             not ids
             or left == right
@@ -137,6 +145,14 @@ def compare(
         unexpected_symbols=sorted(actual.symbols - expected.symbols),
         matches=not changes and expected.symbols == actual.symbols,
     )
+    if ids:
+        report["order_coverage"] = dict(
+            expected=sum(map(len, expected.levels.values())),
+            actual=sum(map(len, actual.levels.values())),
+            shared_at_level=shared_orders,
+            shared_priority_queues=priority_queues,
+            owners_compared=shared_orders if owners else 0,
+        )
     if scope is not None:
         report["scope"] = scope
         report["unchecked"].append("deeper_levels")

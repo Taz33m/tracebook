@@ -86,3 +86,22 @@ def test_top_comparison_does_not_match_a_best_price_to_a_deeper_price():
     for limit in (0, -1, True, 1.0):
         with pytest.raises(ValueError, match="positive integer"):
             compare(a, b, levels_per_side=limit)
+
+
+def test_count_only_comparable_owners_and_queues_in_the_selected_window():
+    def snapshot(group):
+        return collect(
+            row("X", "buy", price, 1, "row", order_id=oid, owner=1) for price, oid in group
+        )
+
+    left = snapshot([(3, 1), (3, 2), (3, 3), (2, 4), (1, 5)])
+    right = snapshot([(3, 1), (3, 2), (2, 3), (1, 5)])
+    assert compare(left, right)["order_coverage"] == {
+        "expected": 5,
+        "actual": 4,
+        "shared_at_level": 3,
+        "shared_priority_queues": 1,
+        "owners_compared": 3,
+    }
+    assert compare(left, right, levels_per_side=1)["order_coverage"]["owners_compared"] == 2
+    assert "order_coverage" not in compare(left, right, depth_only=True)
