@@ -72,3 +72,17 @@ def test_preserve_name_of_installed_command_in_help(capsys):
             command(["diff", "--help"])
         assert exit.value.code == 0
         assert f"usage: {name} diff" in capsys.readouterr().out
+
+
+def test_stream_one_side_without_temporary_files(tmp_path, capsys, monkeypatch):
+    import io
+    import sys
+
+    book = tmp_path / "book.json"
+    book.write_text('{"symbol":"Y","asks":[[1,2]],"bids":[]}')
+    monkeypatch.setattr(sys, "stdin", io.StringIO("symbol,side,price,quantity\nY,ask,1,2\n"))
+    assert main(["diff", str(book), "-"]) == 0
+    monkeypatch.setattr(sys, "stdin", io.StringIO("  " + book.read_text()))
+    assert main(["diff", "-", str(book)]) == 0
+    assert main(["diff", "-", "-"]) == 2
+    assert "stdin" in capsys.readouterr().err
