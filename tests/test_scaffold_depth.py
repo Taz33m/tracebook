@@ -35,3 +35,22 @@ def test_depth_limits_are_strict(bad):
         plan(bad, 1)
     with pytest.raises(ValueError, match="orders"):
         plan(1, bad)
+
+
+def test_side_local_controls_limit_reads_without_removing_resting_orders():
+    from integrations.adapter_depth.control import Control
+    from tracebook.conformance import ConformanceConfig
+
+    control = Control(ConformanceConfig(), levels=2, orders=1, side="BUY")
+    levels, asks, orders, _ = plan(3, 3)
+    for i, event in enumerate(levels.events(), 1):
+        control.apply(event, i)
+    assert [r.order_id for r in control.snapshot().books[0].bids] == [998, 999]
+    assert len(control.live) == 3
+    with pytest.raises(ValueError, match="one symbol and one side"):
+        control.apply(asks.events()[0], 4)
+    queue = Control(ConformanceConfig(), orders=1)
+    for i, event in enumerate(orders.events(), 1):
+        queue.apply(event, i)
+    assert [r.order_id for r in queue.snapshot().books[0].bids] == [1000]
+    assert len(queue.live[100]) == 3
