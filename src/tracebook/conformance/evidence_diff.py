@@ -68,9 +68,13 @@ def load_capture(
             plan,
             revision,
             inventory=inventory,
-            inspect_failure=not check_saved and manifest_id is None,
+            inspect_failure=not check_saved,
         )
     except _StoppedRun as failure:
+        if manifest_id is not None:
+            raise ConformanceError(
+                f"{failure.run_id} stopped, cannot verify requested manifest ID"
+            ) from failure
         check_failure(failure, plan)
         return Capture(
             plan_path.parent, plan, None, failure.report, False, inventory, failure.run_id

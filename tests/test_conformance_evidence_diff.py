@@ -504,3 +504,58 @@ def test_unresolvable_output_path_is_an_operation_error(tmp_path, capsys):
     loop.symlink_to(loop)
     assert main(_args(left, right) + ["--output", str(loop / "report.json")]) == 2
     assert "Conformance operation failed" in capsys.readouterr().err
+
+
+def test_documented_review_runs_two_real_pinned_git_captures(tmp_path):
+    """Exercise the entire walkthrough with Git, external stdio and one stopped pair."""
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    repo = Path(__file__).resolve().parents[1]
+    guide = (repo / "docs/evidence-diff.md").read_text(encoding="utf-8")
+    example = guide.split("```python\n", 1)[1].split("\n```", 1)[0]
+    env = dict(os.environ, TMPDIR=str(tmp_path), PYTHONPATH=str(repo / "src"))
+    completed = subprocess.run(
+        [sys.executable, "-c", example],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert completed.returncode == 1, completed.stderr
+    assert "24 not compared" in completed.stdout, completed.stderr
+    (root,) = tmp_path.glob("tracebook-review-*")
+    review = json.loads((root / "review.json").read_bytes())
+    assert review["baseline"]["status"] == "verified"
+    assert review["candidate"]["status"] == "recorded-failure"
+    assert [item["path"] for item in review["source_changes"]] == ["engine.py"]
+    assert all(case["transition"] == "both-matched" for case in review["fixed_cases"])
+    assert review["generated_traces"][0]["candidate"]["divergence"]["event_index"] == 1
+    reduced = root / "after" / review["candidate"]["reproducer"]["file"]
+    assert json.loads(reduced.read_bytes())["symbol"] == "ALPHA"
+
+
+@pytest.mark.parametrize("side", ["baseline", "candidate"])
+@pytest.mark.parametrize("generated", [True, False])
+def test_stopped_capture_cannot_satisfy_a_manifest_pin(tmp_path, side, generated, capsys):
+    from tracebook.conformance.cli import main
+
+    stopped = _stopped(tmp_path / "stopped", generated=generated)
+    good = _capture(tmp_path / "good")
+    args = _args(good, stopped)
+    if side == "baseline":
+        args[1], args[2] = args[2], args[1]
+        args[4], args[6] = args[6], args[4]
+    dest = tmp_path / "output.json"
+    assert (
+        main(
+            args + [f"--{side}-manifest-id", "sha256:" + "a" * 64, "--json", "--output", str(dest)]
+        )
+        == 2
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert "cannot verify requested manifest ID" in result["errors"][side]
+    assert not dest.exists() and not result["both_verified"]
+    assert "fixed_cases" not in result and "diff_id" not in result
