@@ -429,7 +429,7 @@ def _reference_workload() -> dict:
     ).to_dict()
 
 
-def _verify_workload(payload: dict, prefix: str) -> None:
+def _expected_workload(payload: dict, prefix: str) -> dict:
     # Only the already validated candidate identity, content ID, and producer
     # version differ between a successful qualification and the reference.
     # Compare the entire schema so missing nulls, extra claims, and numbers
@@ -446,7 +446,11 @@ def _verify_workload(payload: dict, prefix: str) -> None:
     for case in suite["cases"]:
         case["report"]["candidate_engine"] = payload["candidate_engine"]
         case["report"]["reference_engine"]["version"] = version
-    difference = first_difference(oracle, payload)
+    return oracle
+
+
+def _verify_workload(payload: dict, prefix: str) -> None:
+    difference = first_difference(_expected_workload(payload, prefix), payload)
     if difference is not None:
         raise ConformanceError(
             f"{prefix} differs from the reference workload at {difference['path']}"
@@ -754,13 +758,28 @@ def _require_complete_bundle(directory: Path, run_id: str) -> None:
         raise ConformanceError(f"{run_id} qualification publication is incomplete")
 
 
+class _StoppedRun(ConformanceError):
+    """An unqualified report available for separate, non-verifying diagnostics."""
+
+    def __init__(self, run_id: str, report: dict, contents: dict[str, bytes]):
+        super().__init__(f"{run_id} qualification is not qualified")
+        self.run_id = run_id
+        self.report = report
+        self.contents = contents
+
+
 def _verify_loaded_plan(
-    plan_path: Path, plan: dict, expected_revision: Optional[str], *, inventory: dict | None = None
+    plan_path: Path,
+    plan: dict,
+    expected_revision: Optional[str],
+    *,
+    inventory: dict | None = None,
+    inspect_failure: bool = False,
 ) -> _VerifiedEvidence:
     directories = _checked_run_directories(plan_path, plan, expected_revision, inventory)
     expected = PinnedCandidateIdentity.from_dict(plan["candidate"])
     parameters = plan["qualification"]
-    run_records = []
+    run_records: list[dict] = []
     bundle_contents = []
     qualification_summaries = []
     for run, qualification_dir in zip(plan["runs"], directories):
@@ -779,6 +798,14 @@ def _verify_loaded_plan(
         if not isinstance(suite, dict) or not isinstance(suite.get("report"), dict):
             raise ConformanceError(f"{run_id} qualification suite report must be an object")
         suite_report_payload = suite["report"]
+        if inspect_failure and qualification.get("qualified") is False:
+            if run_id == "run-1" and directories[1].exists():
+                raise ConformanceError("run-2 exists after a failed first run")
+            if run_records and run_records[0]["candidate_engine"] != qualification.get(
+                "candidate_engine"
+            ):
+                raise ConformanceError("candidate identity differs between runs")
+            raise _StoppedRun(run_id, qualification, contents)
         summary = _validate_qualification(qualification, expected, parameters, run_id)
         canonical_artifacts = {
             "qualification.json": qualification_json_bytes(qualification),
