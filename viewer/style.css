@@ -475,3 +475,52 @@ footer {
     border: 1px solid var(--rule);
     color: var(--green);
 }
+
+#runs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin: 22px 0;
+    gap: 12px;
+}
+.run {
+    padding: 15px 18px;
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    overflow-wrap: anywhere;
+    background: white;
+}
+.run-heading {
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+}
+.run small,
+.run-heading span {
+    color: var(--muted);
+    font: var(--mono);
+}
+.run-heading .failed {
+    color: var(--rust);
+}
+.run-heading .passed {
+    color: var(--green);
+}
+@media (max-width: 800px) {
+    #runs {
+        gap: 8px;
+        margin: 12px 0;
+    }
+    .run {
+        padding: 10px;
+        font-size: 13px;
+    }
+    .run-heading {
+        gap: 3px;
+    }
+    .run small {
+        font-size: 11px;
+    }
+}

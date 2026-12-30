@@ -1,4 +1,4 @@
-import { compareCaptures } from "./compare.mjs";
+import { compareCaptures, range } from "./compare.mjs";
 import {
     ReplayError,
     validate,
@@ -63,12 +63,54 @@ $("both").onclick = () => chooseSide(2);
 $("left").onclick = () => chooseSide(0);
 $("right").onclick = () => chooseSide(1);
 
+function displayRuns(pair) {
+    $("runs").replaceChildren();
+    for (const [side, { run, name }] of pair.files.entries()) {
+        const { failure, engine } = run;
+        const card = el("div", null, "run");
+        const heading = el("div", null, "run-heading");
+        const verdict = failure?.operational
+            ? "Adapter error"
+            : failure
+              ? "Differs"
+              : "Conformant";
+        const at = failure?.index ? " · Event " + failure.index : "";
+        heading.append(
+            el("strong", (side ? "B" : "A") + " · " + name),
+            el("span", verdict + at, failure ? "failed" : "passed"),
+        );
+        const id = engine.revision || engine.version;
+        const version = /^[a-f0-9]{40,64}$/i.test(id) ? id.slice(0, 10) : id;
+        const engineLabel = el("div", engine.name + " · " + version);
+        engineLabel.title = engine.name + " · " + id;
+        card.append(
+            heading,
+            engineLabel,
+            el(
+                "small",
+                "Captured " +
+                    range(run) +
+                    " · " +
+                    run.compared +
+                    " / " +
+                    run.total +
+                    (run.frames.at(-1)?.candidate === null
+                        ? " attempted"
+                        : " checked"),
+            ),
+        );
+        $("runs").append(card);
+    }
+}
+
 function load(d, key, filename, pair = null, target) {
     comparison = pair;
     single = !pair && !key ? { run: d, name: filename } : null;
     $("add").hidden = !single;
     timeline = pair?.shared ?? d.frames;
     $("comparison").hidden = !pair;
+    $("intro").hidden = Boolean(pair);
+    $("runs").replaceChildren();
     const previous = mode;
     data = d;
     mode = key;
@@ -118,9 +160,12 @@ function load(d, key, filename, pair = null, target) {
         $("both").setAttribute("aria-pressed", String(pair.pane === 2));
         $("title").textContent = pair.first
             ? "Builds differ at event " + pair.first.reference.index
-            : "Replay comparison";
-        $("intro").textContent =
-            "A · " + pair.files[0].name + " / B · " + pair.files[1].name;
+            : !d.total
+              ? "Empty trace."
+              : pair.files.every((file) => !file.run.failure)
+                ? "Both builds conform."
+                : "Replay comparison";
+        displayRuns(pair);
         $("left").setAttribute("aria-pressed", String(pair.pane === 0));
         $("right").setAttribute("aria-pressed", String(pair.pane === 1));
         $("window").textContent = "Shared events";
