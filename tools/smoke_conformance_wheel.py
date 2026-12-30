@@ -159,6 +159,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         _assert_lightweight_environment(python)
         _assert_script_ownership(environment)
+        short = _environment_script(environment, "tracebook")
+        baseline = root / "before.csv"
+        actual = root / "after.json"
+        baseline.write_text("symbol,side,price,quantity\nX,bid,2,0.1\nX,bid,2,0.2\n")
+        actual.write_text('{"symbol":"X","bids":[[2,0.3]],"asks":[]}')
+        _run([str(short), "diff", str(baseline), str(actual), "--json"])
         _run(
             [
                 str(conformance),
