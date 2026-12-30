@@ -70,3 +70,20 @@ def test_explicit_code_translation_is_typed_and_closed():
 def test_malformed_code_tables_fail_even_when_unused(field, codes, error):
     with pytest.raises(RecordingError, match=error):
         bind(field, {"path": "/x", "codes": codes})
+
+
+@pytest.mark.parametrize("number", ["123.0000000000000001", "1e999", "1e-999", 9007199254740993])
+def test_amounts_must_round_trip_through_the_replay_format(number):
+    with pytest.raises(RecordingError, match="lose precision"):
+        bind("price", "/px").read({"px": number})
+
+
+@pytest.mark.parametrize("value", [" 3", "1_0", True, None, {}, [], "NaN", "inf", "0", "-5"])
+def test_malformed_or_signed_quantities_do_not_infer_an_operation(value):
+    with pytest.raises(RecordingError, match="decimal|positive"):
+        bind("quantity", "/q").read({"q": value})
+
+
+def test_accept_exact_decimal_round_trips_and_preserve_market_zero_price():
+    assert bind("quantity", "/q").read({"q": "0.12300"}) == 0.123
+    assert bind("price", "/px").read({"px": 0}) == 0
