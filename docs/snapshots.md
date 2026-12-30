@@ -10,6 +10,10 @@ Install from a current checkout with `python -m pip install .` in a clean
 Python 3.10–3.13 environment. The two commands below are also available
 as subcommands of `tracebook-conformance`. They run locally.
 
+If two final books agree, [compare a series of checkpoints](snapshots-series.md)
+to find earlier size or queue differences. The worked example catches an
+allocation difference one event before both books empty.
+
 ## Find an unexpected ask
 
 A buyer's own sell order remained on the book after a trade. The [CSV

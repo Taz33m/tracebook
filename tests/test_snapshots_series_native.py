@@ -151,3 +151,16 @@ def test_repeated_go_workload_keeps_first_difference_and_counts_late_recoveries(
         else:
             assert report["different_checkpoints"] == 0
             assert report["sampling"]["skipped_events"] == 512
+
+
+def test_series_guide_shows_the_guarded_diff_verbatim(tmp_path, capsys):
+    from tracebook.conformance.cli import main
+
+    args = _args(_reference(tmp_path, capsys, 1), "fine")
+    assert main([*args, "--expect-last", "4"]) == 1
+    out = capsys.readouterr().out
+    guide = (ROOT / "docs/snapshots-series.md").read_text(encoding="utf-8")
+    assert f"```text\n{out}```" in guide
+    args = _args(_reference(tmp_path, capsys, 2), "coarse")
+    assert main([*args, "--expect-last", "4"]) == 0
+    assert "2 sampled, 2 skipped" in capsys.readouterr().out
