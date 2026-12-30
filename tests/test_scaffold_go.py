@@ -182,3 +182,12 @@ def test_go_native_reports_rounded_away_quantity_as_an_adapter_fault(native_go):
             candidate.apply(MarketEvent("new", "X", 1, OrderSide.BUY, price=10, quantity=0.4), 1)
     finally:
         candidate.close()
+
+
+def test_doctor_passes_real_go_binding_including_tick_grid(native_go, tmp_path):
+    from tracebook.scaffold.checks import fixtures
+    from tracebook.scaffold.doctor import diagnose
+    from tracebook.scaffold.project import publish
+
+    report = diagnose(publish(tmp_path / "go", fixtures()), native_go)
+    assert report["passed"] == len(report["checks"]) == 8, report
