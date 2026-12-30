@@ -14,7 +14,21 @@ from _bridge import OUTPUT, source_id, sources
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("-I", dest="includes", action="append", type=Path, default=[])
+    parser.add_argument(
+        "-I",
+        dest="includes",
+        action="append",
+        type=Path,
+        default=[],
+        help="Add a native include directory. Repeat as needed.",
+    )
+    parser.add_argument(
+        "--archive",
+        action="append",
+        type=Path,
+        default=[],
+        help="Link a C++ static library after the adapter objects. Repeat in link order.",
+    )
     parser.add_argument(
         "--pin-headers",
         nargs=4,
@@ -22,6 +36,11 @@ def main():
         help="Add a reviewed include tree and require an actual dependency on HEADER",
     )
     args = parser.parse_args()
+    archives = []
+    for archive in args.archive:
+        if not archive.is_file():
+            parser.error(f"missing static library {archive}")
+        archives.append(archive.resolve())
     compiler = shutil.which(os.environ.get("CXX", "c++"))
     if not compiler:
         parser.error("install a C++17 compiler or set CXX to its executable")
@@ -57,7 +76,7 @@ def main():
             pin = headers.flags(obj.with_suffix(".d")) if args.pin_headers else []
             subprocess.run([compiler, *flags, *pin, "-c", source, "-o", obj], check=True)
             objects.append(obj)
-        subprocess.run([compiler, *link, *objects, "-o", built], check=True)
+        subprocess.run([compiler, *link, *objects, *archives, "-o", built], check=True)
         if args.pin_headers:
             try:
                 headers.check_build(*(obj.with_suffix(".d") for obj in objects))
