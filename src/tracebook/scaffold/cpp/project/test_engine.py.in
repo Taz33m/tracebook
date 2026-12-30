@@ -1,0 +1,80 @@
+"""Probe each hook in isolation. Run python test_engine.py Hooks.test_cancel."""
+
+import unittest
+
+import _tracebook_cpp as cpp
+
+
+def bid(order_id=31, owner=-7):
+    return cpp.Limit(order_id, cpp.Side.BUY, 100, 4, owner)
+
+
+class Hooks(unittest.TestCase):
+    def setUp(self):
+        self.book = cpp.Book("TEST")
+        self.index = 0
+
+    def at(self):
+        self.index += 1
+        return cpp.At(self.index, self.index * 100)
+
+    def queue(self):
+        return [(o.id, o.side.name, o.ticks, o.lots, o.owner) for o in self.book.snapshot()]
+
+    def submit(self, order):
+        self.assertEqual(self.book.submit(order, self.at()), [])
+
+    def test_identity(self):
+        self.assertNotIn(cpp.name.strip(), ("", "unbound"), "set Book::name in engine.hpp")
+        self.assertNotIn(
+            cpp.version.strip(), ("", "development"), "set Book::version in engine.hpp"
+        )
+
+    def test_snapshot(self):
+        self.assertEqual(self.queue(), [], "new book must be empty")
+
+    def test_submit(self):
+        self.submit(bid())
+        self.assertEqual(self.queue(), [(31, "BUY", 100, 4, -7)])
+        self.assertEqual(self.book.submit(bid(owner=1), self.at()), cpp.Reject.DUPLICATE_ORDER_ID)
+        invalid = cpp.Limit(9, cpp.Side.SELL, 0, 1, 7)
+        self.assertEqual(self.book.submit(invalid, self.at()), cpp.Reject.INVALID_ORDER)
+        self.assertEqual(self.queue(), [(31, "BUY", 100, 4, -7)], "rejection mutated state")
+
+    def test_cancel(self):
+        self.assertEqual(self.book.cancel(31, self.at()), cpp.Reject.ORDER_NOT_ACTIVE)
+        self.assertEqual(self.queue(), [])
+        self.submit(bid())
+        self.assertEqual(self.book.cancel(31, self.at()), [])
+        self.assertEqual(self.queue(), [])
+        self.assertEqual(self.book.cancel(31, self.at()), cpp.Reject.ORDER_NOT_ACTIVE)
+
+    def test_reduce(self):
+        self.assertEqual(self.book.reduce(31, 1, self.at()), cpp.Reject.ORDER_NOT_ACTIVE)
+        self.submit(bid())
+        self.assertEqual(self.book.reduce(31, 1, self.at()), [])
+        self.assertEqual(self.queue(), [(31, "BUY", 100, 3, -7)], "reduce takes a decrement")
+        self.assertEqual(self.book.reduce(31, 4, self.at()), cpp.Reject.INVALID_ORDER)
+        self.assertEqual(self.queue(), [(31, "BUY", 100, 3, -7)], "over-reduction mutated state")
+        self.assertEqual(self.book.reduce(31, 3, self.at()), [])
+        self.assertEqual(self.queue(), [])
+
+    def test_replace(self):
+        change = cpp.Change(31, None, 5)
+        self.assertEqual(self.book.replace(change, self.at()), cpp.Reject.ORDER_NOT_ACTIVE)
+        self.submit(bid())
+        for bad in (cpp.Change(31, None, 0), cpp.Change(31, 0, None)):
+            self.assertEqual(self.book.replace(bad, self.at()), cpp.Reject.INVALID_REPLACEMENT)
+            self.assertEqual(self.queue(), [(31, "BUY", 100, 4, -7)], "validate before replacing")
+        self.assertEqual(self.book.replace(change, self.at()), [])
+        self.assertEqual(self.queue(), [(31, "BUY", 100, 5, -7)], "replace takes an absolute size")
+
+    def test_clear(self):
+        self.assertEqual(self.book.clear(self.at()), [])
+        self.submit(bid())
+        self.assertEqual(self.book.clear(self.at()), [])
+        self.assertEqual(self.queue(), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

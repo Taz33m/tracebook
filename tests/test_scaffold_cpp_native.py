@@ -212,3 +212,31 @@ def test_rejected_native_mutations_and_empty_symbols_remain_visible(rejecting):
     books = snapshot["state"]["books"]
     assert [book["symbol"] for book in books] == ["AAA", "BBB", "ZZZ"]
     assert books[-1]["bids"][0]["order_id"] == 99
+
+
+def native_checks(root, *cases):
+    return subprocess.run(
+        [sys.executable, "test_engine.py", *cases],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+
+
+def test_native_checks_independently_name_every_missing_translation(starter):
+    result = native_checks(starter)
+    assert result.returncode == 1
+    assert "set Book::name" in result.stderr
+    for hook in ("submit", "cancel", "reduce", "replace", "clear", "snapshot"):
+        assert f"implement Book::{hook}" in result.stderr
+    single = native_checks(starter, "Hooks.test_reduce")
+    assert single.returncode == 1
+    assert "implement Book::reduce" in single.stderr
+    assert "implement Book::submit" not in single.stderr
+
+
+def test_local_checks_detect_implemented_but_invalid_submission(rejecting):
+    result = native_checks(rejecting, "Hooks.test_submit")
+    assert result.returncode == 1
+    assert "INVALID_ORDER" in result.stderr
