@@ -33,3 +33,27 @@ def test_independent_price_and_quantity_units_work_for_csv_and_json_pairs():
         {"price_unit": "0.25", "quantity_unit": "0.1"},
     )
     assert pairs == csv == parse_json('{"symbol":"X","bids":[[11,1.5]],"asks":[]}')
+
+
+def test_nested_level_mapping_selects_only_visible_depth():
+    raw = """{"symbol":"X","bids":[{"price":25,"visible_quantity":400,
+             "hidden_quantity":50,"order_count":2,"orders":[{},{}]}],"asks":[]}"""
+    spec = {"fields": {"quantity": "visible_quantity"}, "quantity_unit": "0.01"}
+    result = parse_json(raw, spec)
+    assert result == parse_json('{"symbol":"X","bids":[[25,4]],"asks":[]}')
+    assert result.has_ids is False and result.owners is False
+
+
+@pytest.mark.parametrize(
+    "row,fields,reason",
+    [
+        ("[1,2]", {"price": "p"}, "object rows"),
+        ('{"p":1,"q":2,"symbol":"Y"}', {"price": "p", "quantity": "q"}, "inherit"),
+        ('{"p":1,"q":2,"side":"SELL"}', {"price": "p", "quantity": "q"}, "inherit"),
+        ('{"price":1,"quantity":2}', {"owner": "user_id"}, "missing source column"),
+        ('{"price":1,"quantity":2}', {"side": "direction"}, "inherit"),
+    ],
+)
+def test_nested_fields_must_be_applicable_and_cannot_override_the_book(row, fields, reason):
+    with pytest.raises(ValueError, match=reason):
+        parse_json('{"symbol":"X","bids":[' + row + '],"asks":[]}', fields)

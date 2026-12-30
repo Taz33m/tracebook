@@ -1,0 +1,5 @@
+{
+  "fields": {"owner": "user_id"},
+  "price_unit": "0.01",
+  "quantity_unit": "0.000001"
+}
