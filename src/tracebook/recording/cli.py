@@ -47,6 +47,12 @@ def add_commands(commands: argparse._SubParsersAction) -> None:
         help="JSON Pointer to the operation code, e.g. /message/action.",
     )
 
+    inspect.add_argument(
+        "--mapping-only",
+        action="store_true",
+        help="Write only editable mapping fields, without shape observations.",
+    )
+
     for name, summary in (
         ("translate", "Convert reviewed commands to canonical replay JSONL."),
         ("check", "Summarize mapped commands and hash the trace without running an engine."),
@@ -70,7 +76,16 @@ def run(args: argparse.Namespace) -> int:
     source = sys.stdin.buffer if args.input == "-" else args.input
     if args.record_action == "inspect":
         draft = propose_mapping(source, operation_field=args.operation_field)
-        payload = (json.dumps(draft, indent=2, sort_keys=True) + "\n").encode()
+        rows = draft["observations"]["rows"]
+        if args.mapping_only:
+            if draft["operation_field"] is None:
+                raise RecordingError(
+                    "no unique operation field; set --operation-field or omit --mapping-only"
+                )
+            del draft["observations"]
+            for variant in draft["variants"]:
+                del variant["observations"]
+        payload = (json.dumps(draft, indent=2) + "\n").encode()
         if len(payload) > MAX_MAPPING:
             raise RecordingError("draft exceeds mapping size limit; inspect a smaller sample")
         publish([payload], args.output)
@@ -80,7 +95,6 @@ def run(args: argparse.Namespace) -> int:
             )
         else:
             count = len(draft["variants"])
-            rows = draft["observations"]["rows"]
             print(
                 f"Draft from {rows} rows, {count} operation variants. "
                 "Review every variant before translating.",
