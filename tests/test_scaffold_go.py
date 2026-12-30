@@ -146,7 +146,7 @@ def test_go_native_rejects_unsupported_profiles(native_go):
 
 def test_go_native_retains_exact_source_ids_and_priority_after_invalid_replace(native_go):
     symbol = "A&<😀>\u2028\\u2029B"
-    source = 2**53 + 1
+    source = 2**64 - 2
     owner = -(2**62) + 1
     order = MarketEvent(
         "new", symbol, source, OrderSide.BUY, price=1.015, quantity=1.25, owner=owner

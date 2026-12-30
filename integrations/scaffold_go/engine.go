@@ -51,11 +51,11 @@ func (n *bridge) apply(e Event) (Result, error) {
 	}
 
 	// Correlate from the live native orders before the command removes makers.
-	ids := make(map[int64]int64)
+	ids := make(map[int64]uint64)
 	var active *types.Order
 	resting := book.RestingOrders()
 	for _, o := range resting {
-		id, err := strconv.ParseInt(o.ClientOrderID, 10, 64)
+		id, err := strconv.ParseUint(o.ClientOrderID, 10, 64)
 		if err != nil {
 			return Result{}, err
 		}
@@ -134,7 +134,7 @@ func (n *bridge) apply(e Event) (Result, error) {
 	if err != nil {
 		return Rejected(code, err.Error()), nil
 	}
-	order.ClientOrderID = strconv.FormatInt(e.OrderID, 10)
+	order.ClientOrderID = strconv.FormatUint(e.OrderID, 10)
 	var result *matching.MatchResult
 	if active == nil {
 		result = book.Process(order)
@@ -163,7 +163,7 @@ func (n *bridge) snapshot() ([]Book, error) {
 	for symbol, native := range n.books {
 		b := Book{Symbol: symbol}
 		for _, o := range native.RestingOrders() {
-			id, err := strconv.ParseInt(o.ClientOrderID, 10, 64)
+			id, err := strconv.ParseUint(o.ClientOrderID, 10, 64)
 			if err != nil {
 				return nil, err
 			}

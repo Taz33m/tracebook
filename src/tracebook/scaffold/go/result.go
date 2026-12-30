@@ -9,8 +9,8 @@ import (
 
 type Fill struct {
 	Symbol      string `json:"symbol"`
-	BuyOrderID  int64  `json:"buy_order_id"`
-	SellOrderID int64  `json:"sell_order_id"`
+	BuyOrderID  uint64 `json:"buy_order_id"`
+	SellOrderID uint64 `json:"sell_order_id"`
 	Price       string `json:"price"`
 	Quantity    string `json:"quantity"`
 }
