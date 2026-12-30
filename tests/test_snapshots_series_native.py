@@ -164,3 +164,19 @@ def test_series_guide_shows_the_guarded_diff_verbatim(tmp_path, capsys):
     args = _args(_reference(tmp_path, capsys, 2), "coarse")
     assert main([*args, "--expect-last", "4"]) == 0
     assert "2 sampled, 2 skipped" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("mode", ["fine", "coarse"])
+def test_go_order_arguments_hash_to_the_same_inputs_as_the_normalized_trace(pinned_engine, mode):
+    from tracebook.conformance.model import trace_sha256
+    from tracebook.events import load_market_events
+
+    events = load_market_events(EXAMPLES / "pro-rata.jsonl")
+    observed = subprocess.check_output(  # nosec B603
+        [pinned_engine, "--input-digests", mode], timeout=10
+    )
+    frames = list(map(json.loads, observed.splitlines()))
+    for frame in frames:
+        assert frame.pop("input_sha256") == trace_sha256(events[: frame["index"]])
+    original = (EXAMPLES / f"{mode}.jsonl").read_bytes()
+    assert frames == list(map(json.loads, original.splitlines()))
