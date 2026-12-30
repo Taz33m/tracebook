@@ -274,3 +274,30 @@ def test_campaign_refuses_different_failure_on_replay():
 
     with pytest.raises(BookReplayError, match="changed the original divergence"):
         run_book_replay_campaign(Adapter, traces=1, events_per_trace=5)
+
+
+def test_replay_and_generation_ignore_decimal_precision_exponents_and_traps():
+    from decimal import Inexact, Subnormal, localcontext
+
+    from tracebook.book_replay import BookReplayConfig, SimulatedFill
+
+    with localcontext() as context:
+        context.prec = 1
+        context.Emax = 2
+        context.Emin = -2
+        context.traps[Inexact] = context.traps[Subnormal] = True
+        events = generate_book_replay_trace(123, 200)
+        assert trace_sha256(events) == (
+            "19caa0e31e0a6d57a2fe2db751f58cfe10f50d06e33c3bc466c17089bb109a33"
+        )
+        adapter = ReferenceBookReplayAdapter(BookReplayConfig())
+        adapter.apply(BookReplayEvent("add", "TEST", 1, "BUY", "10", "0.00001"), 1)
+        adapter.apply(BookReplayEvent("add", "TEST", 2, "BUY", "10", "100000"), 2)
+        observation = adapter.apply(
+            BookReplayEvent("probe", "TEST", None, "SELL", "10", "100000"), 3
+        )
+        assert observation.fills == (
+            SimulatedFill("10", "0.00001"),
+            SimulatedFill("10", "99999.99999"),
+        )
+        assert not any(context.flags.values())

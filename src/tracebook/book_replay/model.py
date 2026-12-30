@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
+from decimal import MAX_EMAX, MIN_EMIN, Context, Decimal, InvalidOperation
 from numbers import Integral
 from typing import Any, Iterable, Mapping, Optional, Tuple, cast
 
@@ -73,6 +73,16 @@ def _positive_decimal(value: Any, field_name: str) -> str:
     if Decimal(normalized) <= 0:
         raise BookReplayError(f"{field_name} must be positive")
     return normalized
+
+
+def _quantity_context(left: Decimal, right: Decimal) -> Context:
+    """Align positive coefficients with one carry digit for exact addition or subtraction."""
+    exponent = min(
+        cast(int, left.as_tuple().exponent),
+        cast(int, right.as_tuple().exponent),
+    )
+    precision = max(left.adjusted(), right.adjusted()) - exponent + 2
+    return Context(prec=precision, Emin=MIN_EMIN, Emax=MAX_EMAX, clamp=0)
 
 
 def _symbol(value: Any) -> str:
