@@ -78,7 +78,12 @@ Reports use `artifact_type = "tracebook.book-replay.report"`. The wire handshake
 uses `protocol = "tracebook.book-replay"`, version `1`. Neither identity is an
 alias for `tracebook.conformance`. Both peers require JSON integers for protocol
 versions, event indexes and completion counts. Snapshot responses always
-include a state object with a books array, even for an empty replay.
+include a state object with a books array, even for an empty replay. The
+adapter must finish with one complete response and exit successfully. Send
+diagnostics to stderr. The runner closes stdin after completion and rejects
+any further output on stdout. The runner accepts up to 16 MiB per stdout
+frame in UTF-8, excluding the terminating newline. Larger frames fail the
+protocol check even if the adapter never finishes the line.
 
 ## Run It
 

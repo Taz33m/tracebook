@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import io
 import json
 import math
 import queue
 import subprocess  # nosec B404
 import threading
+import time
 from collections import deque
 from pathlib import Path
 from typing import Deque, Mapping, Optional, Sequence
 
+from ..conformance._pipes import FrameSizeError, drain_readers, pipe_lines
 from ..conformance.model import ConformanceError
 from .model import (
     PROTOCOL_NAME,
@@ -73,7 +76,9 @@ class ExternalBookReplayAdapter:
         self._closed = False
         self._broken = False
         self._last_index = 0
+        self._stop_readers = threading.Event()
         self._stdout_queue: queue.Queue[object] = queue.Queue(maxsize=64)
+        self._stdout_overflow = threading.Event()
         self._stderr_lines: Deque[str] = deque(maxlen=64)
         self._stderr_lock = threading.Lock()
         try:
@@ -97,6 +102,8 @@ class ExternalBookReplayAdapter:
             self._process.kill()
             self._process.wait()
             raise BookReplayProtocolError("candidate process pipes were not created")
+        if isinstance(stderr, io.TextIOWrapper):
+            stderr.reconfigure(errors="replace")
         self._stdout_thread = threading.Thread(
             target=self._read_stdout,
             args=(stdout,),
@@ -134,17 +141,30 @@ class ExternalBookReplayAdapter:
             self._shutdown()
             raise
 
+    def _enqueue(self, item: object) -> None:
+        # No consumer is guaranteed after a failure or a complete frame. Keep
+        # draining a noisy peer without stranding a reader in Queue.put().
+        if not self._stdout_overflow.is_set():
+            try:
+                self._stdout_queue.put_nowait(item)
+            except queue.Full:
+                self._stdout_overflow.set()
+
     def _read_stdout(self, stream) -> None:
         try:
-            for line in stream:
-                self._stdout_queue.put(line)
+            with stream:
+                for line in pipe_lines(stream, self._stop_readers):
+                    self._enqueue(line)
+        except (FrameSizeError, OSError, UnicodeError) as exc:
+            self._enqueue(exc)
         finally:
-            self._stdout_queue.put(_END_OF_STREAM)
+            self._enqueue(_END_OF_STREAM)
 
     def _read_stderr(self, stream) -> None:
-        for line in stream:
-            with self._stderr_lock:
-                self._stderr_lines.append(line[-4096:])
+        with stream:
+            for line in pipe_lines(stream, self._stop_readers, diagnostic=True):
+                with self._stderr_lock:
+                    self._stderr_lines.append(line[-4096:])
 
     def _stderr_tail(self) -> str:
         with self._stderr_lock:
@@ -169,7 +189,15 @@ class ExternalBookReplayAdapter:
                 f"candidate process closed its input{self._process_context()}"
             ) from exc
 
+    def _check_frame_limit(self) -> None:
+        if self._stdout_overflow.is_set():
+            self._broken = True
+            raise BookReplayProtocolError(
+                f"candidate exceeded stdout frame limit of {self._stdout_queue.maxsize}"
+            )
+
     def _receive(self, expected_type: str) -> dict:
+        self._check_frame_limit()
         try:
             item = self._stdout_queue.get(timeout=self.timeout_seconds)
         except queue.Empty as exc:
@@ -178,6 +206,14 @@ class ExternalBookReplayAdapter:
                 f"candidate timed out waiting for {expected_type!r} after "
                 f"{self.timeout_seconds:g}s{self._process_context()}"
             ) from exc
+        # The reader can overflow the queue while this thread waits for a frame.
+        self._check_frame_limit()
+        if isinstance(item, FrameSizeError):
+            self._broken = True
+            raise BookReplayProtocolError(str(item)) from item
+        if isinstance(item, Exception):
+            self._broken = True
+            raise BookReplayProtocolError(f"cannot read candidate UTF-8 stdout: {item}") from item
         if item is _END_OF_STREAM:
             self._broken = True
             raise BookReplayProtocolError(
@@ -280,10 +316,28 @@ class ExternalBookReplayAdapter:
                 close_error = BookReplayProtocolError(
                     f"candidate exited with code {self._process.returncode} after complete"
                 )
+            else:
+                self._check_frame_limit()
+                try:
+                    terminal = self._stdout_queue.get_nowait()
+                except queue.Empty:
+                    close_error = BookReplayProtocolError("candidate stdout did not reach EOF")
+                else:
+                    if terminal is not _END_OF_STREAM:
+                        close_error = BookReplayProtocolError(
+                            "unexpected candidate output after complete"
+                        )
         if close_error is not None:
             raise close_error
 
     def _shutdown(self, *, timeout_seconds: float = 0.5) -> bool:
+        deadline = time.monotonic() + timeout_seconds
+        # A peer may exit only after receiving EOF on its input pipe.
+        if self._process.stdin is not None:
+            try:
+                self._process.stdin.close()
+            except OSError:
+                pass
         timed_out = False
         if self._process.poll() is None:
             try:
@@ -296,20 +350,10 @@ class ExternalBookReplayAdapter:
                 except subprocess.TimeoutExpired:
                     self._process.kill()
                     self._process.wait(timeout=0.5)
-        if self._process.stdin is not None:
-            try:
-                self._process.stdin.close()
-            except OSError:
-                pass
-        self._stdout_thread.join(timeout=0.2)
-        self._stderr_thread.join(timeout=0.2)
-        for stream in (self._process.stdout, self._process.stderr):
-            if stream is not None:
-                try:
-                    stream.close()
-                except OSError:
-                    pass
-        return timed_out
+        drained = drain_readers(
+            (self._stdout_thread, self._stderr_thread), self._stop_readers, deadline
+        )
+        return timed_out or not drained
 
 
 class ExternalBookReplayAdapterFactory:
