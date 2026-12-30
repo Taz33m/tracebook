@@ -8,12 +8,14 @@ from pathlib import Path
 from .evidence import (
     MANIFEST_FILENAME,
     PLAN_FILENAME,
+    _StoppedRun,
     _check_saved_manifest,
     _required_text,
     _sha256_id,
     _verify_loaded_plan,
     load_evidence_plan,
 )
+from .evidence_failures import check_failure
 from .model import ConformanceError
 
 
@@ -21,10 +23,11 @@ from .model import ConformanceError
 class Capture:
     root: Path
     plan: dict
-    manifest: dict
+    manifest: dict | None
     qualification: dict
     saved: bool
     inventory: dict
+    failed_run: str | None = None
 
 
 def load_capture(
@@ -49,16 +52,28 @@ def load_capture(
     ):
         raise ConformanceError("candidate snapshot differs from requested snapshot")
     inventory: dict = {}
-    verified = _verify_loaded_plan(plan_path, plan, revision, inventory=inventory)
+    explicit = not directory and source.name != PLAN_FILENAME
+    saved = source if explicit else root / MANIFEST_FILENAME
+    check_saved = explicit or saved.exists() or saved.is_symlink()
+    try:
+        verified = _verify_loaded_plan(
+            plan_path,
+            plan,
+            revision,
+            inventory=inventory,
+            inspect_failure=not check_saved and manifest_id is None,
+        )
+    except _StoppedRun as failure:
+        check_failure(failure, plan)
+        return Capture(
+            plan_path.parent, plan, None, failure.report, False, inventory, failure.run_id
+        )
     manifest = verified.manifest
     if (
         manifest_id is not None
         and _sha256_id(manifest_id, "manifest ID") != manifest["manifest_id"]
     ):
         raise ConformanceError("fresh manifest differs from requested manifest ID")
-    explicit = not directory and source.name != PLAN_FILENAME
-    saved = source if explicit else root / MANIFEST_FILENAME
-    check_saved = explicit or saved.exists() or saved.is_symlink()
     if check_saved:
         _check_saved_manifest(saved, manifest)
     return Capture(plan_path.parent, plan, manifest, verified.qualification, check_saved, inventory)
@@ -85,9 +100,10 @@ def _summary(capture: Capture) -> dict:
     qualification = capture.qualification
     first = qualification["suite"]["report"]["cases"][0]["report"]
     return {
-        "status": "verified",
+        "status": "verified" if capture.manifest else "recorded-failure",
+        "failed_run": capture.failed_run,
         "plan_id": capture.plan["plan_id"],
-        "manifest_id": capture.manifest["manifest_id"],
+        "manifest_id": capture.manifest["manifest_id"] if capture.manifest else None,
         "saved_manifest_checked": capture.saved,
         "candidate": qualification["candidate_engine"],
         "reference_version": first["reference_engine"]["version"],

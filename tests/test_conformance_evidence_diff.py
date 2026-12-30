@@ -187,3 +187,63 @@ def test_incomplete_first_run_cannot_hide_a_changed_second_source(tmp_path):
     (path.parent / "runs/run-2/candidate/README.md").unlink()
     with pytest.raises(ConformanceError, match="run-2 candidate tree changed"):
         load_capture(path, revision="before")
+
+
+def _stopped(parent, *, generated=False, second=False, protocol=False):
+    import shutil
+    from dataclasses import replace
+    from tracebook.conformance import (
+        EngineMetadata,
+        Outcome,
+        ReferenceEngineAdapter,
+        run_qualification,
+        write_qualification_artifacts,
+    )
+
+    path = _capture(parent, "after", engine="different")
+    plan = json.loads(path.read_bytes())
+    target = path.parent / plan["runs"][int(second)]["qualification_dir"]
+    shutil.rmtree(target)
+    if not second:
+        shutil.rmtree(path.parent / plan["runs"][1]["qualification_dir"])
+
+    class Diverging(ReferenceEngineAdapter):
+        def __init__(self, config):
+            super().__init__(config)
+            self.metadata = EngineMetadata(**plan["candidate"], language="Rust", version="1.2.3")
+
+        def apply(self, event, index):
+            observation = super().apply(event, index)
+            trigger = (
+                event.symbol != "TEST"
+                if generated
+                else event.symbol == "TEST" and event.owner == 10
+            )
+            if trigger:
+                if protocol:
+                    raise RuntimeError("candidate unavailable")
+                return replace(observation, outcome=Outcome("rejected", "INVALID_ORDER"))
+            return observation
+
+    result = run_qualification(Diverging, seed=42)
+    assert not result.qualified
+    write_qualification_artifacts(result, target)
+    return path
+
+
+@pytest.mark.parametrize("second", [False, True])
+def test_recorded_failure_is_diagnostic_only_and_never_earns_a_manifest(tmp_path, second):
+    path = _stopped(tmp_path / "failed", second=second)
+    capture = load_capture(path, revision="after")
+    assert capture.manifest is None
+    assert capture.failed_run == ("run-2" if second else "run-1")
+    with pytest.raises(ConformanceError, match="not qualified"):
+        write_evidence_manifest(path)
+    assert not (path.parent / MANIFEST_FILENAME).exists()
+
+
+def test_failed_capture_cannot_ignore_a_modified_projection(tmp_path):
+    path = _stopped(tmp_path / "failed")
+    (path.parent / "runs/run-1/qualification/suite.json").write_text("{}")
+    with pytest.raises(ConformanceError, match="inconsistent suite.json"):
+        load_capture(path, revision="after")
