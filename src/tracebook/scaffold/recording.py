@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import BinaryIO
+from typing import BinaryIO, Iterable
+
+from ..events import MarketEvent
 
 from ..recording import check_recording, propose_mapping
 from ..recording._files import MAX_MAPPING, mapping_file
@@ -15,12 +17,14 @@ def recording_files(
     operation_field: str | None,
     input_format: str,
     reviewed_map: Path | None = None,
+    *,
+    expected: Iterable[MarketEvent] | None = None,
 ) -> dict[str, bytes]:
     if reviewed_map is not None:
         if operation_field is not None:
             raise ValueError("--reviewed-map already specifies the operation field")
         mapping, data = mapping_file(reviewed_map)
-        report = check_recording(source, mapping, input_format=input_format)
+        report = check_recording(source, mapping, input_format=input_format, expected=expected)
         return {
             "mapping.json": data,
             "recording-check.json": (json.dumps(report, indent=2, sort_keys=True) + "\n").encode(),
@@ -71,9 +75,15 @@ def annotate(
         code = code.replace(anchor, comment + "\n" + anchor)
     if reviewed:
         summary = json.loads(files["recording-check.json"])
+        check = (
+            "Matched the supplied normalized trace."
+            if summary["expected_trace_checked"]
+            else "No independent trace was checked."
+        )
         intro = f"""## Bind the reviewed operations
 
-All {summary['events']} commands translated. [Check the counts and trace
+All {summary['events']} commands translated. {check}
+[Check the counts and trace
 digest](recording-check.json) before replaying. This checks input coverage
 only. No candidate engine was started.
 
