@@ -186,19 +186,23 @@ def test_each_first_event_routes_to_its_specific_hook(binary, fields, hook):
     assert f"implement Book::{hook} in src/engine.rs" in error["message"]
 
 
-def matcher_project(root):
+def engine_project(root, pin, integration, translation):
     """Only supply the native engine, its upstream pin and a starting dependency lock."""
     write_project(root)
     manifest = root / "Cargo.toml"
-    source = (MATCHER / "Cargo.toml").read_text(encoding="utf-8")
-    (pin,) = [line for line in source.splitlines() if line.startswith("matcher = ")]
     manifest.write_text(
         manifest.read_text(encoding="utf-8").replace("[dependencies]", f"[dependencies]\n{pin}"),
         encoding="utf-8",
     )
-    shutil.copyfile(MATCHER / "Cargo.lock", root / "Cargo.lock")
-    shutil.copyfile(TRANSLATION, root / "src/engine.rs")
+    shutil.copyfile(integration / "Cargo.lock", root / "Cargo.lock")
+    shutil.copyfile(translation, root / "src/engine.rs")
     return root
+
+
+def matcher_project(root):
+    source = (MATCHER / "Cargo.toml").read_text(encoding="utf-8")
+    (pin,) = [line for line in source.splitlines() if line.startswith("matcher = ")]
+    return engine_project(root, pin, MATCHER, TRANSLATION)
 
 
 @pytest.fixture(scope="module")
@@ -448,3 +452,23 @@ def test_host_rejects_stale_rust_identity_before_any_native_hook(tmp_path, monke
         stale = PinnedCandidateIdentity(**{**expected, key: incorrect})
         with pytest.raises(AdapterProtocolError, match=f"candidate {key} does not match"):
             ExternalProcessAdapter([str(binary)], config, expected_identity=stale)
+
+
+@pytest.mark.skipif(
+    os.environ.get("TRACEBOOK_TEST_SCAFFOLD_ORDERBOOK") != "1",
+    reason="set TRACEBOOK_TEST_SCAFFOLD_ORDERBOOK=1 to include orderbook-rs",
+)
+def test_second_native_translation_uses_identical_rust_hooks(tmp_path):
+    root = engine_project(
+        tmp_path,
+        'orderbook-rs = "=0.12.0"\npricelevel = "=0.9.1"',
+        ROOT / "integrations/orderbook_rs",
+        TRANSLATION.with_name("orderbook.rs"),
+    )
+    subprocess.run(["cargo", "test"], cwd=root, check=True, timeout=300)
+    factory = ExternalProcessAdapterFactory([str(build(root))])
+    for case in ("fifo-lifecycle", "tick-grid", "deep-cancellation"):
+        events = load_market_events(FIXTURES / f"{case}.jsonl")
+        report = run_conformance(events, factory)
+        assert report.conformant, report.divergence
+        assert report.candidate_engine.version == "0.12.0"
