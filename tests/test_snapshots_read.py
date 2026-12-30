@@ -47,3 +47,15 @@ def test_native_multibook_snapshots_keep_empty_symbol_coverage():
         parse_json('{"books":[' + empty + "," + empty + "]}")
     with pytest.raises(ValueError, match="symbol"):
         parse_json(empty.replace('"X"', "null"))
+
+
+def test_flat_resting_orders_compare_to_nested_books():
+    flat = parse_json('[{"symbol":"X","side":"sell","price":1,"quantity":2,"order_id":3}]')
+    nested = parse_json(
+        '{"symbol":"X","bids":[],"asks":[' '{"order_id":"3","price":1,"remaining_quantity":2}]}'
+    )
+    assert compare(flat, nested)["matches"]
+    with pytest.raises(ValueError, match="inherit"):
+        parse_json('{"symbol":"X","bids":[],"asks":[{"symbol":"Z","price":1,"quantity":2}]}')
+    with pytest.raises(ValueError, match="side"):
+        parse_json('[{"symbol":"XYZ","price":1,"quantity":2}]')
