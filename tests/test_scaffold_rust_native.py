@@ -9,7 +9,15 @@ from pathlib import Path
 
 import pytest
 
-from tracebook.conformance import BookState, ExternalProcessAdapterFactory, run_conformance
+from tracebook.conformance import (
+    AdapterProtocolError,
+    BookState,
+    ConformanceConfig,
+    ExternalProcessAdapter,
+    ExternalProcessAdapterFactory,
+    run_conformance,
+)
+from tracebook.conformance.model import PinnedCandidateIdentity
 from tracebook.events import MarketEvent, load_market_events
 from tracebook.scaffold.rust import render
 
@@ -419,3 +427,24 @@ def test_cargo_binds_pins_at_build_time_and_invalidates_stale_metadata(tmp_path,
     monkeypatch.delenv("TRACEBOOK_CANDIDATE_SNAPSHOT")
     ordinary, _ = session(build(root), HELLO, complete, expected_exit=0)
     assert set(ordinary["engine"]) == {"name", "version", "language"}
+
+
+def test_host_rejects_stale_rust_identity_before_any_native_hook(tmp_path, monkeypatch):
+    snapshot = "sha256:" + "a" * 64
+    monkeypatch.setenv("TRACEBOOK_CANDIDATE_REVISION", "source-A")
+    monkeypatch.setenv("TRACEBOOK_CANDIDATE_SNAPSHOT", snapshot)
+    binary = build(write_project(tmp_path))
+    expected = {"name": "unfinished-engine", "revision": "source-A", "snapshot_id": snapshot}
+    config = ConformanceConfig()
+    valid = ExternalProcessAdapter(
+        [str(binary)], config, expected_identity=PinnedCandidateIdentity(**expected)
+    )
+    valid.close()
+    for key, incorrect in [
+        ("name", "different-engine"),
+        ("revision", "source-B"),
+        ("snapshot_id", "sha256:" + "b" * 64),
+    ]:
+        stale = PinnedCandidateIdentity(**{**expected, key: incorrect})
+        with pytest.raises(AdapterProtocolError, match=f"candidate {key} does not match"):
+            ExternalProcessAdapter([str(binary)], config, expected_identity=stale)
