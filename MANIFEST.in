@@ -28,6 +28,10 @@ include integrations/regression_pairs/legacy.lock
 include integrations/regression_pairs/modern.lock
 include integrations/regression_pairs/revisions.txt
 include integrations/regression_pairs/results.csv
+recursive-include integrations/scaffold_go *.go
+recursive-include integrations/scaffold_rust *.rs
+recursive-include src/tracebook/scaffold/go *.go go.mod README.md
+recursive-include src/tracebook/scaffold/rust/project *.rs Cargo.toml Cargo.lock README.md
 recursive-include integrations/intrepid_orderbook *.go
 include integrations/intrepid_orderbook/build
 include integrations/intrepid_orderbook/go.mod
