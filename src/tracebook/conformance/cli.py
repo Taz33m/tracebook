@@ -321,7 +321,7 @@ def _emit_report(report: dict, output: Optional[str]) -> None:
 def _emit_junit(report: dict, output: Optional[str]) -> None:
     if output:
         path = write_junit(report, output)
-        print(f"JUnit report written: {path}")
+        print(f"JUnit report written: {path}", file=sys.stderr)
 
 
 def _write_events(events, output: str) -> None:
@@ -484,7 +484,18 @@ def main(argv: Optional[List[str]] = None) -> int:
             payload = minimization_result.to_dict()
             _emit_report(payload, args.output)
             _emit_junit(payload, args.junit_output)
-            print(f"Minimized events written: {Path(args.events_output)}")
+            result = minimization_result
+            minimality = "one-minimal" if result.one_minimal else "budget exhausted"
+            summary = (
+                f"{result.original_event_count} → {len(result.events)} events "
+                f"({result.target_category}, {minimality}). {result.runs} candidate runs"
+            )
+            if result.control:
+                summary += (
+                    f", {result.control.runs} control runs, "
+                    f"{result.control.rejected} shared failures rejected"
+                )
+            print(f"{summary}. Saved {args.events_output}", file=sys.stderr)
             return exit_code_for_artifact(payload)
         if args.command == "campaign":
             _require_distinct_paths(args.output_dir, args.corpus_dir)

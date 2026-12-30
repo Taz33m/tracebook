@@ -132,3 +132,39 @@ def test_cli_paired_evidence_and_input_rejection(tmp_path):
     assert report["control"]["reduced"]["conformant"]
     assert report["control"]["reduced"]["trace"]["sha256"] == report["minimized_trace_sha256"]
     assert json.loads(reduced.read_text())["order_id"] == 77
+
+
+def test_machine_readable_stdout_survives_junit_and_control_summary(tmp_path, capsys):
+    root = Path(__file__).resolve().parents[1]
+    trace = tmp_path / "source.jsonl"
+    trace.write_text("".join(json.dumps(e.to_dict()) + "\n" for e in orders(1, 77, 8)))
+    opts = [
+        "--junit-output",
+        str(tmp_path / "result.xml"),
+        "--candidate",
+        sys.executable,
+        str(root / "tests/fixtures/faulty_conformance_adapter.py"),
+    ]
+    assert main(["run", str(trace), *opts]) == 1
+    assert json.loads(capsys.readouterr().out)["divergence"]["event_index"] == 2
+    control = shlex.join([sys.executable, str(root / "examples/conformance_adapter.py")])
+    assert (
+        main(
+            [
+                "minimize",
+                str(trace),
+                "--events-output",
+                str(tmp_path / "reduced.jsonl"),
+                "--max-runs",
+                "1",
+                "--control-cmd",
+                control,
+                *opts,
+            ]
+        )
+        == 0
+    )
+    captured = capsys.readouterr()
+    assert json.loads(captured.out)["budget_exhausted"]
+    assert "3 → 2 events" in captured.err
+    assert "2 control runs" in captured.err and "budget exhausted" in captured.err
