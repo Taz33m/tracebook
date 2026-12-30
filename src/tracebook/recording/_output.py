@@ -16,7 +16,9 @@ def publish(lines: Iterable[bytes], output: str | None) -> None:
     if output in (None, "-"):
         # A late unknown variant must not leave a valid-looking trace prefix.
         with tempfile.SpooledTemporaryFile(max_size=1024 * 1024) as staged:
-            staged.writelines(lines)
+            # Some supported Pythons check writelines() for rollover only at EOF.
+            for line in lines:
+                staged.write(line)
             staged.seek(0)
             shutil.copyfileobj(staged, sys.stdout.buffer)
         return

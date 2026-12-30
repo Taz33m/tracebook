@@ -42,3 +42,27 @@ def test_dangling_output_link_is_never_followed(tmp_path):
         publish([b"data"], str(link))
     assert link.is_symlink()
     assert not (tmp_path / "missing").exists()
+
+
+def test_stdout_spills_before_reading_the_rest_of_a_large_capture(monkeypatch, capsysbinary):
+    import tempfile
+
+    temporary_file = tempfile.TemporaryFile
+    spilled = False
+
+    def observe_rollover(*args, **kwargs):
+        nonlocal spilled
+        spilled = True
+        return temporary_file(*args, **kwargs)
+
+    monkeypatch.setattr(tempfile, "TemporaryFile", observe_rollover)
+
+    def lines():
+        for _ in range(17):
+            yield b"a" * 65536
+        assert spilled
+        assert not capsysbinary.readouterr().out
+        yield b"end"
+
+    publish(lines(), "-")
+    assert capsysbinary.readouterr().out == b"a" * (17 * 65536) + b"end"
