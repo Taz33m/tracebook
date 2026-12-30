@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from ..events import MarketEvent
 from .compare import ConformanceReport, ReplayStep, run_conformance
-from .model import ConformanceConfig
+from .model import ConformanceConfig, first_difference
 from .protocol import AdapterFactory
 from .replay_markdown import REPLAY_WINDOW
 
@@ -24,6 +24,20 @@ class Run:
     report: ConformanceReport
     steps: tuple[ReplayStep, ...]
 
+    def symptom(self) -> dict:
+        """Compare the first difference and the observation containing it."""
+        diff = self.report.divergence
+        observation = self.steps[-1].candidate if self.steps else None
+        data = observation.to_dict() if observation is not None else None
+        if data is not None:
+            # Diagnostic prose is outside protocol conformance.
+            del data["outcome"]["message"]
+        return {
+            "divergence": diff.to_dict() if diff else None,
+            "observation": data,
+            "stage": "final" if self.report.final_state_hash is not None else "event",
+        }
+
     @classmethod
     def capture(cls, case: RevisionCase, factory: AdapterFactory) -> Run:
         window: deque[ReplayStep] = deque(maxlen=REPLAY_WINDOW)
@@ -38,6 +52,18 @@ class Comparison:
     candidate: Run
 
     @property
+    def failure_change(self) -> dict | None:
+        if any(
+            r.report.conformant or r.report.operational_failure
+            for r in (self.baseline, self.candidate)
+        ):
+            return None
+        change = first_difference(self.baseline.symptom(), self.candidate.symptom())
+        if change:
+            change["baseline"] = change.pop("reference")
+        return change
+
+    @property
     def status(self) -> str:
         before, after = self.baseline.report, self.candidate.report
         if before.operational_failure or after.operational_failure:
@@ -46,7 +72,7 @@ class Comparison:
             return "pass" if after.conformant else "regression"
         if after.conformant:
             return "fixed"
-        if before.divergence != after.divergence:
+        if self.failure_change is not None:
             return "changed_failure"
         return "same_failure"
 
@@ -54,6 +80,7 @@ class Comparison:
         return {
             "name": self.case.name,
             "status": self.status,
+            "failure_change": self.failure_change,
             "baseline": self.baseline.report.to_dict(),
             "candidate": self.candidate.report.to_dict(),
         }
