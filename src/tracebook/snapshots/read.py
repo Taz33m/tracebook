@@ -170,12 +170,23 @@ def parse_json(
     spec = as_projection(mapping)
     data = decode(text)
     checkpoint = None
+    root = "$"
     if (
         isinstance(data, dict)
         and data.get("type") == "snapshot"
         and ("state" in data or "index" in data)
     ):
         data, checkpoint = _frame(data, spec)
+        root = "$.state"
+    if spec.book:
+        if not isinstance(data, dict):
+            raise ValueError("book requires a JSON object containing a bid and ask book")
+        if {"bids", "asks", "books", "orders", "Orders", "symbol", "Symbol"}.intersection(data):
+            raise ValueError("book wrapper cannot also define another book or symbol")
+        root = f"$.{spec.book}"
+        data = _required(data, spec.book, "$")
+        if not isinstance(data, dict) or "books" in data:
+            raise ValueError(f"{root}: expected one bid and ask book")
     if spec.rows:
         return _wrapped(data, spec, symbol)
     if isinstance(data, list):
@@ -183,7 +194,8 @@ def parse_json(
     if spec.side_values or (spec.fields and {"symbol", "side"}.intersection(spec.fields)):
         raise ValueError("nested bid and ask rows inherit symbol and side, remove those mappings")
     books = [data]
-    if isinstance(data, dict) and "books" in data:
+    multiple = isinstance(data, dict) and "books" in data
+    if isinstance(data, dict) and multiple:
         if {"bids", "asks", "symbol", "orders", "Orders", "price", "side"}.intersection(
             data
         ) or not isinstance(data["books"], list):
@@ -193,7 +205,7 @@ def parse_json(
 
     def entries() -> Iterator[Row]:
         for index, book in enumerate(books):
-            path = f"$.books[{index}]"
+            path = f"{root}.books[{index}]" if multiple else root
             book = _market(book, symbol, path)
             if not isinstance(book, dict):
                 raise ValueError(f"{path}: expected a book object")
@@ -212,8 +224,8 @@ def parse_csv(
     if symbol is not None:
         label(symbol, "--symbol")
     spec = as_projection(mapping)
-    if spec.rows:
-        raise ValueError("rows requires a JSON object, received CSV")
+    if spec.book or spec.rows:
+        raise ValueError("book or rows requires a JSON object, received CSV")
     reader = csv.reader(io.StringIO(text, newline=""), strict=True)
     try:
         header = next(reader, [])
