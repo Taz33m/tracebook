@@ -91,7 +91,12 @@ def build(args, work):
         raise ValueError("Java inputs changed during compilation, rerun python build.py")
     # Keep machine-specific locations out of the reproducible JAR.
     if args.sources:
-        paths = [os.path.relpath(path, ROOT) for path in args.sources]
+        # Normalize parent aliases such as macOS /var -> /private/var,
+        # retaining a final symlink so changing its target remains visible.
+        paths = [
+            os.path.relpath(path.absolute().parent.resolve() / path.absolute().name, ROOT)
+            for path in args.sources
+        ]
         index = work / SOURCE_PATHS.name
         index.write_text(json.dumps(paths), encoding="utf-8")
         index.replace(SOURCE_PATHS)

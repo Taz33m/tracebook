@@ -103,7 +103,10 @@ def test_dependency_locations_are_portable_and_source_edits_require_a_rebuild(tm
     for root in (left, right):
         root.mkdir()
         (root / "Market.java").write_text("package sample; public class Market {}")
-    build(first.ROOT, "--sources", left)
+    alias = tmp_path / "alternate"
+    alias.symlink_to(tmp_path, target_is_directory=True)
+    build(first.ROOT, "--sources", alias / left.name)
+    assert json.loads(first.SOURCE_PATHS.read_text()) == [os.path.join("..", left.name)]
     build(other.ROOT, "--sources", right)
     assert first.JAR.read_bytes() == other.JAR.read_bytes()
     assert str(tmp_path) not in first.SOURCE_PATHS.read_text()
