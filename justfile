@@ -100,6 +100,7 @@ viewer: viewer-model
 
 viewer-model:
     node --input-type=module --check < viewer/app.js
+    node --check viewer/checkpoints.mjs
     node --test tests/test_viewer_model.cjs
 
 # Recheck a candidate against a control and generate local JSON and Markdown replays.

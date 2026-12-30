@@ -20,7 +20,7 @@ before(async () => {
 });
 after(async () => browser?.close());
 
-async function viewer(t, width = 1200) {
+async function surface(t, width, file, ready) {
     const page = await browser.newPage({ viewport: { width, height: 840 } });
     page.setDefaultTimeout(3000);
     const errors = [],
@@ -46,10 +46,14 @@ async function viewer(t, width = 1200) {
             "loading a local file must stay offline",
         );
     });
-    await page.goto(origin + "/index.html");
-    await page.waitForSelector("#fixed:enabled");
+    await page.goto(origin + "/" + file);
+    await page.waitForSelector(ready);
     page.on("request", (request) => requests.push(request.url()));
     return page;
+}
+
+function viewer(t, width = 1200) {
+    return surface(t, width, "index.html", "#fixed:enabled");
 }
 
 async function upload(page, data, name = "capture.json") {
