@@ -413,3 +413,36 @@ def test_cli_needs_each_revision_pin(tmp_path, capsys):
     assert exc.value.code == 2
     stderr = capsys.readouterr().err
     assert "--baseline-revision" in stderr and "--candidate-revision" in stderr
+
+
+def test_terminal_summary_identifies_the_stopped_trace_and_available_reproducer(tmp_path, capsys):
+    from tracebook.conformance.cli import main
+
+    left = _capture(tmp_path / "a")
+    right = _stopped(tmp_path / "b", generated=True)
+    assert main(_args(left, right)) == 1
+    output = capsys.readouterr().out
+    assert "unverified failure in run-1" in output
+    assert "24 not compared" in output
+    assert "Trace 1  seed 2949826092126892291  new drift" in output
+    assert "candidate event 1  outcome" in output
+    assert "$.observation.outcome.reason" in output
+    assert "1 event  1/10 capabilities" in output
+    assert "runs/run-1/qualification/reduced.jsonl" in output
+    assert "Coverage counts describe different lengths" in output
+
+
+def test_terminal_escapes_untrusted_metadata_and_distinguishes_receipt_checks(tmp_path, capsys):
+    from tracebook.conformance.cli import main
+
+    name = "matcher\n\x1b[31mFake result"
+    left = _capture(tmp_path / "a", name=name)
+    right = _capture(tmp_path / "b", "after", name=name)
+    write_evidence_manifest(left)
+    assert main(_args(left, right)) == 0
+    output = capsys.readouterr().out
+    assert name not in output and "\x1b" not in output
+    assert "verified with saved manifest" in output
+    assert "verified from plan" in output
+    assert "25/25 both matched" in output
+    assert "10/10 capabilities" in output

@@ -325,14 +325,98 @@ def _compare_inputs(args: argparse.Namespace) -> dict:
     }
 
 
+def _display(value: object) -> str:
+    """Keep captured paths, engine labels and adapter messages on one terminal line."""
+    return json.dumps(value, ensure_ascii=True, sort_keys=True)
+
+
+def _detail_lines(row: dict) -> list[str]:
+    lines = []
+    for side in ("baseline", "candidate"):
+        drift = row[side]["divergence"]
+        if drift is None:
+            continue
+        lines.append(
+            f"    {side} event {drift['event_index']}  {drift['category']}  "
+            f"{_display(drift['path'])}"
+        )
+        if row[side]["status"] == "operational-error":
+            error = drift.get("close_error") or drift.get("snapshot_error") or drift["message"]
+            lines.append(f"    {_display(error)[:240]}")
+        else:
+            lines.append(
+                f"    reference {_display(drift['reference'])[:120]}  "
+                f"observed {_display(drift['candidate'])[:120]}"
+            )
+    return lines
+
+
+def render_summary(report: dict) -> str:
+    """Render observed transitions with enough location information for follow-up."""
+    lines = []
+    if "errors" in report:
+        return "\n".join(
+            f"{side} verification failed  {_display(message)}"
+            for side, message in report["errors"].items()
+        )
+    lines.append(f"Qualification evidence for {_display(report['baseline']['candidate']['name'])}")
+    for side in ("baseline", "candidate"):
+        result = report[side]
+        status = "verified from plan"
+        if result["saved_manifest_checked"]:
+            status = "verified with saved manifest"
+        if result["failed_run"]:
+            status = f"unverified failure in {result['failed_run']}"
+        lines.append(f"{side.title():<10} {_display(result['candidate']['revision'])}  {status}")
+        lines.append(f"           {result['candidate']['snapshot_id']}")
+    changes = report["source_changes"]
+    lines.append(f"Changed source entries  {len(changes)}")
+    for entry in changes[:8]:
+        lines.append(f"  {entry['change']:<9} {_display(entry['path'])}")
+    if len(changes) > 8:
+        lines.append(f"  See --json for {len(changes) - 8} more entries.")
+    for field in ("version", "language"):
+        if field in report["changed_identity_fields"]:
+            old = _display(report["baseline"]["candidate"][field])
+            new = _display(report["candidate"]["candidate"][field])
+            lines.append(f"Engine {field}  {old} -> {new}")
+    lines.append(f"Fixed cases  {report['workload']['suite_id']}")
+    for case in report["fixed_cases"]:
+        transition = case["transition"].replace("-", " ")
+        lines.append(f"  {case['name']:<20} {transition}")
+        lines.extend(_detail_lines(case))
+    traces = report["generated_traces"]
+    matched = sum(row["transition"] == "both-matched" for row in traces)
+    missing = sum(row["transition"] == "not-compared" for row in traces)
+    lines.append(f"Generated traces  {matched}/{len(traces)} both matched  {missing} not compared")
+    for row in traces:
+        if row["transition"] in ("both-matched", "not-compared"):
+            continue
+        lines.append(
+            f"  Trace {row['index']}  seed {row['seed']}  {row['transition'].replace('-', ' ')}"
+        )
+        lines.extend(_detail_lines(row))
+    coverage = report["coverage"]
+    lines.append(f"Shared generated events  {coverage['shared_events']}")
+    for side in ("baseline", "candidate"):
+        result = report[side]
+        counts = coverage["capabilities"]
+        covered = sum(item[side] > 0 for item in counts)
+        events = result["compared_events"]
+        unit = "event" if events == 1 else "events"
+        lines.append(f"  {side}  {events} {unit}  {covered}/{len(counts)} capabilities")
+        if result["reproducer"]:
+            lines.append(f"  Reduced {side} trace  {result['reproducer']['file']}")
+        elif result["failed_run"]:
+            lines.append(f"  Recorded {side} failure  {result['qualification_file']}")
+    lines.extend(report["warnings"])
+    return "\n".join(lines)
+
+
 def handle_command(args: argparse.Namespace) -> int:
     report = _compare_inputs(args)
     if args.json:
         print(json.dumps(report, sort_keys=True, allow_nan=False, indent=2))
-    elif report.get("errors"):
-        for side, error in report["errors"].items():
-            print(f"{side} failed verification: {error}", file=sys.stderr)
     else:
-        for side in ("baseline", "candidate"):
-            print(f"{side} {report[side]['status']}")
+        print(render_summary(report), file=sys.stderr if "errors" in report else sys.stdout)
     return int(report["exit_code"])
