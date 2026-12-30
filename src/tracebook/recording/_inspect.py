@@ -77,8 +77,27 @@ class _Profile:
         }
 
 
-def _name(path: str) -> str:
-    return split_path(path)[-1].lower().replace("_", "").replace("-", "")
+_CSV_NAMES = {
+    "command": "operation",
+    "commandtype": "operation",
+    "opcode": "op",
+    "messagetype": "msgtype",
+    "actioncode": "action",
+    "market": "symbol",
+    "clientid": "clientorderid",
+    "remainingquantity": "leavesqty",
+    "openqty": "leavesqty",
+    "orderquantity": "quantity",
+    "orderqty": "qty",
+}
+
+
+def _name(path: str, tabular: bool = False) -> str:
+    key = split_path(path)[-1].lower().replace("_", "").replace("-", "")
+    if tabular:
+        compact = key.replace(" ", "")
+        return _CSV_NAMES.get(compact, compact)
+    return key
 
 
 _ACTIONS = {**{op: op for op in OPERATIONS}, "add": "new", "submit": "new", "place": "new"}
@@ -100,7 +119,7 @@ _SCALED = {
 }
 
 
-def _variant(code: str | int, group: _Profile, selector: str) -> dict[str, Any]:
+def _variant(code: str | int, group: _Profile, selector: str, tabular: bool) -> dict[str, Any]:
     suggestion = _ACTIONS.get(str(code).lower())
     operation = OPERATIONS.get(suggestion) if suggestion else None
     candidates: dict[str, list[str]] = {}
@@ -112,7 +131,7 @@ def _variant(code: str | int, group: _Profile, selector: str) -> dict[str, Any]:
             or types["empty"] == group.rows
         ):
             continue
-        name = _name(path)
+        name = _name(path, tabular)
         for field, aliases in _NAMES.items():
             if name in aliases or name in _SCALED.get(field, set()):
                 candidates.setdefault(field, []).append(path)
@@ -123,7 +142,7 @@ def _variant(code: str | int, group: _Profile, selector: str) -> dict[str, Any]:
             continue
         if len(paths) != 1:
             fields[field] = None
-        elif _name(paths[0]) in _SCALED.get(field, set()):
+        elif _name(paths[0], tabular) in _SCALED.get(field, set()):
             fields[field] = {"path": paths[0], "scale": None}
         else:
             fields[field] = paths[0]
@@ -158,14 +177,15 @@ def propose_mapping(
     groups: dict[str | int, _Profile] = {}
     candidates: set[str] = set()
     selector = operation_field
+    tabular = input_format == "csv"
     variant_fields = 0
     for number, row in commands(source, input_format, csv_columns=columns):
         try:
             # Walk a row once and stop before a wide object can exhaust the field budget.
             items = dict(islice(walk(row), MAX_FIELDS + 1))
-            profile.add(items, candidates)
-            if input_format == "csv" and profile.rows == 1:
-                candidates.update(path for path in items if _name(path) in _SELECTORS)
+            profile.add(items, None if tabular else candidates)
+            if tabular and profile.rows == 1:
+                candidates.update(path for path in items if _name(path, tabular) in _SELECTORS)
                 if operation_field is None and len(candidates) != 1:
                     raise RecordingError(
                         "expected one CSV operation column; select --operation-field "
@@ -214,7 +234,7 @@ def propose_mapping(
         "reviewed": False,
         "operation_field": selector,
         "variants": (
-            [_variant(code, group, selector) for code, group in groups.items()]
+            [_variant(code, group, selector, tabular) for code, group in groups.items()]
             if selector is not None
             else []
         ),

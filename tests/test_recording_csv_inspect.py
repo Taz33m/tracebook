@@ -73,3 +73,28 @@ def test_missing_or_nested_selector_points_to_csv_header():
         inspect("verb,side\nnew,B", operation_field="/action")
     with pytest.raises(RecordingError, match="single column"):
         inspect("op/verb,side\nnew,B", operation_field="/op/verb")
+
+
+def test_human_readable_header_aliases_keep_exact_escaped_links():
+    draft = inspect(
+        "Message Type,Market,Client ID,Order Type,Order Qty,Price Ticks,Trader ID,Time Ns\n"
+        "ADD,SAFE,66,L,2,1550,12,789"
+    )
+    assert draft["operation_field"] == "/Message Type"
+    assert draft["variants"][0]["fields"] == {
+        "symbol": "/Market",
+        "order_id": "/Client ID",
+        "order_type": "/Order Type",
+        "side": None,
+        "quantity": "/Order Qty",
+        "price": {"path": "/Price Ticks", "scale": None},
+        "owner": "/Trader ID",
+        "timestamp_ns": "/Time Ns",
+    }
+
+
+def test_competing_client_and_engine_ids_stay_unresolved():
+    draft = inspect("Command,Order ID,client_id,Symbol\nCANCEL,22,10,X")
+    variant = draft["variants"][0]
+    assert variant["fields"]["order_id"] is None
+    assert variant["observations"]["field_candidates"]["order_id"] == ["/Order ID", "/client_id"]
