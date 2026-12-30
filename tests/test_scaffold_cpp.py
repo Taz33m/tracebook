@@ -129,3 +129,31 @@ def test_cpp_guide_references_the_actual_hook_names_and_local_commands():
         assert f" {hook}(".encode() in files["engine.hpp"]
     assert "python test_engine.py Hooks.test_cancel" in readme
     assert "tracebook doctor . --candidate python adapter.py" in readme
+
+
+@pytest.mark.parametrize(
+    ("category", "code", "label"), [("protocol", 2, "ERROR"), ("book_state", 1, "DIFFERENT")]
+)
+def test_cpp_trial_preserves_operational_errors_and_points_to_replay(
+    tmp_path, capsys, category, code, label
+):
+    from integrations.scaffold_cpp import trial
+
+    campaign = {
+        "traces": [{"divergence": {"category": category}}],
+        "failure": {
+            "failure_class": category,
+            "original_divergence_event": 7,
+            "minimized_event_count": 3,
+        },
+    }
+    payload = {
+        "artifact_type": "tracebook.conformance.qualification",
+        "campaign": campaign,
+        "qualified": False,
+    }
+    assert trial.summarize(payload, tmp_path / "qualification.json") == code
+    output = capsys.readouterr().out
+    assert output.startswith(label)
+    assert "event 7" in output and "3 events" in output
+    assert str(tmp_path / "reduced.jsonl") in output

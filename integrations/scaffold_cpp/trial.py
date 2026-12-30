@@ -14,6 +14,7 @@ from tracebook.conformance import (
     write_qualification_artifacts,
 )
 from tracebook.conformance.evidence import candidate_snapshot_id
+from tracebook.conformance.exit_codes import exit_code_for_artifact
 from tracebook.conformance.model import PinnedCandidateIdentity
 from tracebook.scaffold import doctor
 from tracebook.scaffold.checks import fixtures
@@ -76,6 +77,18 @@ def factory(root: Path) -> ExternalProcessAdapterFactory:
     )
 
 
+def summarize(payload: dict, path: Path) -> int:
+    code = exit_code_for_artifact(payload)
+    label = ("PASS", "DIFFERENT", "ERROR")[code]
+    print(f"{label}  {path}")
+    if failure := payload["campaign"].get("failure"):
+        print(
+            f"{failure['failure_class']} at event {failure['original_divergence_event']}. "
+            f"Replay {failure['minimized_event_count']} events from {path.parent / 'reduced.jsonl'}"
+        )
+    return code
+
+
 def run(checkout: Path, destination: Path) -> int:
     root = compile_trial(checkout, destination)
     candidate = factory(root)
@@ -88,8 +101,8 @@ def run(checkout: Path, destination: Path) -> int:
     )
     verify(checkout)
     path = write_qualification_artifacts(result, root / "qualification")
-    print(f"{'PASS' if result.qualified else 'FAIL'}  {path}")
-    return int(not result.qualified or report["passed"] != len(report["checks"]))
+    qualification_code = summarize(result.to_dict(), path)
+    return qualification_code or int(report["passed"] != len(report["checks"]))
 
 
 def main() -> int:

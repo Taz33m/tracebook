@@ -39,7 +39,8 @@ No upstream sources are bundled.
 From the root of a Tracebook development checkout, use a local clone at
 that revision. Install the build dependency as above. The following
 [trial](../integrations/scaffold_cpp/trial.py) runs offline and expects a
-new destination. Exit code **1** indicates a semantic difference.
+new destination. Expect exit code **1** for the semantic difference. Exit
+code **2** indicates a build, protocol or other operational failure.
 
 ```sh
 export TRACEBOOK_LIQUIBOOK_CHECKOUT=/path/to/liquibook
