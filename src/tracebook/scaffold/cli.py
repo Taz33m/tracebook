@@ -9,7 +9,7 @@ from pathlib import Path
 from ..recording._files import expected_events
 from ..recording._source import INPUT_FORMATS
 from . import cpp, go, java, rust, python
-from .checks import cases, fixtures
+from .checks import cases, extended_cases, fixtures
 from .recording import annotate, recording_files
 from .project import combine, publish
 
@@ -74,6 +74,7 @@ def register(commands) -> None:
 def guide(language: str) -> bytes:
     build, adapter, edit = COMMANDS[language]
     rows = "\n".join(f"| [`{c.name}`]({c.path}) | {c.expectation} |" for c in cases())
+    extra = "\n".join(f"| [`{c.name}`]({c.path}) | {c.expectation} |" for c in extended_cases())
     return f"""# Run your first adapter check
 
 Run these commands from the generated directory. Keep the Python environment
@@ -98,6 +99,17 @@ To inspect a single case or adapt a copy to your engine, run it directly.
 tracebook run checks/fifo.jsonl --candidate {adapter}
 ```
 
+## Test more edge cases
+
+```sh
+tracebook doctor . --extended --candidate {adapter}
+tracebook doctor . --extended --only level-sweep --candidate {adapter}
+```
+
+| Extra trace | Expected behavior |
+| --- | --- |
+{extra}
+
 Keep the original checks unchanged for `doctor`. A green diagnosis covers
 these examples only. Qualify the profile your engine implements separately.
 """.encode()
@@ -107,7 +119,9 @@ def run(args: argparse.Namespace) -> int:
     if args.expected is not None and args.reviewed_map is None:
         raise ValueError("--expected requires --reviewed-map")
     language = args.language
-    parts = combine(RENDERERS[language](), fixtures(), {"GETTING_STARTED.md": guide(language)})
+    parts = combine(
+        RENDERERS[language](), fixtures(extended=True), {"GETTING_STARTED.md": guide(language)}
+    )
     if args.from_recording is not None:
         source = sys.stdin.buffer if args.from_recording == Path("-") else args.from_recording
         kind = args.recording_format or "jsonl"

@@ -64,3 +64,22 @@ def test_generated_unittest_flags_noop_engine_even_with_all_methods_present(tmp_
     )
     assert result.returncode == 1, result.stderr
     assert "operation='fifo'" in result.stderr and "book_state" in result.stderr
+
+
+def test_extended_checks_are_opt_in_and_shipping_in_every_project(tmp_path, capsys):
+    import json
+    import sys
+
+    directory = tmp_path / "with-controls"
+    assert main(["scaffold", "python", str(directory)]) == 0
+    capsys.readouterr()
+    guide = (directory / "GETTING_STARTED.md").read_text()
+    cases = fixtures(extended=True)
+    assert len(cases) == 21
+    for name, content in cases.items():
+        assert name in guide and (directory / name).read_bytes() == content
+    args = ["doctor", str(directory), "--json", "--extended", "--only", "level-sweep"]
+    assert main([*args, "--candidate", sys.executable, str(directory / "engine.py")]) == 2
+    report = json.loads(capsys.readouterr().out)
+    assert [entry["name"] for entry in report["checks"]] == ["level-sweep"]
+    assert report["errors"] == 1
