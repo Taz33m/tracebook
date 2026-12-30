@@ -2,9 +2,14 @@
 
 import os
 import subprocess
+import sys
 from pathlib import Path
 
+from zipfile import ZipFile
+
 import pytest
+
+from tracebook.scaffold.java import render
 
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT = ROOT / "src/tracebook/scaffold/java/project"
@@ -92,3 +97,47 @@ public class Probe {
 """,
         "Grid.java",
     )
+
+
+def project(root):
+    for name, data in render().items():
+        (root / name).write_bytes(data)
+    return root
+
+
+def build(root, *arguments, check=True):
+    return subprocess.run(
+        [sys.executable, "build.py", *arguments],
+        cwd=root,
+        text=True,
+        capture_output=True,
+        timeout=90,
+        check=check,
+    )
+
+
+@pytest.fixture(scope="module")
+def starter(tmp_path_factory):
+    root = project(tmp_path_factory.mktemp("Java with spaces"))
+    build(root)
+    return root
+
+
+def test_generated_jar_contains_only_fresh_java17_classes(starter):
+    with ZipFile(starter / "adapter.jar") as jar:
+        assert {"starter/Engine.class", "starter/Book.class", "starter/Grid.class"} <= set(
+            jar.namelist()
+        )
+        for name in jar.namelist():
+            if name.endswith(".class"):
+                assert jar.read(name)[:8] == bytes.fromhex("cafebabe0000003d")
+
+
+def test_compilation_failure_preserves_the_previous_archive(tmp_path, starter):
+    root = project(tmp_path)
+    saved = (starter / "adapter.jar").read_bytes()
+    (root / "adapter.jar").write_bytes(saved)
+    (root / "Engine.java").write_bytes(b"broken")
+    result = build(root, check=False)
+    assert result.returncode and "Engine.java" in result.stderr
+    assert (root / "adapter.jar").read_bytes() == saved
