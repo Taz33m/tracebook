@@ -358,9 +358,11 @@ class BookReplayCampaignTrace:
     seed: int
     events: Tuple[BookReplayEvent, ...]
     report: BookReplayReport
+    control_report: Optional[BookReplayReport] = None
 
     def to_dict(self) -> dict:
         return {
+            **({"control_report": self.control_report.to_dict()} if self.control_report else {}),
             "index": self.index,
             "seed": self.seed,
             "event_count": len(self.events),
@@ -456,6 +458,9 @@ class BookReplayCampaignResult:
 
     def to_dict(self) -> dict:
         minimization_runs = self.failure.minimization.runs if self.failure else 0
+        control_runs = sum(t.control_report is not None for t in self.traces)
+        if self.failure:
+            control_runs += self.failure.minimization.control_runs
         failure = self.failure.to_dict() if self.failure else None
         if failure is not None:
             failure["failure_id"] = self.failure_id
@@ -473,6 +478,7 @@ class BookReplayCampaignResult:
             "generated_events": sum(len(trace.events) for trace in self.traces),
             "max_minimize_runs": self.max_minimize_runs,
             "candidate_runs": len(self.traces) + minimization_runs,
+            **({"control_runs": control_runs} if control_runs else {}),
             **({"verify_snapshots": True} if self.verify_snapshots else {}),
             "candidate_engine": self.candidate_engine.to_dict(),
             "stopped_at_first_divergence": True,
@@ -491,6 +497,7 @@ def run_book_replay_campaign(
     max_minimize_runs: int = 100,
     *,
     verify_snapshots: bool = False,
+    control_factory: Optional[BookReplayAdapterFactory] = None,
 ) -> BookReplayCampaignResult:
     """Run generated traces until completion or the first minimized divergence."""
     seed = _campaign_seed(seed)
@@ -499,12 +506,29 @@ def run_book_replay_campaign(
     max_minimize_runs = _positive_int(max_minimize_runs, "max_minimize_runs")
     config = BookReplayConfig()
     results = []
+    control_engine: Optional[EngineMetadata] = None
     candidate_engine: Optional[EngineMetadata] = None
     failure: Optional[BookReplayCampaignFailure] = None
     for trace_index in range(1, traces + 1):
         generated_seed = book_replay_trace_seed(seed, trace_index)
         events = generate_book_replay_trace(generated_seed, events_per_trace)
         trace_name = f"campaign:{PROFILE_NAME}:{trace_index}"
+        control = None
+        if control_factory is not None:
+            control = run_book_replay(
+                events,
+                control_factory,
+                config,
+                trace_name=trace_name,
+                verify_snapshots=verify_snapshots,
+            )
+            if not control.conformant:
+                raise BookReplayError(
+                    f"control failed on campaign trace {trace_index}: {control.divergence}"
+                )
+            if control_engine is not None and control_engine != control.candidate_engine:
+                raise BookReplayError("control engine metadata changed between campaign traces")
+            control_engine = control.candidate_engine
         report = run_book_replay(
             events,
             candidate_factory,
@@ -516,7 +540,7 @@ def run_book_replay_campaign(
             candidate_engine = report.candidate_engine
         elif candidate_engine != report.candidate_engine:
             raise BookReplayError("candidate engine metadata changed between campaign traces")
-        trace_result = BookReplayCampaignTrace(trace_index, generated_seed, events, report)
+        trace_result = BookReplayCampaignTrace(trace_index, generated_seed, events, report, control)
         results.append(trace_result)
         if not report.conformant:
             if report.divergence is None:
@@ -535,6 +559,8 @@ def run_book_replay_campaign(
                 trace_name=trace_name,
                 expected_candidate_engine=candidate_engine,
                 expected_failure=original_report,
+                control_factory=control_factory,
+                expected_control_engine=control_engine,
                 verify_snapshots=verify_snapshots,
             )
             if not same_book_replay_failure(original_report, minimization.report):

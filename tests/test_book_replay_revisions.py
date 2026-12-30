@@ -11,6 +11,7 @@ from tracebook.book_replay import (
     BookReplayError,
     BookReplayEvent,
     minimize_book_replay_failure,
+    run_book_replay_campaign,
     Outcome,
     ReferenceBookReplayAdapter as Reference,
     compare_book_replay_revisions,
@@ -139,3 +140,48 @@ def test_minimize_records_control_proof_with_real_adapters(tmp_path, capsys):
     assert evidence["control_report"]["conformant"]
     assert evidence["control_report"]["trace"]["sha256"] == evidence["minimized_trace_sha256"]
     assert evidence["original_control_report"]["compared_events"] == 18
+
+
+@pytest.mark.parametrize("candidate,count", [(Reference, 2), (Faulty, 1)])
+def test_revision_campaign_accounts_for_every_control_session(candidate, count):
+    result = run_book_replay_campaign(
+        candidate, traces=2, events_per_trace=18, control_factory=Reference, verify_snapshots=True
+    )
+    saved = result.to_dict()
+    assert len(saved["traces"]) == count
+    assert all(row["control_report"]["compared_events"] == 18 for row in saved["traces"])
+    extra = result.failure.minimization.control_runs if result.failure else 0
+    assert saved["control_runs"] == count + extra
+    assert result.conformant is (candidate is Reference)
+
+
+@pytest.mark.parametrize("candidate", [Reference, Faulty])
+def test_changed_control_engine_between_traces_or_prefix_replay_fails(candidate):
+    versions = iter(("1", "2"))
+
+    def changing(config):
+        return Reference(config, engine_version=next(versions))
+
+    with pytest.raises(BookReplayError, match="control engine metadata changed"):
+        run_book_replay_campaign(candidate, traces=2, events_per_trace=8, control_factory=changing)
+
+
+def test_failed_control_never_publishes_a_paired_campaign(tmp_path, monkeypatch):
+    from tracebook.book_replay import cli
+
+    monkeypatch.setattr(cli, "_control_factory", lambda args: Faulty)
+    assert (
+        main(
+            [
+                "campaign",
+                "--output",
+                str(tmp_path / "report"),
+                "--control-cmd",
+                "faulty",
+                "--candidate-cmd",
+                CONTROL,
+            ]
+        )
+        == 2
+    )
+    assert not list(tmp_path.iterdir())

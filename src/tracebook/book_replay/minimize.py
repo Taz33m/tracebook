@@ -127,6 +127,7 @@ def minimize_book_replay_failure(
     *,
     expected_failure: Optional[BookReplayReport] = None,
     control_factory: Optional[BookReplayAdapterFactory] = None,
+    expected_control_engine: Optional[EngineMetadata] = None,
     verify_snapshots: bool = False,
 ) -> BookReplayMinimizationResult:
     """Delta-debug a failure while preserving its first-divergence category."""
@@ -175,7 +176,8 @@ def minimize_book_replay_failure(
             verify_snapshots=verify_snapshots,
             trace_name=trace_name if trace == original else None,
         )
-        if original_control and result.candidate_engine != original_control.candidate_engine:
+        pinned = original_control.candidate_engine if original_control else expected_control_engine
+        if pinned is not None and result.candidate_engine != pinned:
             raise BookReplayError("control engine metadata changed during minimization")
         if result.operational_failure:
             raise BookReplayError(f"control protocol failure during reduction run {control_runs}")
