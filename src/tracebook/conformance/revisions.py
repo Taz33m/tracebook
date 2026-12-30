@@ -130,7 +130,10 @@ class RevisionReport:
                     "unmeasured",
                 )
             },
-            "cases": [pair.to_dict() for pair in self.cases],
+            "cases": [
+                dict(pair.to_dict(), case_id=f"case-{i:04d}")
+                for i, pair in enumerate(self.cases, 1)
+            ],
         }
 
 

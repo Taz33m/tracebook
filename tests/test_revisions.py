@@ -210,3 +210,36 @@ def test_compare_uses_suite_matching_and_campaign_seed_schedule():
     ]:
         with pytest.raises(ConformanceError):
             parse(*bad)
+
+
+def test_comparison_output_keeps_original_events_and_independent_viewer_windows(
+    tmp_path, monkeypatch
+):
+    import json
+    from tracebook.conformance.revision_bundle import write_comparison
+    from tracebook.events import load_market_events
+
+    report = compare_revisions([trace("../../elsewhere", *range(1, 14))], rejects(1), rejects(0))
+    dest = tmp_path / "review"
+    data = report.to_dict()
+    write_comparison(dest, report, data)
+    assert json.loads((dest / "comparison.json").read_text()) == data
+    root = dest / data["cases"][0]["case_id"]
+    assert root == dest / "case-0001"
+    assert tuple(load_market_events(root / "events.jsonl")) == report.cases[0].case.events
+    left, right = [
+        json.loads((root / (side + ".json")).read_text()) for side in ("baseline", "candidate")
+    ]
+    assert left["trace"] == right["trace"]
+    assert left["failure"]["index"] == 1 and right["failure"] is None
+    assert left["compared"] == 1 and right["compared"] == 13 and len(right["frames"]) == 8
+    with pytest.raises(ConformanceError, match="exists"):
+        write_comparison(dest, report, data)
+
+    def fail(*args):
+        raise OSError("full disk")
+
+    monkeypatch.setattr("tracebook.conformance.revision_bundle.publish_directory", fail)
+    with pytest.raises(OSError, match="full disk"):
+        write_comparison(tmp_path / "retry", report, data)
+    assert list(tmp_path.iterdir()) == [dest]
