@@ -92,3 +92,22 @@ test("allow terminal adapter and snapshot errors even when observations agree", 
     mixed.failure.operational = true;
     validate(mixed);
 });
+
+test("sum execution quantities exactly without mixing symbols or limiting precision", async () => {
+    const { filledQuantity } = await model;
+    const sum = (...values) =>
+        filledQuantity(
+            values.map((quantity) => ({ symbol: "X", quantity })),
+            "X",
+        );
+    assert.equal(sum(), "0");
+    assert.equal(sum("0.7", "0.29", "0.01"), "1");
+    assert.equal(
+        sum("9007199254740993", "0.000000000000000001", "0.1"),
+        "9007199254740993.100000000000000001",
+    );
+    assert.equal(sum("0.01", "0.02", "100"), "100.03");
+    const tiny = "0." + "0".repeat(397) + "1";
+    assert.equal(sum(tiny, tiny), tiny.slice(0, -1) + "2");
+    assert.equal(filledQuantity([{ symbol: "Y", quantity: "4" }], "X"), null);
+});

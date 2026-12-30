@@ -1,4 +1,10 @@
-import { ReplayError, validate, alignFills, difference } from "./replay.mjs";
+import {
+    ReplayError,
+    validate,
+    alignFills,
+    difference,
+    filledQuantity,
+} from "./replay.mjs";
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, cls) => {
@@ -373,10 +379,27 @@ function show(i) {
                 ? o.resting_order_count +
                       " resting · " +
                       o.trades.length +
-                      " fills"
+                      (o.trades.length === 1 ? " fill" : " fills")
                 : "Unavailable",
         );
         h.prepend(el("strong", name));
+        if (o && (r.trades.length || c?.trades.length)) {
+            const amount = filledQuantity(o.trades, e.symbol);
+            h.append(
+                el(
+                    "span",
+                    amount === null
+                        ? "Symbol mismatch"
+                        : amount +
+                              (amount === "1"
+                                  ? " unit traded"
+                                  : " units traded"),
+                    "volume",
+                ),
+            );
+        }
+        if (o?.outcome.reason && (r.trades.length || c?.trades.length))
+            h.append(el("span", "Rejected · " + o.outcome.reason, "rejection"));
         header.append(h);
         if (o === r) header.append(el("span"));
     }
