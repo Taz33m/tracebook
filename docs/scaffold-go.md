@@ -87,7 +87,7 @@ tracebook-conformance run integrations/intrepid_orderbook/regressions/fok-reject
 
 ## Repeat the trial
 
-The binding takes 190 lines including comments and blanks after `gofmt`.
+The binding takes 193 lines including comments and blanks after `gofmt`.
 That count covers engine translation only. The generated protocol,
 numeric helpers and test code are separate. An agent wrote this binding locally
 using a known engine and existing pins. It does not measure first-time

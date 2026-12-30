@@ -47,6 +47,12 @@ Choose the real native scale from 0 through 18. Check all conversion errors.
 | Reduce | `delta, err := grid.QuantityUnits(e.Quantity)` |
 | Report a fill or remainder | `grid.Price(ticks)`, `grid.Quantity(lots)` |
 
+Handle `ErrOutputPrecision` as an adapter error before mutation. A positive
+native lot that would print as zero cannot be reported at this precision.
+An invalid order size or a price that snaps to zero ticks is a business
+refusal. Return `Rejected(InvalidOrder, err.Error()), nil` for a new order
+or `Rejected(InvalidReplacement, err.Error()), nil` for an amendment.
+
 Prices snap to even ticks after binary64 division. Incoming quantities must
 fit exactly. Output precision rounds only reported quantities. Check
 native arithmetic limits separately. Engines with other representations

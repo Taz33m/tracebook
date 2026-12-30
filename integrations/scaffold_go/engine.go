@@ -112,6 +112,9 @@ func (n *bridge) apply(e Event) (Result, error) {
 		}
 	}
 	price, size, err := n.grid.Order(e, price, size)
+	if err == ErrOutputPrecision {
+		return Result{}, err
+	}
 	if err != nil {
 		return Rejected(code, err.Error()), nil
 	}

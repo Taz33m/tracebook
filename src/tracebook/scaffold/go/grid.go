@@ -121,6 +121,9 @@ func (g *Grid) Price(ticks int64) string {
 	return decimalText(units.String(), g.tickPlaces)
 }
 
+// ErrOutputPrecision indicates a reporting limitation, not a native refusal.
+var ErrOutputPrecision = errors.New("quantity rounds to zero, increase quantity_decimal_places")
+
 // Order converts a new submission or replacement before the first native
 // mutation. For replace, pass the active order's price and REMAINING lots.
 // The returned quantity is the replacement size, never a delta.
@@ -150,6 +153,9 @@ func (g *Grid) Order(e Event, priorPrice, priorRemaining int64) (int64, int64, e
 		if err != nil {
 			return 0, 0, err
 		}
+	}
+	if g.Quantity(size) == "0" {
+		return 0, 0, ErrOutputPrecision
 	}
 	return price, size, nil
 }
