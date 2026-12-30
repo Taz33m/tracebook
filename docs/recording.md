@@ -84,6 +84,8 @@ selector such as `--operation-field "/Message Type"`.
 | Repeated header or inconsistent width | Combine exports under one header and retain all delimiters, including trailing empty cells. Error locations count physical lines, including the header and quoted newlines. |
 
 Use a comma delimiter, double quotes and UTF-8 with an optional leading BOM.
+For a single-column header containing a semicolon or pipe, quote the
+header or explicitly bind that column in a reviewed mapping.
 Double a quote inside a quoted cell. Header names must be nonempty, printable,
 unpadded and unique after Unicode compatibility normalization and case folding.
 Lookups retain the exact original spelling. A single native column can have
