@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from ._binding import Binding, bind
-from ._fields import csv_column, label, split_path
+from ._fields import FieldPath, csv_column, label
 from ._input import RecordingError
 from ._inspect import MAX_VARIANTS
 from ._operations import OPERATIONS
@@ -43,7 +43,7 @@ def _variant(item: dict) -> Variant:
         expected = repr(mode) if mode else "null"
         raise RecordingError(f"{op} requires quantity_mode {expected}")
     bindings = {}
-    sources: dict[str, str] = {}
+    sources: dict[FieldPath, str] = {}
     for field, path in fields.items():
         try:
             binding = bind(field, path)
@@ -69,7 +69,7 @@ def _variant(item: dict) -> Variant:
 
 @dataclass(frozen=True)
 class Plan:
-    selector: str
+    selector: FieldPath
     variants: dict[str | int, Variant]
     input_format: str
     columns: tuple[str, ...]
@@ -98,10 +98,10 @@ def compile_mapping(mapping: object, input_format: str) -> Plan:
         raise RecordingError("expected mapping schema_version 1")
     if data.get("reviewed") is not True:
         raise RecordingError("review every variant and set reviewed to true before translating")
-    selector = data.get("operation_field")
-    if not isinstance(selector, str):
+    operation_field = data.get("operation_field")
+    if not isinstance(operation_field, str):
         raise RecordingError("select operation_field; inspect again with --operation-field")
-    split_path(selector)
+    selector = FieldPath(operation_field)
     columns = {csv_column(selector)} if input_format in CSV_DELIMITERS else set()
     items = data.get("variants")
     if not isinstance(items, list) or not 1 <= len(items) <= MAX_VARIANTS:

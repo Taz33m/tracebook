@@ -9,7 +9,7 @@ from decimal import MAX_EMAX, Context, Decimal, InvalidOperation
 from typing import Any
 
 from ..core.order import OrderSide, OrderType
-from ._fields import MISSING, label, lookup, split_path
+from ._fields import MISSING, FieldPath, label, lookup
 from ._input import RecordingError
 from ._time import Clock
 
@@ -112,7 +112,7 @@ def _scale(field: str, value: Any, scale: Decimal) -> Decimal | int:
 @dataclass(frozen=True)
 class Binding:
     field: str
-    path: str | None
+    path: FieldPath | None
     constant: str | int | None = None
     scale: Decimal | None = None
     codes: dict[str | int, str] | None = None
@@ -166,8 +166,7 @@ def _multiplier(field: str, raw: object) -> Decimal:
 
 def bind(field: str, spec: object) -> Binding:
     if isinstance(spec, str):
-        split_path(spec)
-        return Binding(field, spec)
+        return Binding(field, FieldPath(spec))
     if not isinstance(spec, dict):
         raise RecordingError("expected a native field path or a supported binding object")
     if spec.keys() == {"constant"}:
@@ -179,7 +178,7 @@ def bind(field: str, spec: object) -> Binding:
     transforms = {"scale", "codes", "elapsed_since"}
     if not isinstance(path, str) or spec.keys() - ({"path", "optional"} | transforms):
         raise RecordingError("expected a path with optional, scale, codes or elapsed_since")
-    split_path(path)
+    pointer = FieldPath(path)
     if len(spec.keys() & transforms) > 1:
         raise RecordingError("choose only one of scale, codes and elapsed_since")
     origin = None
@@ -195,7 +194,7 @@ def bind(field: str, spec: object) -> Binding:
         raise RecordingError("optional must be a boolean")
     return Binding(
         field,
-        path,
+        pointer,
         optional=optional,
         origin=origin,
         scale=_multiplier(field, spec["scale"]) if "scale" in spec else None,
