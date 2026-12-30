@@ -23,14 +23,21 @@ class Engine(Binding):
             if event.op != "clear":
                 unsigned(event.order_id, "order_id")
             self.at = cpp.At(unsigned(index, "index"), event.timestamp_ns)
-            if event.symbol not in self.native:
+            first_event = event.symbol not in self.native
+            if first_event:
                 self.native[event.symbol] = cpp.Book(event.symbol)
             self.book = self.native[event.symbol]
+            self.lookup = first_event and event.op in {"cancel", "reduce", "replace"}
             return super().apply(event, index)
         except Exception as error:
             raise RuntimeError(f"event {index} {event.op} {event.symbol!r}: {error}") from error
 
     def result(self, symbol, reply):
+        # A lookup on an unknown symbol leaves no canonical empty book.
+        # Read the native state first so even rejected mutations are visible.
+        if self.lookup and not self.book.snapshot():
+            del self.native[symbol]
+            self.book = None
         if isinstance(reply, cpp.Reject):
             return rejected(reply.name)
         fills = (
