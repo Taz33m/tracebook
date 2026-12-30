@@ -195,6 +195,9 @@ Coverage combines capabilities reached in individual compared prefixes. The
 multiple-symbol test needs two symbols in one replay session. FIFO and
 multi-level depth require orders present together on the same side of one
 symbol, including orders moved by updates. Each trace starts with an empty book.
+Use `inspect --explain` and read `prefix.first_coverage_events` to find the
+first event that reaches each capability. Pass its index to `--at-event`
+to inspect the exact queue or probe that exercised it.
 
 Run a deterministic campaign:
 

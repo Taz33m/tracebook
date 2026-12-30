@@ -11,6 +11,7 @@ from tracebook.book_replay import (
     BookReplayEvent,
     BookReplayState,
     book_replay_trace_seed,
+    book_replay_coverage_events,
     generate_book_replay_trace,
     inspect_book_replay,
     load_book_replay_events,
@@ -182,3 +183,20 @@ def test_explain_probe_identifies_fifo_sources_and_exact_remaining_quantity(tmp_
         ]
         assert walk["stop"] == stop
         assert walk["unfilled"] == ("5." if price == "100" else "0.") + "000000000000000001"
+
+
+def test_inspection_localizes_first_capability_events_without_counting_future_events():
+    trace = generate_book_replay_trace(123, 80)
+    covered = book_replay_coverage_events(trace)
+    assert covered["same-level-fifo"] == 2
+    assert covered["price-relocation"] == 10
+    assert covered["multiple-symbols"] == 15
+    assert len(covered) == 11
+    for capability, index in covered.items():
+        before = inspect_book_replay(trace, at_event=index - 1, explain=True)["prefix"]
+        assert capability not in before["first_coverage_events"]
+        reached = inspect_book_replay(trace, at_event=index, explain=True)["prefix"]
+        assert reached["first_coverage_events"][capability] == index
+        assert set(reached["semantic_coverage"]["capabilities"]) == set(
+            reached["first_coverage_events"]
+        )

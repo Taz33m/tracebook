@@ -290,56 +290,65 @@ class BookReplayCoverage:
         }
 
 
+def book_replay_coverage_events(trace: Sequence[BookReplayEvent]) -> dict[str, int]:
+    """Locate the first one-based event exercising each capability in one session."""
+    first: dict[str, int] = {}
+    active: Dict[Tuple[str, int], BookReplayEvent] = {}
+    levels: dict[tuple[str, Optional[str]], Counter[Optional[str]]] = defaultdict(Counter)
+    symbols = set()
+
+    def record(capability: str) -> None:
+        first.setdefault(capability, index)
+
+    for index, event in enumerate(trace, 1):
+        symbols.add(event.symbol)
+        if len(symbols) > 1:
+            record("multiple-symbols")
+        if event.op == "probe":
+            record("buy-fill-probe" if event.side == "BUY" else "sell-fill-probe")
+            continue
+        key = (event.symbol, cast(int, event.order_id))
+        previous = active.get(key)
+        if event.op == "add":
+            record("l3-add")
+            if previous is not None:
+                record("duplicate-active-order-id")
+                continue
+        elif previous is None:
+            record("inactive-lifecycle-request")
+            continue
+        else:
+            old_levels = levels[(previous.symbol, previous.side)]
+            old_levels[previous.price] -= 1
+            if not old_levels[previous.price]:
+                del old_levels[previous.price]
+            if event.op == "delete":
+                record("l3-delete")
+                del active[key]
+                continue
+            if previous.price != event.price:
+                record("price-relocation")
+            elif previous.side == event.side:
+                if Decimal(event.quantity or "0") > Decimal(previous.quantity or "0"):
+                    record("same-level-upsize")
+
+        # Count the destination after removing the old slot. A lone order
+        # moving between levels cannot establish concurrent depth.
+        destination = levels[(event.symbol, event.side)]
+        destination[event.price] += 1
+        if destination[event.price] > 1:
+            record("same-level-fifo")
+        if len(destination) > 1:
+            record("multi-level-depth")
+        active[key] = event
+    return first
+
+
 def measure_book_replay_coverage(
     traces: Sequence[Sequence[BookReplayEvent]],
 ) -> BookReplayCoverage:
     """Measure which v1 operations occurred before comparison stopped."""
-    covered = set()
-    for trace in traces:
-        active: Dict[Tuple[str, int], BookReplayEvent] = {}
-        levels: dict[tuple[str, Optional[str]], Counter[Optional[str]]] = defaultdict(Counter)
-        symbols = set()
-        for event in trace:
-            symbols.add(event.symbol)
-            if event.op == "probe":
-                covered.add("buy-fill-probe" if event.side == "BUY" else "sell-fill-probe")
-                continue
-            key = (event.symbol, cast(int, event.order_id))
-            previous = active.get(key)
-            if event.op == "add":
-                covered.add("l3-add")
-                if previous is not None:
-                    covered.add("duplicate-active-order-id")
-                    continue
-            elif previous is None:
-                covered.add("inactive-lifecycle-request")
-                continue
-            else:
-                old_levels = levels[(previous.symbol, previous.side)]
-                old_levels[previous.price] -= 1
-                if not old_levels[previous.price]:
-                    del old_levels[previous.price]
-                if event.op == "delete":
-                    covered.add("l3-delete")
-                    del active[key]
-                    continue
-                if previous.price != event.price:
-                    covered.add("price-relocation")
-                elif previous.side == event.side:
-                    if Decimal(event.quantity or "0") > Decimal(previous.quantity or "0"):
-                        covered.add("same-level-upsize")
-
-            # Count the destination after removing the old slot. A lone order
-            # moving between levels cannot establish concurrent depth.
-            destination = levels[(event.symbol, event.side)]
-            destination[event.price] += 1
-            if destination[event.price] > 1:
-                covered.add("same-level-fifo")
-            if len(destination) > 1:
-                covered.add("multi-level-depth")
-            active[key] = event
-        if len(symbols) > 1:
-            covered.add("multiple-symbols")
+    covered = {name for trace in traces for name in book_replay_coverage_events(trace)}
     return BookReplayCoverage(tuple(name for name in BOOK_REPLAY_CAPABILITIES if name in covered))
 
 
@@ -560,6 +569,7 @@ __all__ = [
     "BookReplayCampaignResult",
     "BookReplayCampaignTrace",
     "BookReplayCoverage",
+    "book_replay_coverage_events",
     "book_replay_trace_seed",
     "generate_book_replay_trace",
     "measure_book_replay_coverage",
