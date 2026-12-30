@@ -98,6 +98,7 @@ def compare_case(
 class RevisionReport:
     cases: tuple[Comparison, ...]
     strict: bool = False
+    repeat: int = 1
 
     @property
     def exit_code(self) -> int:
@@ -115,6 +116,7 @@ class RevisionReport:
             "artifact_type": "tracebook.conformance.revision-comparison",
             "schema_version": 1,
             "strict": self.strict,
+            "runs_per_side": self.repeat,
             "exit_code": self.exit_code,
             "case_count": len(self.cases),
             "counts": {
@@ -138,8 +140,16 @@ def compare_revisions(
     candidate: AdapterFactory,
     *,
     strict: bool = False,
+    repeat: int = 1,
+    baseline_version: str | None = None,
+    candidate_version: str | None = None,
 ) -> RevisionReport:
     """Load inputs once. Neither peer can affect which traces the other receives."""
+    if type(repeat) is not int or repeat < 1:
+        raise ConformanceError("repeat must be a positive integer")
+    for version in (baseline_version, candidate_version):
+        if version is not None and (not isinstance(version, str) or not version.strip()):
+            raise ConformanceError("expected nonempty adapter version")
     workload = tuple(cases)
     if not workload:
         raise ConformanceError("comparison requires at least one case")
@@ -160,7 +170,25 @@ def compare_revisions(
         pair = compare_case(case, baseline, candidate)
         for side, run in (("baseline", pair.baseline), ("candidate", pair.candidate)):
             identity = run.report.candidate_engine
+            pin = baseline_version if side == "baseline" else candidate_version
+            if pin is not None and identity.version != pin:
+                raise ConformanceError(
+                    f"{side} expected version {pin!r}, observed {identity.version!r}"
+                )
             if engines.setdefault(side, identity) != identity:
                 raise ConformanceError(f"{side} engine metadata changed at {case.name!r}")
+        for iteration in range(2, repeat + 1):
+            repeated = compare_case(case, baseline, candidate)
+            for label, first, again in (
+                ("baseline", pair.baseline, repeated.baseline),
+                ("candidate", pair.candidate, repeated.candidate),
+            ):
+                change = first_difference(first.report.to_dict(), again.report.to_dict())
+                if not change:
+                    change = first_difference(first.symptom(), again.symptom())
+                if change:
+                    raise ConformanceError(
+                        f"{case.name!r} {label} changed on run {iteration} at {change['path']}"
+                    )
         results.append(pair)
-    return RevisionReport(tuple(results), strict)
+    return RevisionReport(tuple(results), strict, repeat)

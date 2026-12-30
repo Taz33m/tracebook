@@ -127,3 +127,18 @@ def test_preflight_before_launch_and_stable_identity():
 
     with pytest.raises(ConformanceError, match="baseline engine metadata"):
         compare_revisions([case, trace("two", 2)], changing, rejects(1))
+
+
+def test_repeated_run_checks_the_full_symptom_and_version():
+    runs = iter([rejects(1), rejects(2)])
+    with pytest.raises(ConformanceError, match="candidate changed on run 2"):
+        compare_revisions([trace("both", 1, 2)], rejects(0), lambda c: next(runs)(c), repeat=2)
+    for side in ("baseline", "candidate"):
+        with pytest.raises(ConformanceError, match=side + " expected version"):
+            compare_revisions(
+                [trace("empty")], rejects(0), rejects(1), **{side + "_version": "wrong"}
+            )
+    with pytest.raises(ConformanceError, match="repeat"):
+        compare_revisions([trace("empty")], rejects(0), rejects(1), repeat=0)
+    report = compare_revisions([trace("empty")], rejects(0), rejects(1), repeat=2)
+    assert report.to_dict()["runs_per_side"] == 2 and report.exit_code == 0
