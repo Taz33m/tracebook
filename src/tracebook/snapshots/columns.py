@@ -9,7 +9,15 @@ from .model import label
 from .numbers import UNIT, units
 
 FIELDS = {"symbol", "side", "price", "quantity", "order_id", "owner"}
-OPTIONS = {"fields", "price_unit", "quantity_unit", "rows", "symbol_field", "null_rows_empty"}
+OPTIONS = {
+    "fields",
+    "price_unit",
+    "quantity_unit",
+    "rows",
+    "symbol_field",
+    "null_rows_empty",
+    "side_values",
+}
 
 
 def columns(value: object) -> dict[str, str]:
@@ -71,6 +79,19 @@ class Projection:
     rows: str | None = None
     symbol_field: str | None = None
     null_rows_empty: bool = False
+    side_values: dict[str, str] | None = None
+
+
+def _side_values(value: object) -> dict[str, str]:
+    if not isinstance(value, dict):
+        raise ValueError("side_values must map source codes to bid or ask")
+    sides = {label(key, "side code"): label(side, "side_values") for key, side in value.items()}
+    if set(sides.values()) != {"bid", "ask"}:
+        raise ValueError("side_values must cover both bid and ask")
+    defaults = {"bid": "bid", "buy": "bid", "ask": "ask", "sell": "ask"}
+    if any(defaults.get(key.lower(), side) != side for key, side in sides.items()):
+        raise ValueError("side_values cannot reverse a canonical side")
+    return sides
 
 
 def projection(value: object) -> Projection:
@@ -94,6 +115,7 @@ def projection(value: object) -> Projection:
     if rows and rows in {"bids", "asks", "books", "symbol", "Symbol", market}:
         raise ValueError("rows must name a distinct array of flat orders")
     return Projection(
+        side_values=_side_values(value["side_values"]) if "side_values" in value else None,
         rows=rows,
         null_rows_empty=nullable,
         symbol_field=market,

@@ -104,3 +104,46 @@ def test_select_wrapped_rows_and_verify_market_at_both_levels():
 def test_invalid_or_ambiguous_wrapper_never_becomes_an_empty_book(data, options):
     with pytest.raises(ValueError):
         parse_json(data, options)
+
+
+def test_interpret_native_side_codes_only_from_an_explicit_vocabulary():
+    # gocronx/matcher's order records use 1 and 2. Other engines use 1 and -1.
+    spec = {"fields": {"side": "dir"}, "side_values": {"1": "bid", "2": "ask"}}
+    expected = parse_json('{"symbol":"X","bids":[[3,2]],"asks":[[5,1]]}')
+    csv = "symbol,dir,price,quantity\nX,1,3,2\nX,2,5,1"
+    assert parse_csv(csv, spec) == expected
+    assert (
+        parse_json('[{"dir":1,"price":3,"quantity":2},{"dir":2,"price":5,"quantity":1}]', spec, "X")
+        == expected
+    )
+    assert (
+        parse_csv(
+            csv.replace("X,1,", "X,B,").replace("X,2,", "X,S,"),
+            {**spec, "side_values": {"B": "bid", "S": "ask"}},
+        )
+        == expected
+    )
+    with pytest.raises(ValueError, match="unmapped side code"):
+        parse_csv(csv.replace("X,1,", "X,BUY,"), spec)
+    with pytest.raises(ValueError, match="side"):
+        parse_json('[{"dir":true,"price":1,"quantity":1}]', spec, "X")
+    with pytest.raises(ValueError, match="inherit"):
+        parse_json('{"symbol":"X","bids":[],"asks":[]}', spec)
+
+
+@pytest.mark.parametrize(
+    "sides",
+    [
+        {},
+        {"A": "ask"},
+        {"B": "buy", "S": "sell"},
+        {"BUY": "ask", "A": "bid"},
+        {"B": "bid", " A": "ask"},
+        {"B": [], "A": "ask"},
+        [],
+        None,
+    ],
+)
+def test_malformed_side_codes_rejected_even_for_empty_data(sides):
+    with pytest.raises(ValueError, match="side"):
+        parse_json("[]", {"side_values": sides})
