@@ -15,7 +15,13 @@ python -m pip install -e "./packaging/tracebook-sim[dashboard]"
 
 ## Local Checks
 
-Run these before opening a pull request:
+With the development environment active, run `just ci`. GitHub Actions runs
+the same recipe on Python 3.10 through 3.13. CI uses [Just](https://github.com/casey/just)
+1.59.0. Use `just check` for static checks, `just test tests/test_paired_minimize.py`
+for a focused run, or `just --list` for all recipes. Package installation and
+native integrations run separately.
+
+The underlying checks are also available individually.
 
 ```bash
 python -m black --check src tests examples integrations experiments tools
