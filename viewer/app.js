@@ -51,7 +51,7 @@ function openPair(files) {
     const [a, b] = files;
     const pair = { ...compareCaptures(a.run, b.run), files, pane: 2 };
     const target = pair.first ?? pair.shared.at(-1);
-    load(a.run, null, a.name, pair, pair.shared.indexOf(target));
+    load(a.run, null, a.name, pair, pair.rows.indexOf(target));
 }
 function chooseSide(side) {
     ++selection;
@@ -134,7 +134,7 @@ function load(d, key, filename, pair = null, target) {
     comparison = pair;
     single = !pair && !key ? { run: d, name: filename } : null;
     $("add").hidden = !single;
-    timeline = pair?.shared ?? d.frames;
+    timeline = pair?.rows ?? d.frames;
     $("comparison").hidden = !pair;
     $("intro").hidden = Boolean(pair);
     $("runs").replaceChildren();
@@ -195,8 +195,8 @@ function load(d, key, filename, pair = null, target) {
         displayRuns(pair);
         $("left").setAttribute("aria-pressed", String(pair.pane === 0));
         $("right").setAttribute("aria-pressed", String(pair.pane === 1));
-        $("window").textContent = "Shared events";
-        $("count").textContent = timeline.length + " / " + d.total;
+        $("window").textContent = "Input events";
+        $("count").textContent = pair.shared.length + " shared";
         $("source").textContent =
             "A · " +
             pair.files[0].name +
@@ -211,6 +211,10 @@ function load(d, key, filename, pair = null, target) {
         const label = el("span", action);
         label.append(el("small", parameters));
         b.append(el("b", fmt(r.index)), label);
+        if (pair && timeline[i].sides.includes(null)) {
+            const side = timeline[i].sides[0] ? "A" : "B";
+            b.append(el("span", side + " only", "coverage"));
+        }
         b.onclick = () => show(i);
         $("events").append(b);
     });
@@ -468,8 +472,8 @@ function frameAt(i) {
     if (comparison.pane !== 2) return row.sides[comparison.pane];
     return {
         event: row.event,
-        reference: row.sides[0].candidate,
-        candidate: row.sides[1].candidate,
+        reference: row.sides[0]?.candidate ?? null,
+        candidate: row.sides[1]?.candidate ?? null,
     };
 }
 function show(i) {
@@ -512,6 +516,20 @@ function show(i) {
         null,
         2,
     );
+    if (comparison && timeline[i]) {
+        const row = timeline[i];
+        $("step").textContent =
+            "Event " +
+            fmt(row.reference.index) +
+            " / " +
+            describe(row.event)[2];
+        if (!f) {
+            const side = comparison.pane ? "B" : "A";
+            $("note").textContent =
+                "Build " + side + " did not capture this event.";
+            return;
+        }
+    }
     if (!f) {
         $("step").textContent = "No observations";
         $("note").textContent = data.failure
@@ -559,6 +577,17 @@ function show(i) {
     renderFills(chart, f);
     if (comparison?.pane === 2) {
         const diff = timeline[i].diff;
+        if (timeline[i].sides.includes(null)) {
+            const missing = timeline[i].sides.indexOf(null);
+            const reason =
+                timeline[i].reference.index >
+                comparison.files[missing].run.compared
+                    ? "comparison stopped earlier."
+                    : "outside the captured window.";
+            $("note").textContent =
+                "Build " + (missing ? "B" : "A") + " unavailable · " + reason;
+            return;
+        }
         $("note").textContent =
             !r || !c
                 ? "Comparison unavailable. An observation is missing."

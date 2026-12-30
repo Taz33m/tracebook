@@ -533,3 +533,9 @@ footer {
     display: block;
     color: #20221e;
 }
+.coverage {
+    margin-left: auto;
+    font: var(--mono);
+    font-size: 11px;
+    flex-shrink: 0;
+}

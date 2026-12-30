@@ -619,3 +619,40 @@ test("explain localized snapshot values separately from changed observation fiel
     assert.match(await page.innerText("#note"), /Comparison unavailable/);
     assert.match(await page.innerText(".failed"), /Adapter error/);
 });
+
+function staggered() {
+    const a = affected(),
+        b = fixed();
+    a.total = b.total = b.compared = 10;
+    b.frames = [
+        ...b.frames.slice(2),
+        ...fixed().frames,
+        ...fixed().frames.slice(0, 2),
+    ];
+    b.frames.forEach((f, i) => (f.reference.index = f.candidate.index = i + 3));
+    return [a, b];
+}
+test("staggered captures keep both tails and distinguish stopped runs from earlier history", async (t) => {
+    const page = await viewer(t, 375);
+    await openComparison(page, ...staggered());
+    assert.equal(await page.textContent("#count"), "2 shared");
+    assert.equal(await page.locator("#events button").count(), 10);
+    assert.match(await page.textContent("#step"), /Event 04/);
+    await page.click("#next");
+    assert.match(
+        await page.textContent("#note"),
+        /Build A unavailable .*stopped earlier/,
+    );
+    await page.click("#left");
+    assert.match(await page.textContent("#note"), /Build A did not capture/);
+    assert.equal(await page.locator(".row").count(), 0);
+    await page.click("#both");
+    await page.locator("#events button").first().click();
+    assert.match(
+        await page.textContent("#note"),
+        /Build B unavailable .*outside/,
+    );
+    assert.ok(
+        await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+    );
+});
