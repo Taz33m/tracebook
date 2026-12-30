@@ -96,3 +96,13 @@ def test_duplicate_refusal_expires_only_when_the_active_order_retires():
 def test_an_unknown_cancel_has_no_market_side_effect():
     ((rejected, after),) = _replay("absent-cancel")
     assert rejected.outcome.reason == "ORDER_NOT_ACTIVE" and not after.books
+
+
+def test_clear_is_isolated_even_when_opposite_orders_share_one_source_id():
+    _, (submission, both), (_, cleared) = _replay("market-clear")
+    assert not submission.trades and both.order_count == 2
+    a, b = both.books
+    assert a.bids[0].order_id == b.asks[0].order_id == 1
+    empty, untouched = cleared.books
+    assert empty.symbol == "ALPHA" and not empty.bids and not empty.asks
+    assert untouched == b and b.symbol == "BETA" and b.asks[0].owner == 22

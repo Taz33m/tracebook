@@ -163,6 +163,14 @@ _EXTENDED: dict[str, tuple[str, Callable[[], tuple[MarketEvent, ...]]]] = {
         "Return ORDER_NOT_ACTIVE for an unknown cancel without creating a market.",
         lambda: (_event("cancel", order_id=11),),
     ),
+    "market-clear": (
+        "ID 1 can rest independently in ALPHA and BETA. Clearing ALPHA keeps BETA's ask.",
+        lambda: (
+            replace(_limit(1), symbol="ALPHA"),
+            replace(_limit(1, 3, "SELL"), symbol="BETA", owner=22),
+            replace(_event("clear"), symbol="ALPHA"),
+        ),
+    ),
 }
 
 
