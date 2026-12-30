@@ -180,6 +180,15 @@ to three price levels still passed. A separate four-level input exposed it.
 The numbers describe this control set. They cannot estimate how many
 defects remain in your adapter.
 
+## Check the visible book
+
+An adapter can pass the 21 checks and still omit the fourth price.
+For a built adapter, run `tracebook probe-depth --candidate ./adapter`.
+The [four measurements](adapter-depth.md) separate price depth from order
+count at a single price. Each side runs in a fresh process. If an order
+vanishes, compare the saved trace with a direct engine read before
+attributing the difference to matching behavior.
+
 ## What the trials measured
 
 | Engine and pin | Native file lines | Starter checks | Additional evidence |
