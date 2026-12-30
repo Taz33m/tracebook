@@ -132,6 +132,11 @@ def crypton_go(tmp_path_factory):
     return _native(tmp_path_factory, CRYPTON, CRYPTON, (1, 24))
 
 
+@pytest.fixture(scope="module", params=("native_go", "crypton_go"))
+def binding(request):
+    return request.getfixturevalue(request.param)
+
+
 def test_go_crypton_runs_a_native_partial_fill(crypton_go):
     candidate = crypton_go(ConformanceConfig())
     try:
@@ -172,12 +177,12 @@ def test_go_native_retains_fok_disagreement(native_go):
     assert report.divergence.candidate == "INVALID_ORDER"
 
 
-def test_go_native_rejects_unsupported_profiles(native_go):
+def test_go_native_rejects_unsupported_profiles(binding):
     with pytest.raises(AdapterProtocolError, match="ADAPTER_ERROR.*requires FIFO"):
-        native_go(ConformanceConfig(matching_algorithm="pro_rata"))
+        binding(ConformanceConfig(matching_algorithm="pro_rata"))
 
 
-def test_go_native_retains_exact_source_ids_and_priority_after_invalid_replace(native_go):
+def test_go_native_retains_exact_source_ids_and_priority_after_invalid_replace(binding):
     symbol = "A&<😀>\u2028\\u2029B"
     source = 2**64 - 2
     owner = -(2**62) + 1
@@ -185,7 +190,7 @@ def test_go_native_retains_exact_source_ids_and_priority_after_invalid_replace(n
         "new", symbol, source, OrderSide.BUY, price=1.015, quantity=1.25, owner=owner
     )
     peer = MarketEvent("new", symbol, source + 1, OrderSide.BUY, price=1.01, quantity=1.25)
-    candidate = native_go(ConformanceConfig())
+    candidate = binding(ConformanceConfig())
     try:
         assert not candidate.snapshot().books
         candidate.apply(order, 1)
@@ -208,8 +213,8 @@ def test_go_native_retains_exact_source_ids_and_priority_after_invalid_replace(n
         candidate.close()
 
 
-def test_go_native_denies_zero_units_before_removing_resting_orders(native_go):
-    peer = native_go(ConformanceConfig())
+def test_go_native_denies_zero_units_before_removing_resting_orders(binding):
+    peer = binding(ConformanceConfig())
     try:
         initial = peer.apply(MarketEvent("new", "X", 1, OrderSide.BUY, price=10, quantity=1), 1)
         for index, (price, quantity) in enumerate([(0.004, 1), (10, 0)], 2):
@@ -224,8 +229,8 @@ def test_go_native_denies_zero_units_before_removing_resting_orders(native_go):
         peer.close()
 
 
-def test_go_native_reports_rounded_away_quantity_as_an_adapter_fault(native_go):
-    candidate = native_go(ConformanceConfig(quantity_decimal_places=0))
+def test_go_native_reports_rounded_away_quantity_as_an_adapter_fault(binding):
+    candidate = binding(ConformanceConfig(quantity_decimal_places=0))
     try:
         with pytest.raises(AdapterProtocolError, match="ADAPTER_ERROR.*quantity_decimal_places"):
             candidate.apply(MarketEvent("new", "X", 1, OrderSide.BUY, price=10, quantity=0.4), 1)
@@ -233,10 +238,10 @@ def test_go_native_reports_rounded_away_quantity_as_an_adapter_fault(native_go):
         candidate.close()
 
 
-def test_doctor_passes_real_go_binding_including_tick_grid(native_go, tmp_path):
+def test_doctor_passes_real_go_binding_including_tick_grid(binding, tmp_path):
     from tracebook.scaffold.checks import fixtures
     from tracebook.scaffold.doctor import diagnose
     from tracebook.scaffold.project import publish
 
-    report = diagnose(publish(tmp_path / "go", fixtures()), native_go)
+    report = diagnose(publish(tmp_path / "go", fixtures()), binding)
     assert report["passed"] == len(report["checks"]) == 8, report
