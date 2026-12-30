@@ -31,7 +31,11 @@ from .model import (
     trace_sha256,
 )
 from .evidence import read_book_replay_evidence
-from .revision import compare_book_replay_revisions, recheck_book_replay
+from .revision import (
+    BookReplayRevisionComparison,
+    compare_book_replay_revisions,
+    recheck_book_replay,
+)
 
 
 def _add_candidate_arguments(parser: argparse.ArgumentParser, *, saved_mode: bool = False) -> None:
@@ -142,6 +146,13 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Check trigger-preserving single deletions after a reproduction.",
     )
     _add_candidate_arguments(recheck, saved_mode=True)
+    extract = commands.add_parser(
+        "extract", help="Export a validated failure as replayable JSONL and a standalone report."
+    )
+    extract.add_argument("evidence", help="Saved L3 failure artifact.")
+    extract.add_argument("--events", help="Original JSONL for standalone reports or reductions.")
+    extract.add_argument("--events-output", required=True, help="New JSONL file.")
+    extract.add_argument("--output", help="Standalone report file (default stdout).")
     return parser
 
 
@@ -301,9 +312,10 @@ def main(argv: Optional[List[str]] = None) -> int:
                 return 0
             return 2 if campaign.failure.minimization.report.operational_failure else 1
 
-        if args.command == "recheck":
-            _require_distinct_paths(args.evidence, args.events, args.output)
-            with reserve_outputs(args.output) as outputs:
+        if args.command in {"extract", "recheck"}:
+            destination = args.events_output if args.command == "extract" else None
+            _require_distinct_paths(args.evidence, args.events, args.output, destination)
+            with reserve_outputs(args.output, destination) as outputs:
                 payload = _decode_json(_resolve_path(args.evidence).read_text(encoding="utf-8"))
                 source = (
                     load_book_replay_events(str(_resolve_path(args.events)))
@@ -311,6 +323,21 @@ def main(argv: Optional[List[str]] = None) -> int:
                     else None
                 )
                 saved = read_book_replay_evidence(payload, source)
+                if args.command == "extract":
+                    standalone = (
+                        BookReplayRevisionComparison(saved.control, saved.report).to_dict()
+                        if saved.control
+                        else saved.report.to_dict()
+                    )
+                    _emit(
+                        standalone,
+                        args.output,
+                        outputs,
+                        events=saved.events,
+                        events_output=destination,
+                    )
+                    print(f"Extracted {len(saved.events)} events to {destination}", file=sys.stderr)
+                    return 0
                 result = recheck_book_replay(
                     saved,
                     _candidate_factory(args),
