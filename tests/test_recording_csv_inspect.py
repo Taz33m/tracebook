@@ -125,3 +125,20 @@ def test_reused_header_paths_keep_sparse_field_counts_and_escaped_column_identit
     assert fields["/qty"]["types"] == {"string": 1000, "empty": 1}
     assert draft["variants"][0]["observations"]["rows"] == 501
     assert draft["variants"][1]["observations"]["rows"] == 500
+
+
+@pytest.mark.parametrize("flag", ["is_buy", "Is Sell", "IS-BID", "isAsk"])
+def test_flag_direction_and_uid_require_explicit_meanings(flag):
+    draft = inspect(f"command,{flag},UID,sym,qty,price\nADD,True,417,X,2,15")
+    [rule] = draft["variants"]
+    assert rule["fields"]["side"] == {"path": f"/{flag}", "codes": []}
+    assert rule["fields"]["order_id"] is None
+    assert rule["observations"]["field_candidates"]["order_id"] == ["/UID"]
+    assert "True" not in json.dumps(draft)
+
+
+def test_opposing_flags_remain_ambiguous():
+    [rule] = inspect("action,is_buy,is_sell,UID,id\nnew,0,1,34,70")["variants"]
+    assert rule["fields"]["side"] is None
+    assert rule["fields"]["order_id"] is None
+    assert rule["observations"]["field_candidates"]["side"] == ["/is_buy", "/is_sell"]
