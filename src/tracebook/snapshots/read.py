@@ -62,6 +62,8 @@ def _order(
 def _sides(book: object, path: str, spec: Projection) -> Iterator[Row]:
     if not isinstance(book, dict):
         raise ValueError(f"{path}: expected a book object")
+    if {"books", "orders", "Orders", "price", "side"}.intersection(book):
+        raise ValueError(f"{path}: expected bids and asks without another book or row shape")
     symbol = _required(book, "symbol", path)
     for side in ("bids", "asks"):
         entries = _required(book, side, path)
@@ -117,7 +119,9 @@ def parse_json(
         raise ValueError("nested bid and ask rows inherit symbol and side, remove those mappings")
     books = [data]
     if isinstance(data, dict) and "books" in data:
-        if "bids" in data or "asks" in data or not isinstance(data["books"], list):
+        if {"bids", "asks", "symbol", "orders", "Orders", "price", "side"}.intersection(
+            data
+        ) or not isinstance(data["books"], list):
             raise ValueError("$.books: expected a single array of books")
         books = data["books"]
     symbols: set[str] = set()
