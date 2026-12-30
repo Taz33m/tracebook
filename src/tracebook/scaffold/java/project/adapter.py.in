@@ -129,9 +129,17 @@ class Adapter(Binding):
             yield BookSnapshot(symbol, tuple(bids), tuple(asks))
 
     def close(self):
-        for book in self.native.values():
-            book.close()
+        error = None
+        for symbol, book in self.native.items():
+            try:
+                book.close()
+            except Exception as failure:
+                if error is None:
+                    error = RuntimeError(f"close {symbol!r}: {failure}")
         self.native.clear()
+        self.book = None
+        if error:
+            raise error
 
 
 if __name__ == "__main__":

@@ -454,3 +454,58 @@ def test_coralme_public_api_differs_from_wire_validation(coralme):
     assert accepted["state_hash"] == excess["state_hash"]
     (order,) = snapshot["state"]["books"][0]["bids"]
     assert (order["order_id"], order["remaining_quantity"]) == (2, "4")
+
+
+def test_java_cleanup_runs_for_every_symbol_and_logs_stay_off_stdout(tmp_path):
+    root = project(tmp_path)
+    source = root / "Engine.java"
+    body = source.read_text()
+    body = body.replace(
+        "    public Engine(String symbol) {",
+        """
+    private final String symbol;
+    public Engine(String symbol) {
+        this.symbol = symbol;
+        System.out.println("opened " + symbol);
+""",
+    )
+    body = body.replace(
+        'throw new UnsupportedOperationException("Engine.java: implement clear");',
+        "return Reply.applied();",
+    )
+    body = body.replace(
+        'throw new UnsupportedOperationException("Engine.java: implement snapshot");',
+        "return List.of();",
+    )
+    body = body.replace(
+        "    public Engine(String symbol)",
+        """
+    @Override public void close() {
+        System.out.println("closed " + symbol);
+        if (symbol.equals("A")) throw new IllegalStateException("native flush failed");
+    }
+    public Engine(String symbol)""",
+    )
+    source.write_text(body)
+    build(root)
+    frames = [
+        HELLO,
+        {"type": "event", "index": 1, "event": {"symbol": "A", "op": "clear"}},
+        {"type": "event", "index": 2, "event": {"symbol": "B", "op": "clear"}},
+        {"type": "finish", "event_count": 2},
+    ]
+    proc = subprocess.run(
+        [sys.executable, "adapter.py"],
+        cwd=root,
+        text=True,
+        capture_output=True,
+        timeout=20,
+        input="".join(json.dumps(row) + "\n" for row in frames),
+    )
+    assert proc.returncode == 2
+    ready, first, second, error = map(json.loads, proc.stdout.splitlines())
+    assert ready["type"] == "ready"
+    assert first["type"] == second["type"] == "observation"
+    assert error["code"] == "ADAPTER_ERROR"
+    assert "close 'A'" in error["message"] and "native flush failed" in error["message"]
+    assert proc.stderr.splitlines()[-4:] == ["opened A", "opened B", "closed A", "closed B"]
