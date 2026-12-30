@@ -8,6 +8,7 @@ import pytest
 from tracebook.book_replay import (
     PROFILE_NAME,
     BookReplayError,
+    BookReplayEvent,
     BookReplayState,
     book_replay_trace_seed,
     generate_book_replay_trace,
@@ -144,3 +145,40 @@ def test_inspect_rejects_bad_positions_and_invalid_suffixes_before_publication(t
     trace.write_text(trace.read_text() + "invalid\n")
     assert main([*args, "1"]) == 2
     assert set(tmp_path.iterdir()) == {trace}
+
+
+def test_explain_priority_rejections_and_relocation():
+    events = generate_book_replay_trace(3, 18)
+
+    def explain(i):
+        return inspect_book_replay(events, at_event=i, explain=True)["explanation"]
+
+    upsize = explain(3)
+    assert upsize["effect"] == "retained"
+    assert upsize["before"]["position"] == upsize["after"]["position"] == 1
+    assert upsize["after"]["quantity"] == "4"
+    moved = explain(10)
+    assert moved["effect"] == "requeued"
+    assert moved["after"]["position"] == 2
+    assert explain(17) == {"effect": "rejected", "before": None, "after": None}
+    assert explain(18)["before"] == explain(18)["after"]
+
+
+def test_explain_probe_identifies_fifo_sources_and_exact_remaining_quantity(tmp_path, capsys):
+    assert main(["sample", str(tmp_path)]) == 0
+    capsys.readouterr()
+    assert (
+        main(["inspect", str(tmp_path / f"{PROFILE_NAME}.jsonl"), "--at-event", "8", "--explain"])
+        == 0
+    )
+    walk = json.loads(capsys.readouterr().out)["explanation"]
+    assert [s["order_id"] for s in walk["segments"]] == [10, 11, 12]
+    assert walk["segments"][-1]["partial"]
+    assert (walk["stop"], walk["unfilled"]) == ("filled", "0")
+    for price, stop in [("100", "limit"), ("99", "exhausted")]:
+        probe = BookReplayEvent("probe", "TEST", None, "SELL", price, "12.000000000000000001")
+        walk = inspect_book_replay((*generate_book_replay_trace(3, 4), probe), explain=True)[
+            "explanation"
+        ]
+        assert walk["stop"] == stop
+        assert walk["unfilled"] == ("5." if price == "100" else "0.") + "000000000000000001"

@@ -77,6 +77,11 @@ def _build_parser() -> argparse.ArgumentParser:
     inspect.add_argument(
         "--at-event", type=int, help="Apply this many events (default all, 0 for the initial book)."
     )
+    inspect.add_argument(
+        "--explain",
+        action="store_true",
+        help="Show FIFO positions or the individual resting orders behind probe fills.",
+    )
     inspect.add_argument("--output", help="New inspection JSON file (default stdout).")
 
     run = commands.add_parser("run", help="Compare one L3 delta/probe JSONL trace.")
@@ -264,6 +269,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 inspection = inspect_book_replay(
                     load_book_replay_events(str(events_path)),
                     at_event=args.at_event,
+                    explain=args.explain,
                     trace_name=str(events_path),
                 )
                 _emit(inspection, args.output, outputs)
