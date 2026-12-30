@@ -123,3 +123,29 @@ func TestSupportBindFIFORejectsPartialQueuesEvenWhenReaderCannotReturnAnError(t 
 		t.Fatalf("fresh observation did not recover: %+v %v", state, err)
 	}
 }
+
+func TestSupportBindFIFORejectsUnreportableRemainderBeforeExecute(t *testing.T) {
+	cfg := defaultConfig()
+	cfg.QuantityDecimalPlaces = 1
+	p := &probeBook{live: []QueueOrder{{1, 10, 4, "BUY", 100, 1234}}}
+	h := BindFIFO(cfg, Identity{Name: "probe", Version: "1", Language: "Go"}, 3,
+		func(string) (FIFOMarket, error) { return p, nil })
+	if err := h.open(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.apply(Event{Op: "clear", Symbol: "X"}); err != nil {
+		t.Fatal(err)
+	}
+	e := Event{Op: "reduce", Symbol: "X", OrderID: 1, Quantity: "1.184"}
+	if _, err := h.apply(e); err != ErrOutputPrecision || p.commands != 0 {
+		t.Fatalf("reduction leaving 0.05 reached Execute or hid the error: %v, calls %d", err, p.commands)
+	}
+	e.Quantity = "1.183" // 0.051 rounds up to a visible 0.1
+	if _, err := h.apply(e); err != nil || p.commands != 1 {
+		t.Fatalf("blocked reportable reduction: %v, calls %d", err, p.commands)
+	}
+	e.Quantity = "1.234" // full removal needs no resting row
+	if _, err := h.apply(e); err != nil || p.commands != 2 {
+		t.Fatalf("blocked full removal: %v, calls %d", err, p.commands)
+	}
+}

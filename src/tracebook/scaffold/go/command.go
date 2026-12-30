@@ -54,6 +54,9 @@ func (q *Queue) prepare(e Event) (Command, *Result, error) {
 		if err != nil || amount > active.Remaining {
 			return reject(InvalidOrder, "invalid reduction")
 		}
+		if left := active.Remaining - amount; left > 0 && q.grid.Quantity(left) == "0" {
+			return Command{}, nil, ErrOutputPrecision
+		}
 		c.Lots = amount
 	case "new", "replace":
 		var err error
