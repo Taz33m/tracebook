@@ -166,3 +166,21 @@ def test_single_column_punctuation_can_be_quoted_or_selected_explicitly(label):
     for header, required in [(f'"{label}"', ()), (label, (label,))]:
         source = BytesIO((header + "\nCANCEL").encode())
         assert list(table(source, required)) == [(2, {label: "CANCEL"})]
+
+
+def test_explicit_semicolon_boundaries_apply_to_quotes_multiline_cells_and_column_limits(
+    monkeypatch,
+):
+    from tracebook.recording import _csv
+
+    monkeypatch.setattr(_csv, "MAX_FIELDS", 3)
+    data = b'op;note;sym\nA;"first; ""two""\nthree";ABC,USD\n'
+    assert list(_csv.table(BytesIO(data), delimiter=";")) == [
+        (2, {"op": "A", "note": 'first; "two"\nthree', "sym": "ABC,USD"})
+    ]
+    with pytest.raises(RecordingError, match="expected comma-delimited CSV.*csv-semicolon"):
+        list(_csv.table(BytesIO(data)))
+    with pytest.raises(RecordingError, match="expected semicolon-delimited CSV"):
+        list(_csv.table(BytesIO(b"op,sym\nA,USD"), delimiter=";"))
+    with pytest.raises(RecordingError, match="unexpected quote.*column 2"):
+        list(_csv.table(BytesIO(b'op;note\nA,one;oops,"stray"'), delimiter=";"))
