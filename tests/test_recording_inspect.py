@@ -69,3 +69,32 @@ def test_unbounded_operation_vocabulary_is_rejected():
     stream = BytesIO(b"".join(b'{"op":%d}\n' % i for i in range(MAX_VARIANTS + 1)))
     with pytest.raises(RecordingError, match="operation codes"):
         propose_mapping(stream)
+
+
+def test_suggestions_expose_competing_sources_without_assigning_semantics():
+    draft = propose_mapping(
+        BytesIO(
+            b'{"action":"ADD","order":{"id":1,"px":12.5,"qty":"4","dir":"B"},"delta":2}\n'
+            b'{"action":"CANCEL","order_id":1,"qty":2,"sym":"ABC","tsNs":3}\n'
+            b'{"action":"amend","leaves_qty":2}'
+        )
+    )
+    add, cancel, amend = draft["variants"]
+    assert add["observations"]["suggested_op"] == "new"
+    assert add["observations"]["field_candidates"]["quantity"] == ["/delta", "/order/qty"]
+    assert add["fields"] == {
+        "order_id": "/order/id",
+        "side": "/order/dir",
+        "price": "/order/px",
+        "symbol": None,
+        "quantity": None,
+        "order_type": None,
+    }
+    assert cancel["fields"] == {
+        "order_id": "/order_id",
+        "symbol": "/sym",
+        "timestamp_ns": "/tsNs",
+    }
+    assert amend["observations"]["suggested_op"] is None
+    assert amend["fields"]["quantity"] == "/leaves_qty"
+    assert all(v["op"] is None and v["quantity_mode"] is None for v in draft["variants"])
