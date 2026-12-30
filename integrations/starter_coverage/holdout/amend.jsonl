@@ -1,0 +1,6 @@
+{"op":"new","symbol":"DUSK","order_id":41,"owner":8,"side":"SELL","price":50.25,"quantity":9}
+{"op":"new","symbol":"DUSK","order_id":48,"owner":2,"side":"SELL","price":50.25,"quantity":7}
+{"op":"new","symbol":"DUSK","order_id":67,"owner":9,"side":"BUY","price":50.25,"quantity":2}
+{"op":"reduce","symbol":"DUSK","order_id":41,"quantity":3}
+{"op":"replace","symbol":"DUSK","order_id":41,"price":51.75}
+{"op":"replace","symbol":"DUSK","order_id":48,"quantity":5}

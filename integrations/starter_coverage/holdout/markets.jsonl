@@ -1,0 +1,5 @@
+{"op":"new","symbol":"X1","order_id":94,"owner":34,"side":"SELL","price":7,"quantity":1}
+{"op":"cancel","symbol":"X9","order_id":94}
+{"op":"new","symbol":"X9","order_id":94,"owner":35,"side":"BUY","price":8,"quantity":2}
+{"op":"clear","symbol":"X9"}
+{"op":"cancel","symbol":"X1","order_id":94}

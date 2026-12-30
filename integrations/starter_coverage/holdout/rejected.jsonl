@@ -1,0 +1,5 @@
+{"op":"new","symbol":"DENY","order_id":12,"owner":92,"side":"SELL","price":15.5,"quantity":2}
+{"op":"replace","symbol":"DENY","order_id":12,"quantity":0}
+{"op":"new","symbol":"DENY","order_id":12,"owner":99,"side":"BUY","price":15.5,"quantity":4}
+{"op":"cancel","symbol":"DENY","order_id":12}
+{"op":"new","symbol":"DENY","order_id":12,"owner":91,"side":"SELL","price":15,"quantity":4}
