@@ -27,9 +27,14 @@ def split_path(path: object) -> tuple[str, ...]:
     return tuple(key.replace("~1", "/").replace("~0", "~") for key in path[1:].split("/"))
 
 
-def lookup(row: dict[str, Any], path: str) -> Any:
+MISSING = object()
+
+
+def lookup(row: dict[str, Any], path: str, *, optional: bool = False) -> Any:
     value = row
     for key in split_path(path):
+        if optional and isinstance(value, dict) and key not in value:
+            return MISSING
         if not isinstance(value, dict) or key not in value:
             raise RecordingError(f"missing field at {path}")
         value = value[key]

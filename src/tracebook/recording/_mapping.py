@@ -45,6 +45,8 @@ def _variant(item: dict) -> Variant:
     for field, path in fields.items():
         try:
             bindings[field] = bind(field, path)
+            if bindings[field].optional and field not in operation.optional:
+                raise RecordingError(f"{op} requires this field on every row")
         except RecordingError as exc:
             raise RecordingError(f"fields.{field}: {exc}") from None
     if op == "new" and "price" not in fields:

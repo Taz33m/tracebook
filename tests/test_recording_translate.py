@@ -68,3 +68,38 @@ def test_unmapped_or_incomplete_rows_fail_at_their_original_line(row, error):
     with pytest.raises(RecordingError, match="line 7: .*" + error) as exc:
         list(events)
     assert "private" not in str(exc.value)
+
+
+def test_mixed_instructions_require_explicit_optional_price_and_validate_each_row():
+    mapping = reviewed()
+    market = b'{"action":"add","sym":"ABC","id":1,"side":"BUY","orderType":"MARKET","qty":2}'
+    with pytest.raises(RecordingError, match="missing field at /px"):
+        list(translate_recording(BytesIO(market), mapping))
+    fields = mapping["variants"][0]["fields"]
+    fields["price"] = {"path": "/px", "scale": "0.01", "optional": True}
+    result = list(translate_recording(BytesIO(CAPTURE + market), mapping))
+    assert result[0].price == 0.3
+    assert result[-1].price == 0.0
+    with pytest.raises(RecordingError, match="price is required"):
+        list(translate_recording(BytesIO(market.replace(b"MARKET", b"LIMIT")), mapping))
+    with pytest.raises(RecordingError, match="new.price"):
+        list(
+            translate_recording(
+                BytesIO(market.replace(b'{"action"', b'{"px":null,"action"')), mapping
+            )
+        )
+    fields["quantity"] = {"path": "/qty", "optional": True}
+    with pytest.raises(RecordingError, match="requires this field"):
+        translate_recording(BytesIO(market), mapping)
+
+
+def test_explicit_partial_replace_requires_at_least_one_change():
+    mapping = reviewed()
+    fields = mapping["variants"][2]["fields"]
+    fields["price"] = {"path": "/px", "optional": True}
+    fields["quantity"] = {"path": "/newQty", "optional": True}
+    price_only = b'{"action":"replace","sym":"ABC","id":1,"px":55}'
+    event = next(translate_recording(BytesIO(price_only), mapping))
+    assert (event.quantity, event.price) == (None, 55.0)
+    with pytest.raises(RecordingError, match="replace requires price and/or quantity"):
+        list(translate_recording(BytesIO(price_only.replace(b',"px":55', b"")), mapping))
