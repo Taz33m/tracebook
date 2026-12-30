@@ -1,6 +1,12 @@
 from contextlib import closing
 
-from tracebook.conformance.model import ConformanceConfig
+from tracebook.conformance.model import (
+    ConformanceConfig,
+    BookState,
+    BookSnapshot,
+    RestingOrder,
+    TradeFill,
+)
 from tracebook.conformance.reference import ReferenceEngineAdapter
 from tracebook.events import load_market_events
 from tracebook.scaffold.checks import cases, fixtures
@@ -15,21 +21,22 @@ def test_generated_cases_reach_the_promised_independent_semantics(tmp_path):
         assert tuple(events) == case.events
         with closing(ReferenceEngineAdapter(ConformanceConfig())) as ref:
             frames = [ref.apply(e, i) for i, e in enumerate(events, 1)]
-            remaining = [o.order_id for b in ref.snapshot().books for o in b.bids]
-        actual[case.name] = (
-            remaining,
-            [(t.buy_order_id, t.quantity) for t in frames[-1].trades],
-            frames[-1].outcome.reason,
-        )
+            actual[case.name] = (ref.snapshot(), frames[-1].trades, frames[-1].outcome.reason)
+
+    def book(*bids):
+        return BookState((BookSnapshot("TEST", bids, ()),))
+
+    older = TradeFill("TEST", 1, 3, "100", "3")
+    newer = TradeFill("TEST", 2, 3, "100", "2")
     assert actual == {
-        "tick-grid": ([1], [], None),
-        "limit": ([1], [], None),
-        "cancel": ([2], [], None),
-        "clear": ([], [], None),
-        "reduce": ([], [(1, "3"), (2, "2")], None),
-        "replace": ([1], [(2, "2"), (1, "3")], None),
-        "fifo": ([], [(1, "3"), (2, "2")], None),
-        "reject": ([], [], "ORDER_NOT_ACTIVE"),
+        "tick-grid": (book(RestingOrder(1, "100", "1", 1)), (), None),
+        "limit": (book(RestingOrder(1, "100", "4", 1)), (), None),
+        "cancel": (book(RestingOrder(2, "100", "2", 2)), (), None),
+        "clear": (book(), (), None),
+        "reduce": (book(), (older, newer), None),
+        "replace": (book(RestingOrder(1, "100", "2", 1)), (newer, older), None),
+        "fifo": (book(), (older, newer), None),
+        "reject": (book(), (), "ORDER_NOT_ACTIVE"),
     }
 
 

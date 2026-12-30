@@ -1,27 +1,43 @@
 import pytest
 
-from tracebook.conformance.model import ConformanceConfig, BookSnapshot, Outcome, TradeFill
+from tracebook.conformance.model import (
+    BookState,
+    RestingOrder,
+    ConformanceConfig,
+    BookSnapshot,
+    Outcome,
+    TradeFill,
+)
 from tracebook.scaffold.checks import cases
 from tracebook.scaffold.runtime import Binding, applied, rejected, Result
 
 
 def test_translation_uses_native_results_and_live_state():
     class Native(Binding):
+        pending = ()
+
         def submit(self, event):
+            self.pending = (self.resting(event.order_id, event.owner, event.price, 3),)
             return applied(TradeFill("TEST", 1, 2, "100", "1"))
 
         def cancel(self, event):
             return rejected("ORDER_NOT_ACTIVE", "not open")
 
         def books(self):
-            return [BookSnapshot("Z"), BookSnapshot("TEST")]
+            return [BookSnapshot("Z"), BookSnapshot("TEST", self.pending)]
 
     peer = Native(ConformanceConfig())
     submit, cancel = cases()[0].events[0], cases()[1].events[-1]
+    assert peer.snapshot().order_count == 0
     observed = peer.apply(submit, 1)
-    assert observed.state_hash == peer.snapshot().digest()
-    assert observed.trades[0].buy_order_id == 1
+    expected = BookState(
+        (BookSnapshot("TEST", (RestingOrder(1, "100", "3", 1),)), BookSnapshot("Z"))
+    )
+    assert observed.state_hash == expected.digest()
+    assert observed.resting_order_count == 1
+    assert observed.trades == (TradeFill("TEST", 1, 2, "100", "1"),)
     assert peer.apply(cancel, 2).outcome.reason == "ORDER_NOT_ACTIVE"
+    assert peer.snapshot() == expected
 
 
 @pytest.mark.parametrize(
