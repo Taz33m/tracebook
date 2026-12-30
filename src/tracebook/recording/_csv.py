@@ -76,6 +76,10 @@ def rows(stream: BinaryIO) -> Iterator[tuple[int, list[str]]]:
 
 
 def _header(names: list[str], number: int) -> None:
+    if len(names) == 1 and any(delimiter in names[0] for delimiter in (";", "\t", "|")):
+        raise RecordingError(
+            f"line {number}: expected comma-delimited CSV; export the table with commas"
+        )
     seen: dict[str, int] = {}
     for column, name in enumerate(names, 1):
         if (
@@ -112,6 +116,10 @@ def table(
         if len(row) != len(names):
             raise RecordingError(
                 f"line {number}: expected {len(names)} CSV columns, found {len(row)}"
+            )
+        if row == names:
+            raise RecordingError(
+                f"line {number}: repeated CSV header; combine exports with one header"
             )
         seen = True
         yield number, {name: value or CSVCell.EMPTY for name, value in zip(names, row)}

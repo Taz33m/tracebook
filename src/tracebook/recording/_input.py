@@ -58,7 +58,7 @@ def _invalid_constant(_: str) -> NoReturn:
     raise RecordingError("non-finite JSON number")
 
 
-def decode_object(data: bytes, location: str) -> dict[str, Any]:
+def decode_object(data: bytes, location: str, *, native: bool = False) -> dict[str, Any]:
     if not isinstance(data, bytes):
         raise RecordingError(f"{location}: expected a binary stream")
     try:
@@ -74,7 +74,8 @@ def decode_object(data: bytes, location: str) -> dict[str, Any]:
     except UnicodeError:
         raise RecordingError(f"{location}: invalid UTF-8") from None
     except json.JSONDecodeError as exc:
-        raise RecordingError(f"{location}: invalid JSON at column {exc.colno}") from None
+        hint = " (select --input-format csv for command tables)" if native else ""
+        raise RecordingError(f"{location}: invalid JSON at column {exc.colno}{hint}") from None
     except (RecursionError, ValueError, InvalidOperation):
         raise RecordingError(f"{location}: excessive nesting or invalid number") from None
     if not isinstance(value, dict):
@@ -105,6 +106,6 @@ def records(source: Source) -> Iterator[tuple[int, dict[str, Any]]]:
             if not line.strip():
                 continue
             seen = True
-            yield number, decode_object(line, f"line {number}")
+            yield number, decode_object(line, f"line {number}", native=True)
     if not seen:
         raise RecordingError("recording contains no JSON objects")
