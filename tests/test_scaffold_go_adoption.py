@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 import pytest
 
 from integrations.scaffold_go.geseq import build, study
+from tracebook import SelfTradePolicy
 from tracebook.conformance import ConformanceConfig
 from tracebook.scaffold.checks import fixtures
 from tracebook.scaffold.go import render
@@ -156,3 +157,31 @@ def test_one_lot_remains_at_the_front_after_partial_fill_and_amendment(candidate
         assert (first.order_id, second.order_id, second.owner) == (6, source, 45)
     result = run_conformance(events, factory, config=config)
     assert result.conformant, result.divergence
+
+
+@pytest.mark.parametrize("kind", ["MARKET", "IOC", "FOK"])
+def test_untranslated_order_classes_are_adapter_errors_in_the_starter(starter, kind):
+    from tracebook.conformance import run_conformance
+    from tracebook.events import MarketEvent
+
+    event = MarketEvent.from_mapping(
+        dict(op="new", symbol="X", order_id=1, side="BUY", order_type=kind, price=10, quantity=3)
+    )
+    result = run_conformance([event], starter.factory)
+    assert result.operational_failure and result.divergence is not None
+    assert f"requires LIMIT, got {kind}" in result.divergence.message
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        ConformanceConfig(matching_algorithm="pro_rata"),
+        ConformanceConfig(self_trade_policy=SelfTradePolicy.CANCEL_RESTING),
+        ConformanceConfig(self_trade_policy=SelfTradePolicy.CANCEL_INCOMING),
+    ],
+)
+def test_untranslated_matching_policies_fail_at_open(starter, config):
+    from tracebook.conformance import AdapterProtocolError
+
+    with pytest.raises(AdapterProtocolError, match="requires FIFO and self-trade policy NONE"):
+        starter.factory(config)
