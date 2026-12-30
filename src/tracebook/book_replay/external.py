@@ -31,6 +31,14 @@ class BookReplayProtocolError(BookReplayError):
     """Raised when an external book adapter violates or times out on protocol."""
 
 
+def _require_counter(message: dict, field: str, expected: int) -> None:
+    value = message.get(field)
+    if type(value) is not int or value != expected:
+        raise BookReplayProtocolError(
+            f"candidate {message['type']} expected integer {field}={expected}, received {value!r}"
+        )
+
+
 class ExternalBookReplayAdapter:
     """Drive one external book mirror over newline-delimited JSON."""
 
@@ -116,8 +124,7 @@ class ExternalBookReplayAdapter:
             ready = self._receive("ready")
             if ready.get("protocol") != PROTOCOL_NAME:
                 raise BookReplayProtocolError("ready message reported the wrong protocol")
-            if ready.get("protocol_version") != PROTOCOL_VERSION:
-                raise BookReplayProtocolError("ready message reported the wrong protocol version")
+            _require_counter(ready, "protocol_version", PROTOCOL_VERSION)
             try:
                 self.metadata = EngineMetadata.from_dict(ready.get("engine", {}))
             except ConformanceError as exc:
@@ -209,7 +216,14 @@ class ExternalBookReplayAdapter:
 
     def apply(self, event: BookReplayEvent, index: int) -> BookReplayObservation:
         self._send({"type": "event", "index": index, "event": event.to_dict()})
-        observation = BookReplayObservation.from_dict(self._receive("observation"))
+        message = self._receive("observation")
+        try:
+            observation = BookReplayObservation.from_dict(message)
+        except (TypeError, ValueError) as exc:
+            self._broken = True
+            raise BookReplayProtocolError(
+                f"invalid candidate observation at event {index}: {exc}"
+            ) from exc
         if observation.index != index:
             self._broken = True
             raise BookReplayProtocolError(
@@ -221,10 +235,17 @@ class ExternalBookReplayAdapter:
     def snapshot(self) -> BookReplayState:
         self._send({"type": "snapshot", "index": self._last_index})
         message = self._receive("snapshot")
-        if message.get("index") != self._last_index:
+        try:
+            _require_counter(message, "index", self._last_index)
+            state = message.get("state")
+            if not isinstance(state, dict) or "books" not in state:
+                raise BookReplayError("snapshot requires a state object with a books array")
+            return BookReplayState.from_dict(state)
+        except (TypeError, ValueError) as exc:
             self._broken = True
-            raise BookReplayProtocolError("candidate snapshot reported the wrong event index")
-        return BookReplayState.from_dict(message.get("state", {}))
+            raise BookReplayProtocolError(
+                f"invalid candidate snapshot at event {self._last_index}: {exc}"
+            ) from exc
 
     def close(self) -> None:
         if self._closed:
@@ -235,10 +256,7 @@ class ExternalBookReplayAdapter:
             if not self._broken and self._process.poll() is None:
                 self._send({"type": "finish", "event_count": self._last_index})
                 complete = self._receive("complete")
-                if complete.get("event_count") != self._last_index:
-                    raise BookReplayProtocolError(
-                        "candidate complete message reported the wrong event_count"
-                    )
+                _require_counter(complete, "event_count", self._last_index)
             elif not self._broken:
                 raise BookReplayProtocolError("candidate exited before finish")
         except (BookReplayProtocolError, OSError) as exc:
