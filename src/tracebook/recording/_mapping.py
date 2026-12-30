@@ -1,0 +1,82 @@
+"""Compile the reviewed, declarative subset of a native mapping."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from ._fields import label, split_path
+from ._input import RecordingError
+from ._inspect import MAX_VARIANTS
+from ._operations import OPERATIONS
+
+
+@dataclass(frozen=True)
+class Variant:
+    op: str
+    fields: dict[str, str]
+
+
+def _object(item: object, keys: set[str]) -> dict:
+    if not isinstance(item, dict):
+        raise RecordingError("expected an object")
+    for key in item:
+        if key not in keys:
+            raise RecordingError(f"unexpected key {key!r}; allowed: {', '.join(sorted(keys))}")
+    return item
+
+
+def _variant(item: dict) -> Variant:
+    op = item.get("op")
+    if not isinstance(op, str) or op not in OPERATIONS:
+        raise RecordingError(f"choose op from {', '.join(OPERATIONS)}")
+    operation = OPERATIONS[op]
+    fields = _object(item.get("fields"), set(operation.required | operation.optional))
+    missing = sorted(operation.required - fields.keys())
+    if missing:
+        raise RecordingError(f"{op} requires fields {', '.join(missing)}")
+    if op == "replace" and not {"price", "quantity"} & fields.keys():
+        raise RecordingError("replace requires price and/or quantity")
+    mode = operation.quantity_mode if "quantity" in fields else None
+    if item.get("quantity_mode") != mode:
+        expected = repr(mode) if mode else "null"
+        raise RecordingError(f"{op} requires quantity_mode {expected}")
+    for field, path in fields.items():
+        try:
+            split_path(path)
+        except RecordingError as exc:
+            raise RecordingError(f"fields.{field}: {exc}") from None
+    return Variant(op, fields.copy())
+
+
+def compile_mapping(mapping: object) -> tuple[str, dict[str | int, Variant]]:
+    data = _object(
+        mapping, {"schema_version", "reviewed", "operation_field", "variants", "observations"}
+    )
+    version = data.get("schema_version")
+    if type(version) is not int or version != 1:
+        raise RecordingError("expected mapping schema_version 1")
+    if data.get("reviewed") is not True:
+        raise RecordingError("review every variant and set reviewed to true before translating")
+    selector = data.get("operation_field")
+    if not isinstance(selector, str):
+        raise RecordingError("select operation_field; inspect again with --operation-field")
+    split_path(selector)
+    items = data.get("variants")
+    if not isinstance(items, list) or not 1 <= len(items) <= MAX_VARIANTS:
+        raise RecordingError(f"expected 1 to {MAX_VARIANTS} variants")
+    variants: dict[str | int, Variant] = {}
+    for i, raw in enumerate(items):
+        try:
+            item = _object(raw, {"value", "op", "fields", "quantity_mode", "observations"})
+            code = label(item.get("value"))
+            if code in variants:
+                raise RecordingError("duplicate operation code")
+            variants[code] = _variant(item)
+        except RecordingError as exc:
+            raise RecordingError(f"variants[{i}]: {exc}") from None
+    return selector, variants
+
+
+def validate_mapping(mapping: object) -> None:
+    """Raise RecordingError unless all variants have explicit supported semantics."""
+    compile_mapping(mapping)
