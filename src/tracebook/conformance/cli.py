@@ -163,6 +163,11 @@ def _build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_MINIMIZE_RUNS,
         help="Highest saved candidate budget to allow (default 100).",
     )
+    verify.add_argument(
+        "--audit-deletions",
+        action="store_true",
+        help="After verification, test each single deletion against both adapters.",
+    )
     _add_candidate_arguments(verify)
 
     campaign = commands.add_parser(
@@ -487,6 +492,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 Path(args.report),
                 _candidate_factory(args),
                 _control_factory(args),
+                audit_deletions=args.audit_deletions,
                 max_runs=args.max_runs,
             )
             _emit_report(verification, None)
