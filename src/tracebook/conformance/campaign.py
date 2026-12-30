@@ -912,6 +912,8 @@ _DIRECTORY_FD_SUPPORTED = (
     and os.mkdir in os.supports_dir_fd
     and os.unlink in os.supports_dir_fd
     and os.listdir in os.supports_fd
+    and os.stat in os.supports_dir_fd
+    and os.stat in os.supports_follow_symlinks
 )
 
 
@@ -919,31 +921,58 @@ def _open_exclusive_file(name: str, directory_fd: int) -> int:
     return os.open(name, _EXCLUSIVE_FILE_FLAGS, 0o600, dir_fd=directory_fd)
 
 
+@dataclass(frozen=True)
+class _InstalledFile:
+    """The file we created and the bytes we intended to publish."""
+
+    identity: os.stat_result
+    digest: bytes
+
+    def matches(self, name: str, directory_fd: int) -> bool:
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+        try:
+            fd = os.open(name, flags, dir_fd=directory_fd)
+            with os.fdopen(fd, "rb") as handle:
+                current = os.fstat(fd)
+                if not os.path.samestat(self.identity, current) or (
+                    current.st_size != self.identity.st_size
+                ):
+                    return False
+                digest = hashlib.sha256()
+                while chunk := handle.read(1024 * 1024):
+                    digest.update(chunk)
+                return self.digest == digest.digest()
+        except OSError:
+            return False
+
+
 def _write_exclusive_bytes(
     name: str,
     payload: bytes,
     directory_fd: int,
-) -> None:
+) -> _InstalledFile:
     file_descriptor = _open_exclusive_file(name, directory_fd)
     with os.fdopen(file_descriptor, "wb") as handle:
         handle.write(payload)
+        handle.flush()
+        return _InstalledFile(os.fstat(file_descriptor), hashlib.sha256(payload).digest())
 
 
 def _copy_exclusive_file(
     source: Path,
     name: str,
     directory_fd: int,
-) -> None:
-    file_descriptor = _open_exclusive_file(name, directory_fd)
-    with source.open("rb") as source_handle, os.fdopen(file_descriptor, "wb") as target_handle:
-        shutil.copyfileobj(source_handle, target_handle)
-
-
-def _read_relative_bytes(name: str, directory_fd: int) -> bytes:
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
-    file_descriptor = os.open(name, flags, dir_fd=directory_fd)
-    with os.fdopen(file_descriptor, "rb") as handle:
-        return handle.read()
+) -> _InstalledFile:
+    digest = hashlib.sha256()
+    with (
+        source.open("rb") as source_handle,
+        os.fdopen(_open_exclusive_file(name, directory_fd), "wb") as target_handle,
+    ):
+        while chunk := source_handle.read(1024 * 1024):
+            digest.update(chunk)
+            target_handle.write(chunk)
+        target_handle.flush()
+        return _InstalledFile(os.fstat(target_handle.fileno()), digest.digest())
 
 
 def _relative_names(directory_fd: int) -> set[str]:
@@ -967,6 +996,7 @@ class _CampaignOutputReservation:
         self._token = uuid.uuid4().hex
         self._identity: Optional[Tuple[int, int]] = None
         self._directory_fd: Optional[int] = None
+        self._marker: _InstalledFile | None = None
         self._active = False
         self._committed = False
 
@@ -991,7 +1021,7 @@ class _CampaignOutputReservation:
             self._directory_fd = directory_fd
             stat = os.fstat(directory_fd)
             self._identity = (stat.st_dev, stat.st_ino)
-            _write_exclusive_bytes(
+            self._marker = _write_exclusive_bytes(
                 _RESERVATION_MARKER,
                 self._token.encode("ascii"),
                 directory_fd,
@@ -1019,21 +1049,45 @@ class _CampaignOutputReservation:
         if directory_fd is None or not self._active or not self._same_directory():
             return False
         try:
-            return _read_relative_bytes(
-                _RESERVATION_MARKER,
-                directory_fd,
-            ) == self._token.encode(
-                "ascii"
-            ) and _relative_names(directory_fd) == {_RESERVATION_MARKER}
+            return (
+                self._marker is not None
+                and self._marker.matches(_RESERVATION_MARKER, directory_fd)
+                and _relative_names(directory_fd) == {_RESERVATION_MARKER}
+            )
         except OSError:
             return False
+
+    def _matches_installation(
+        self,
+        directory_fd: int,
+        files: Mapping[str, _InstalledFile],
+        failure_fd: int | None,
+        failure_files: Mapping[str, _InstalledFile],
+    ) -> bool:
+        expected_names = set(files)
+        if failure_fd is not None:
+            expected_names.add("failure")
+            # The old descriptor remains readable after renaming the nested
+            # directory. Check the entry that readers would actually open.
+            current = os.stat("failure", dir_fd=directory_fd, follow_symlinks=False)
+            if not os.path.samestat(os.fstat(failure_fd), current):
+                return False
+            if _relative_names(failure_fd) != set(failure_files) or not all(
+                file.matches(name, failure_fd) for name, file in failure_files.items()
+            ):
+                return False
+        return (
+            self._same_directory()
+            and _relative_names(directory_fd) == expected_names
+            and all(file.matches(name, directory_fd) for name, file in files.items())
+        )
 
     def _restore_marker(self) -> None:
         directory_fd = self._directory_fd
         if directory_fd is None:
             return
         try:
-            _write_exclusive_bytes(
+            self._marker = _write_exclusive_bytes(
                 _RESERVATION_MARKER,
                 self._token.encode("ascii"),
                 directory_fd,
@@ -1105,73 +1159,43 @@ class _CampaignOutputReservation:
                 _write_events(temporary / "reduced.jsonl", result.failure.minimization.events)
                 _write_json(temporary / "failure.json", result.failure_bundle_dict())
             _write_json(temporary / "campaign.json", result.to_dict())
-            if not self._owns_clean_reservation():
+            if self._marker is None or not self._owns_clean_reservation():
                 raise ConformanceError(
                     f"campaign output reservation changed before commit: {self.target}"
                 )
 
             try:
-                expected_top_level = {_RESERVATION_MARKER, "campaign.json", *extras}
-                expected_failure_files: Optional[set[str]] = None
+                files = {_RESERVATION_MARKER: self._marker}
+                failure_files: dict[str, _InstalledFile] = {}
                 if result.failure is not None:
-                    expected_top_level.update({"failure.json", "original.jsonl", "reduced.jsonl"})
                     failure_fd = _make_relative_directory("failure", directory_fd)
-                    expected_top_level.add("failure")
-                    expected_failure_files = {
+                    for name in (
                         "original.jsonl",
                         "original-report.json",
                         "minimized.jsonl",
                         "minimization.json",
-                    }
-                    for name in sorted(expected_failure_files):
-                        _copy_exclusive_file(
-                            temporary / "failure" / name,
-                            name,
-                            failure_fd,
+                    ):
+                        failure_files[name] = _copy_exclusive_file(
+                            temporary / "failure" / name, name, failure_fd
                         )
-
                     for name in ("failure.json", "original.jsonl", "reduced.jsonl"):
-                        _copy_exclusive_file(
-                            temporary / name,
-                            name,
-                            directory_fd,
-                        )
+                        files[name] = _copy_exclusive_file(temporary / name, name, directory_fd)
 
-                _copy_exclusive_file(
-                    temporary / "campaign.json",
-                    "campaign.json",
-                    directory_fd,
+                files["campaign.json"] = _copy_exclusive_file(
+                    temporary / "campaign.json", "campaign.json", directory_fd
                 )
                 for name, payload in sorted(extras.items()):
-                    _write_exclusive_bytes(name, payload, directory_fd)
-                reservation_unchanged = (
-                    self._same_directory()
-                    and _relative_names(directory_fd) == expected_top_level
-                    and (
-                        expected_failure_files is None
-                        or (
-                            failure_fd is not None
-                            and _relative_names(failure_fd) == expected_failure_files
-                        )
-                    )
-                )
-                if not reservation_unchanged:
+                    files[name] = _write_exclusive_bytes(name, payload, directory_fd)
+                if not self._matches_installation(directory_fd, files, failure_fd, failure_files):
+                    self._restore_marker()
                     raise ConformanceError(
                         f"campaign output reservation changed before commit: {self.target}"
                     )
 
                 _unlink_relative(_RESERVATION_MARKER, directory_fd)
-                committed_names = expected_top_level - {_RESERVATION_MARKER}
-                commit_visible = (
-                    self._same_directory()
-                    and _relative_names(directory_fd) == committed_names
-                    and (
-                        expected_failure_files is None
-                        or (
-                            failure_fd is not None
-                            and _relative_names(failure_fd) == expected_failure_files
-                        )
-                    )
+                del files[_RESERVATION_MARKER]
+                commit_visible = self._matches_installation(
+                    directory_fd, files, failure_fd, failure_files
                 )
                 if not commit_visible:
                     self._restore_marker()
