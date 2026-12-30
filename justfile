@@ -82,12 +82,11 @@ regressions-check engines:
     python "$d/benchmark.py" "$1" --traces "$tmp/cases/inputs" > "$tmp/results.csv"
     diff -u "$d/results.csv" "$tmp/results.csv"
     cmp "$d/masked.jsonl" "$tmp/cases/inputs/fok-masked-CANCEL_RESTING-buy-1.jsonl"
+    candidate=$(python -c 'import shlex,sys;print(shlex.quote(sys.argv[1]))' "$1/111def110fde5eee5c756463f7546e3e22fb4f8f")
     control=$(python -c 'import shlex,sys;print(shlex.quote(sys.argv[1]))' "$1/25a2ce7fbcd44bebeae6a503b23221b018422438")
-    tracebook-conformance minimize "$d/masked.jsonl" --self-trade-policy CANCEL_RESTING \
-      --events-output "$tmp/reduced.jsonl" --output "$tmp/proof.json" \
-      --control-cmd "$control" --candidate "$1/111def110fde5eee5c756463f7546e3e22fb4f8f"
-    cmp "$d/reduced.jsonl" "$tmp/reduced.jsonl"
-    diff -u "$d/proof.json" "$tmp/proof.json"
+    just investigate "$d/masked.jsonl" "$candidate" "$control" "$tmp/review" --self-trade-policy CANCEL_RESTING
+    cmp "$d/reduced.jsonl" "$tmp/review/reduced.jsonl"
+    diff -u "$d/proof.json" "$tmp/review/proof.json"
     echo "Historical comparisons, deletion checks and full reduction report agree."
 
 # Run pure replay invariants, then exercise the real page in a browser.
@@ -97,3 +96,12 @@ viewer: viewer-model
 viewer-model:
     node --input-type=module --check < viewer/app.js
     node --test tests/test_viewer_model.cjs
+
+# Recheck a candidate against a control and generate local JSON and Markdown replays.
+[positional-arguments]
+investigate trace candidate control destination *options:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    trace=$1 candidate=$2 control=$3 destination=$4
+    shift 4
+    tracebook-conformance investigate "$trace" --candidate-cmd "$candidate" --control-cmd "$control" --output-dir "$destination" "$@"

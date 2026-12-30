@@ -240,3 +240,70 @@ def test_deletion_audit_reports_separating_trials_even_for_exhausted_budget(tmp_
     assert audit["separating_deletions"][0]["failing_side"] == "candidate"
     assert [s["removed_event"] for s in audit["separating_deletions"]] == [3]
     assert audit["separating_deletions"][0]["trace_sha256"] == trace_sha256(orders(1, 2, 4))
+
+
+def test_investigation_publishes_a_matching_pair_without_overwriting(tmp_path):
+    from tracebook.conformance import ConformanceConfig
+    from tracebook.conformance.investigate import investigate
+
+    destination = tmp_path / "review"
+    events = orders(1, 2, 3, 4)
+    info = investigate(events, ConformanceConfig(), Affected, SharedDrift, destination, 100)
+    assert info["verification"]["verified"]
+    assert info["verification"]["deletion_audit"]["checked"] == 2
+    files = {p.name for p in destination.iterdir()}
+    assert files == {
+        "candidate.json",
+        "candidate.md",
+        "control.json",
+        "control.md",
+        "original.jsonl",
+        "reduced.jsonl",
+        "proof.json",
+        "verification.json",
+    }
+    failed = json.loads((destination / "candidate.json").read_text())
+    passing = json.loads((destination / "control.json").read_text())
+    assert failed["trace"] == passing["trace"] == info["verification"]["reduced_trace_sha256"]
+    assert failed["failure"]["index"] == 2 and passing["failure"] is None
+    with pytest.raises(ConformanceError, match="new directory"):
+        investigate(events, ConformanceConfig(), Affected, SharedDrift, destination, 100)
+
+
+def test_investigation_does_not_publish_a_drifting_capture(tmp_path):
+    from tracebook.conformance import ConformanceConfig
+    from tracebook.conformance.investigate import investigate
+
+    adapters = iter([Affected, Affected, SharedDrift])
+    destination = tmp_path / "review"
+    with pytest.raises(ConformanceError, match="candidate replay changed"):
+        investigate(
+            orders(1, 2, 3, 4),
+            ConformanceConfig(),
+            lambda c: next(adapters)(c),
+            SharedDrift,
+            destination,
+            1,
+        )
+    assert not destination.exists()
+
+
+def test_investigation_publication_failure_leaves_no_partial_bundle(tmp_path, monkeypatch):
+    from tracebook.conformance import ConformanceConfig
+    from tracebook.conformance.investigate import investigate
+
+    destination = tmp_path / "reports" / "review"
+
+    def fail_publish(source, target, parent_fd):
+        assert source.parent == target.parent == destination.parent
+        assert not target.exists()
+        assert len(list(source.iterdir())) == 8
+        raise OSError("publication failed")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("tracebook.conformance.investigate.publish_directory", fail_publish)
+        with pytest.raises(OSError, match="publication failed"):
+            investigate(orders(2, 4), ConformanceConfig(), Affected, SharedDrift, destination, 100)
+    assert not list(destination.parent.iterdir())
+    investigate(orders(2, 4), ConformanceConfig(), Affected, SharedDrift, destination, 100)
+    assert len(list(destination.iterdir())) == 8

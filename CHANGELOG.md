@@ -6,6 +6,17 @@ The project follows [Keep a Changelog](https://keepachangelog.com/) conventions.
 
 ## Unreleased
 
+- Added paired minimization, `verify-reduction` and `investigate` to reproduce
+  disagreements between adapter revisions. Existing single-adapter runs keep
+  their original minimization format.
+- Added local browser replays, fill alignment, and Markdown diagnostics.
+- Added L3 trace regeneration, offline inspection and optional per-event snapshot checks.
+- Tightened adapter framing, coverage, suite and qualification evidence checks.
+  Adapter protocol v1 stays in place. Missing snapshot queues or trade lists,
+  duplicate JSON fields and trailing stdout now cause protocol failures.
+- Shared local and hosted verification through Just. The historical benchmark
+  runs from a clean source distribution.
+
 ## 0.8.0 — 2026-12-22
 
 - Added an exact FIFO specification that checks the reference engine in CI.
