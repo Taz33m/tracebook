@@ -54,8 +54,11 @@ func TestSupportCommandResolvesBothSidesAndRejectsUnknownOrConflictingTrades(t *
 			t.Fatalf("accepted inconsistent native IDs %v", ids)
 		}
 	}
-	c, _, _ = q.prepare(Event{Op: "replace", Symbol: "M", OrderID: math.MaxUint64, Price: "1.02"})
-	if f, err := c.Fill(8, 8, 10, 102, 500); err != nil || f.BuyOrderID != math.MaxUint64 || f.SellOrderID != 2 {
+	c, refusal, err := q.prepare(Event{Op: "replace", Symbol: "M", OrderID: math.MaxUint64, Price: "1.02"})
+	if err != nil || refusal != nil || c.Ticks != 102 {
+		t.Fatalf("wrong replacement price: %d ticks, %+v, %v", c.Ticks, refusal, err)
+	}
+	if f, err := c.Fill(8, 8, 10, c.Ticks, 500); err != nil || f != (Fill{"M", math.MaxUint64, 2, "1.02", "0.5"}) {
 		t.Fatalf("wrong ID after same-ID replace: %+v %v", f, err)
 	}
 }
