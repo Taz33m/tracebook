@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Deque, Mapping, Optional, Sequence
 
 from ..events import MarketEvent
+from .protocol import decode_frame, matches_counter
 from .model import (
     PROTOCOL_NAME,
     PROTOCOL_VERSION,
@@ -118,7 +119,7 @@ class ExternalProcessAdapter:
             ready = self._receive("ready")
             if ready.get("protocol") != PROTOCOL_NAME:
                 raise AdapterProtocolError("ready message reported the wrong protocol")
-            if ready.get("protocol_version") != PROTOCOL_VERSION:
+            if not matches_counter(ready.get("protocol_version"), PROTOCOL_VERSION):
                 raise AdapterProtocolError("ready message reported the wrong protocol version")
             self.metadata = EngineMetadata.from_dict(ready.get("engine", {}))
             if expected_identity is not None:
@@ -184,11 +185,11 @@ class ExternalProcessAdapter:
             self._broken = True
             raise AdapterProtocolError("candidate produced an invalid protocol frame")
         try:
-            message = json.loads(item)
-        except json.JSONDecodeError as exc:
+            message = decode_frame(item)
+        except ValueError as exc:
             self._broken = True
             raise AdapterProtocolError(
-                f"candidate stdout was not valid JSON: {item.strip()!r}"
+                f"candidate stdout was not valid JSON: {item[:200].strip()!r} ({exc})"
             ) from exc
         if not isinstance(message, dict):
             self._broken = True
@@ -230,7 +231,7 @@ class ExternalProcessAdapter:
     def snapshot(self) -> BookState:
         self._send({"type": "snapshot", "index": self._last_index})
         message = self._receive("snapshot")
-        if message.get("index") != self._last_index:
+        if not matches_counter(message.get("index"), self._last_index):
             self._broken = True
             raise AdapterProtocolError("candidate snapshot reported the wrong event index")
         return BookState.from_dict(message.get("state", {}))
@@ -244,7 +245,7 @@ class ExternalProcessAdapter:
             if not self._broken and self._process.poll() is None:
                 self._send({"type": "finish", "event_count": self._last_index})
                 complete = self._receive("complete")
-                if complete.get("event_count") != self._last_index:
+                if not matches_counter(complete.get("event_count"), self._last_index):
                     raise AdapterProtocolError(
                         "candidate complete message reported the wrong event_count"
                     )

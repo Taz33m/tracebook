@@ -138,6 +138,8 @@ class ConformanceConfig:
         if not isinstance(data, Mapping):
             raise ConformanceError("config must be an object")
         tick_value = data.get("tick_size", 0.01)
+        if isinstance(tick_value, bool):
+            raise ConformanceError("tick_size must be a positive finite number")
         try:
             tick_size = float(tick_value)
         except (TypeError, ValueError, OverflowError) as exc:

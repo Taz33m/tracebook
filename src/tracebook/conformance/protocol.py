@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import json
+import math
 import sys
 from typing import Callable, Optional, Protocol, TextIO
 
 from ..events import MarketEvent
+from ..events.market_replay import _unique_fields
 from .model import (
     PROTOCOL_NAME,
     PROTOCOL_VERSION,
@@ -15,6 +17,31 @@ from .model import (
     EngineMetadata,
     Observation,
 )
+
+
+def _finite_number(token: str) -> float:
+    value = float(token)
+    if not math.isfinite(value):
+        raise ValueError("non-finite numeric value")
+    return value
+
+
+def decode_frame(line: str) -> object:
+    """Decode one unambiguous frame, including metadata and nested observations."""
+    try:
+        return json.loads(
+            line,
+            object_pairs_hook=_unique_fields,
+            parse_float=_finite_number,
+            parse_constant=_finite_number,
+        )
+    except RecursionError as exc:
+        raise ValueError("protocol frame is too deeply nested") from exc
+
+
+def matches_counter(value: object, expected: int) -> bool:
+    # Python considers true == 1 and 0.0 == 0. NDJSON counters are integers.
+    return type(value) is int and value == expected
 
 
 class EngineAdapter(Protocol):
@@ -62,12 +89,12 @@ def serve_stdio(
         first_line = source.readline()
         if not first_line:
             raise ValueError("expected hello message")
-        hello = json.loads(first_line)
+        hello = decode_frame(first_line)
         if not isinstance(hello, dict) or hello.get("type") != "hello":
             raise ValueError("first message must be hello")
         if hello.get("protocol") != PROTOCOL_NAME:
             raise ValueError(f"protocol must be {PROTOCOL_NAME!r}")
-        if hello.get("protocol_version") != PROTOCOL_VERSION:
+        if not matches_counter(hello.get("protocol_version"), PROTOCOL_VERSION):
             raise ValueError(f"protocol_version must be {PROTOCOL_VERSION}")
         adapter = adapter_factory(ConformanceConfig.from_dict(hello.get("config", {})))
         _write_message(
@@ -83,7 +110,7 @@ def serve_stdio(
         for line in source:
             if not line.strip():
                 continue
-            message = json.loads(line)
+            message = decode_frame(line)
             if not isinstance(message, dict):
                 raise ValueError("protocol message must be an object")
             message_type = message.get("type")
@@ -101,7 +128,7 @@ def serve_stdio(
                 _write_message(sink, observation.to_dict(include_type=True))
             elif message_type == "snapshot":
                 requested_index = message.get("index")
-                if requested_index != last_index:
+                if not matches_counter(requested_index, last_index):
                     raise ValueError("snapshot index does not match the last event")
                 _write_message(
                     sink,
@@ -113,7 +140,7 @@ def serve_stdio(
                 )
             elif message_type == "finish":
                 event_count = message.get("event_count")
-                if event_count != last_index:
+                if not matches_counter(event_count, last_index):
                     raise ValueError("finish event_count does not match the last event")
                 try:
                     adapter.close()
