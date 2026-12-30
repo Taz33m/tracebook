@@ -46,16 +46,19 @@ class Engine(Binding):
             self.book = None
         if isinstance(reply, self.cpp.Reject):
             return rejected(reply.name)
-        fills = (
-            self.fill(
-                symbol,
-                fill.buy_id,
-                fill.sell_id,
-                self.units.price(fill.ticks),
-                self.units.quantity(fill.lots),
-            )
-            for fill in reply
-        )
+        fills = []
+        for index, fill in enumerate(reply):
+            try:
+                trade = self.fill(
+                    symbol,
+                    fill.buy_id,
+                    fill.sell_id,
+                    self.units.price(fill.ticks),
+                    self.units.quantity(fill.lots),
+                )
+            except ValueError as error:
+                raise RuntimeError(f"fill[{index}]: {error}") from error
+            fills.append(trade)
         return applied(*fills)
 
     def submit(self, event):
@@ -93,16 +96,24 @@ class Engine(Binding):
     def books(self):
         for symbol, book in self.native.items():
             bids, asks = [], []
-            for order in book.snapshot():
-                side = bids if order.side == self.cpp.Side.BUY else asks
-                side.append(
-                    self.resting(
-                        order.id,
-                        order.owner,
-                        self.units.price(order.ticks),
-                        self.units.quantity(order.lots),
+            for index, order in enumerate(book.snapshot()):
+                try:
+                    if order.side == self.cpp.Side.BUY:
+                        side = bids
+                    elif order.side == self.cpp.Side.SELL:
+                        side = asks
+                    else:
+                        raise ValueError("unknown native side")
+                    side.append(
+                        self.resting(
+                            order.id,
+                            order.owner,
+                            self.units.price(order.ticks),
+                            self.units.quantity(order.lots),
+                        )
                     )
-                )
+                except ValueError as error:
+                    raise RuntimeError(f"snapshot {symbol!r} order[{index}]: {error}") from error
             yield BookSnapshot(symbol, tuple(bids), tuple(asks))
 
     def close(self):
