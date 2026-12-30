@@ -41,7 +41,7 @@ def _columns(selector: str, variants: dict[str | int, Variant]) -> list[str]:
 
 def _translate(
     source: Source, selector: str, variants: dict[str | int, Variant], input_format: str
-) -> Iterator[MarketEvent]:
+) -> Iterator[tuple[int, MarketEvent]]:
     columns = _columns(selector, variants) if input_format == "csv" else []
     for number, row in commands(source, input_format, csv_columns=columns):
         try:
@@ -56,11 +56,17 @@ def _translate(
             event = _event(row, variants[code])
         except RecordingError as exc:
             raise RecordingError(f"line {number}: {exc}") from None
-        yield event
+        yield number, event
+
+
+def located_events(
+    source: Source, mapping: object, input_format: str
+) -> Iterator[tuple[int, MarketEvent]]:
+    return _translate(source, *compile_mapping(mapping), input_format)
 
 
 def translate_recording(
     source: Source, mapping: object, *, input_format: str = "jsonl"
 ) -> Iterator[MarketEvent]:
     """Check the entire mapping first, then lazily translate one event per command."""
-    return _translate(source, *compile_mapping(mapping), input_format)
+    return (event for _, event in located_events(source, mapping, input_format))

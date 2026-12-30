@@ -121,3 +121,14 @@ def test_check_hashes_canonical_bytes_and_surfaces_missing_time_and_ownership():
         "events_without_timestamp": 5,
         "trace_sha256": trace_sha256(list(translate_recording(BytesIO(CAPTURE), reviewed()))),
     }
+
+
+def test_expected_fixture_can_be_traced_to_noncontiguous_jsonl_source_lines():
+    from tracebook.recording import check_recording
+
+    expected = list(translate_recording(BytesIO(CAPTURE), reviewed()))
+    changed = b"\n\n" + CAPTURE.replace(b'"delta":2', b'"delta":3')
+    with pytest.raises(
+        RecordingError, match="event 2: differs from expected fields quantity at line 4"
+    ):
+        check_recording(BytesIO(changed), reviewed(), expected=expected)

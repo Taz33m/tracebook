@@ -58,3 +58,18 @@ def test_empty_required_cell_fails_even_when_optional_for_another_variant():
 def test_unmapped_owner_on_cancel_may_be_blank_without_changing_real_ownership():
     events = list(translate_recording(BytesIO(NATIVE), reviewed(), input_format="csv"))
     assert [e.owner for e in events] == [4, 5, -1]
+
+
+def test_csv_check_reports_first_different_event_and_physical_line():
+    from tracebook.recording import check_recording
+
+    expected = list(translate_recording(BytesIO(NATIVE), reviewed(), input_format="csv"))
+    stream = NATIVE.replace(b"op,", b"comment,op,").replace(b"\nnew,", b'\n"one\ntwo",new,')
+    stream = stream.replace(b"\ncancel,", b"\n,cancel,").replace(b",11,SELL", b",12,SELL")
+    with pytest.raises(
+        RecordingError, match="event 2: differs from expected fields order_id at line 4"
+    ):
+        check_recording(BytesIO(stream), reviewed(), input_format="csv", expected=expected)
+    summary = check_recording(BytesIO(NATIVE), reviewed(), input_format="csv", expected=expected)
+    assert summary["expected_trace_checked"] is True
+    assert summary["operations"] == {"new": 2, "cancel": 1}
