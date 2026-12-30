@@ -12,6 +12,7 @@ from ._fields import CSVCell, MAX_FIELDS, csv_column, label, lookup, pointer, sp
 from ._input import RecordingError, Source
 from ._operations import OPERATIONS
 from ._source import CSV_DELIMITERS, commands
+from ._time import Clock
 
 MAX_VARIANTS = 128
 MAX_VARIANT_FIELDS = 4096
@@ -49,6 +50,7 @@ class _Profile:
         self.rows = 0
         self.fields: dict[str, Counter[str]] = {}
         self.forms: dict[str, Counter[str]] = {}
+        self.calendar: Counter[str] = Counter()
 
     def add(
         self, items: dict[str, Any], selectors: set[str] | None = None, *, tabular: bool = False
@@ -70,6 +72,12 @@ class _Profile:
                 if path not in self.forms:
                     self.forms[path] = Counter()
                 self.forms[path][form] += 1
+            elif tabular and isinstance(value, str) and len(value) >= 19 and value[4] == "-":
+                try:
+                    Clock.parse(value)
+                except RecordingError:
+                    continue
+                self.calendar[path] += 1
         return len(self.fields) - previous
 
     def observations(self) -> dict[str, Any]:
@@ -78,6 +86,7 @@ class _Profile:
             "fields": {
                 path: {
                     "types": dict(sorted(types.items())),
+                    **({"calendar_text": self.calendar[path]} if path in self.calendar else {}),
                     "missing": self.rows - sum(types.values()),
                     **(
                         {"numeric_text": dict(sorted(self.forms[path].items()))}
@@ -155,6 +164,13 @@ def _variant(code: str | int, group: _Profile, selector: str, tabular: bool) -> 
             continue
         if len(paths) != 1:
             fields[field] = None
+        elif field == "timestamp_ns" and group.calendar[paths[0]]:
+            path = paths[0]
+            fields[field] = (
+                {"path": path, "elapsed_since": None}
+                if group.calendar[path] == group.fields[path]["string"]
+                else None
+            )
         elif _name(paths[0], tabular) in _SCALED.get(field, set()):
             fields[field] = {"path": paths[0], "scale": None}
         else:

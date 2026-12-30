@@ -80,3 +80,18 @@ def test_calendar_binding_rejects_field_or_transform_confusion_before_reading():
         bind("timestamp_ns", {**spec, "scale": "0.01"})
     with pytest.raises(RecordingError, match="expected YYYY"):
         bind("timestamp_ns", dict(spec, elapsed_since=None))
+
+
+def test_inspection_requests_an_origin_without_guessing_or_revealing_the_day():
+    import json
+    from io import BytesIO
+    from tracebook.recording import propose_mapping
+
+    rows = b"op;timestamp\nclear;2021-08-01 12:35:42.119\n"
+    draft = propose_mapping(BytesIO(rows), input_format="csv-semicolon")
+    [rule] = draft["variants"]
+    assert rule["fields"]["timestamp_ns"] == {"path": "/timestamp", "elapsed_since": None}
+    assert rule["observations"]["fields"]["/timestamp"]["calendar_text"] == 1
+    assert "2021-" not in json.dumps(draft)
+    mixed = propose_mapping(BytesIO(rows + b"clear;125\n"), input_format="csv-semicolon")
+    assert mixed["variants"][0]["fields"]["timestamp_ns"] is None
