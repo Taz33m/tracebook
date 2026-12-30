@@ -1,0 +1,7 @@
+{"header":{"action":"ADD","ts_us":1700000000000001},"instrument":"DEMO","order":{"id":"501","dir":"B","ordType":"L","px_ticks":1025,"lots":10,"participantId":7}}
+{"header":{"action":"ADD","ts_us":1700000000000002},"instrument":"DEMO","order":{"id":"502","dir":"B","ordType":"L","px_ticks":1025,"lots":10,"participantId":8}}
+{"header":{"action":"DECREMENT","ts_us":1700000000000003},"instrument":"DEMO","order":{"id":"501","delta":2}}
+{"header":{"action":"AMEND","ts_us":1700000000000004},"instrument":"DEMO","order":{"id":"501","size":6}}
+{"header":{"action":"ADD","ts_us":1700000000000005},"instrument":"DEMO","order":{"id":"503","dir":"S","ordType":"M","lots":11,"participantId":9}}
+{"header":{"action":"DELETE","ts_us":1700000000000006},"instrument":"DEMO","order":{"id":"501"}}
+{"header":{"action":"RESET","ts_us":1700000000000007},"instrument":"DEMO"}

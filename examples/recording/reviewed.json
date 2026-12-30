@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "operation_field": "/header/action",
+  "reviewed": true,
+  "variants": [
+    {
+      "value": "ADD",
+      "op": "new",
+      "quantity_mode": "initial",
+      "fields": {
+        "symbol": "/instrument",
+        "timestamp_ns": {"path": "/header/ts_us", "scale": "1000"},
+        "order_id": "/order/id",
+        "owner": "/order/participantId",
+        "side": {"path": "/order/dir", "codes": [["B", "BUY"], ["S", "SELL"]]},
+        "order_type": {"path": "/order/ordType", "codes": [["L", "LIMIT"], ["M", "MARKET"]]},
+        "price": {"path": "/order/px_ticks", "scale": "0.01", "optional": true},
+        "quantity": {"path": "/order/lots", "scale": "0.1"}
+      }
+    },
+    {
+      "value": "DECREMENT",
+      "op": "reduce",
+      "quantity_mode": "removed",
+      "fields": {
+        "symbol": "/instrument",
+        "timestamp_ns": {"path": "/header/ts_us", "scale": "1000"},
+        "order_id": "/order/id",
+        "quantity": {"path": "/order/delta", "scale": "0.1"}
+      }
+    },
+    {
+      "value": "AMEND",
+      "op": "replace",
+      "quantity_mode": "remaining",
+      "fields": {
+        "symbol": "/instrument",
+        "timestamp_ns": {"path": "/header/ts_us", "scale": "1000"},
+        "order_id": "/order/id",
+        "quantity": {"path": "/order/size", "scale": "0.1"}
+      }
+    },
+    {
+      "value": "DELETE",
+      "op": "cancel",
+      "fields": {
+        "symbol": "/instrument",
+        "timestamp_ns": {"path": "/header/ts_us", "scale": "1000"},
+        "order_id": "/order/id"
+      }
+    },
+    {
+      "value": "RESET",
+      "op": "clear",
+      "fields": {
+        "symbol": "/instrument",
+        "timestamp_ns": {"path": "/header/ts_us", "scale": "1000"}
+      }
+    }
+  ]
+}
