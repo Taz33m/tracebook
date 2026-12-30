@@ -151,3 +151,32 @@ def test_taker_price_escapes_same_price_checks_but_has_a_focused_replay(tmp_path
         assert row["divergence"]["candidate"] == ("99" if name == "cross-sell" else "101")
         assert f"checks/{name}.jsonl  (--only {name})" in summary
         assert replay["different"] == 1 and len(replay["skipped"]) == 10
+
+
+def test_older_starter_needs_all_new_fixtures_before_a_full_pass(tmp_path):
+    original = fixtures()
+    old = {name: data for name, data in original.items() if "cross-" not in name}
+    root = publish(tmp_path / "existing", {**old, "engine.go": b"my binding"})
+    with pytest.raises(ValueError) as error:
+        diagnose(root, lambda config: pytest.fail("started before complete preflight"))
+    assert "fresh directory" in str(error.value)
+    for name in ("cross-buy", "cross-sell", "cross-replace"):
+        assert f"checks/{name}.jsonl" in str(error.value)
+    report = diagnose(root, ReferenceEngineAdapter, only=("fifo",))
+    assert report["passed"] == 1 and "cross-buy" in report["skipped"]
+    for name in original.keys() - old.keys():
+        (root / name).write_bytes(original[name])
+    report = diagnose(root, ReferenceEngineAdapter)
+    assert report["passed"] == 11 and (root / "engine.go").read_bytes() == b"my binding"
+
+
+def test_edited_and_missing_prices_are_distinguished_without_repairing_user_files(tmp_path):
+    root = publish(tmp_path / "adapter", fixtures())
+    (root / "checks/cross-buy.jsonl").unlink()
+    custom = root / "checks/cross-replace.jsonl"
+    custom.write_text("custom trace")
+    with pytest.raises(ValueError) as error:
+        diagnose(root, lambda config: pytest.fail("started before complete preflight"))
+    assert "Missing  checks/cross-buy.jsonl" in str(error.value)
+    assert "Edited  checks/cross-replace.jsonl" in str(error.value)
+    assert custom.read_text() == "custom trace"
