@@ -76,7 +76,9 @@ the first order or queue-position mismatch.
 
 Reports use `artifact_type = "tracebook.book-replay.report"`. The wire handshake
 uses `protocol = "tracebook.book-replay"`, version `1`. Neither identity is an
-alias for `tracebook.conformance`.
+alias for `tracebook.conformance`. Both peers require JSON integers for protocol
+versions, event indexes and completion counts. Snapshot responses always
+include a state object with a books array, even for an empty replay.
 
 ## Run It
 
