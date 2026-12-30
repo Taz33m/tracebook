@@ -40,15 +40,17 @@
                 <a href="https://github.com/Taz33m/tracebook">GitHub ↗</a
                 ><button
                     id="open"
-                    title="Choose or drop a replay JSON file up to 5 MB"
+                    title="Choose one replay or compare two JSON files, up to 5 MB each"
                 >
                     Open replay ↑</button
-                ><input hidden id="file" type="file" accept=".json" />
+                ><input hidden id="file" multiple type="file" accept=".json" />
             </div>
         </header>
         <main>
             <p id="error" role="alert"></p>
-            <p id="drop" hidden>Drop one replay to open it locally</p>
+            <p id="drop" hidden>
+                Drop one replay to open or two to compare locally
+            </p>
             <div class="bar">
                 <span id="case"></span>
                 <div id="modes">
@@ -58,6 +60,12 @@
             </div>
             <h1 id="title">Matching engine replay</h1>
             <p id="intro"></p>
+            <div id="comparison" hidden>
+                <div id="views" role="group" aria-label="Comparison view">
+                    <button id="left">Reference / A</button>
+                    <button id="right">Reference / B</button>
+                </div>
+            </div>
             <section>
                 <aside>
                     <div class="cap">
