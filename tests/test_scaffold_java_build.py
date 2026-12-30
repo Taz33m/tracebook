@@ -185,3 +185,12 @@ def test_offline_source_pin_requires_explicit_revision_declaration(tmp_path):
     assert "caller-declared revision" in declared.stderr
     record = adapter.read_build()
     assert record["revision"] == args[3] and record["revision_provenance"] == "declared"
+
+
+def test_java_guide_documents_dependency_retention_and_declared_exports():
+    output = render()
+    assert b"/.tracebook-sources.json" in output[".gitignore"]
+    guide = output["README.md"].decode()
+    assert ".tracebook-sources.json" in guide and "--declared-revision" in guide
+    assert "nonpositive ticks or lots" in guide
+    assert "nonpositive reduction quantities" in guide

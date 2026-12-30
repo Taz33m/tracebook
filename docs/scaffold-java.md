@@ -32,12 +32,16 @@ java -cp adapter.jar starter.Checks
 tracebook doctor . --candidate python adapter.py
 ```
 
-Rebuild when inputs change. The protocol launcher checks the local Java
-files, library JARs and compiled classes against the build record. The
-direct `java` command always tests the classes in the selected JAR.
-External source directories are build inputs, so rerun the build after
-editing them. For a source-bound comparison, supply a reviewed full Git
-revision and the Tracebook snapshot ID of the Java source root.
+Rebuild when inputs change. The protocol launcher checks the manifest's
+class path, local Java files, library JARs and compiled classes. It also
+compares files in each `--sources` tree with the recorded Java file hashes.
+Keep those source trees available. Relative locations live in the local
+`.tracebook-sources.json` file so the JAR can be reproduced at other paths.
+The direct `java` command always tests the classes in the selected JAR.
+
+For a source-bound comparison, supply a reviewed full Git revision and the
+Tracebook snapshot ID of the Java source root. Starting this build removes
+the old JAR even if the new pin cannot be verified.
 
 ```sh
 python build.py --pin-sources "$SOURCE_ROOT" com.example.Market "$REVISION" "$SNAPSHOT"
@@ -45,9 +49,18 @@ python build.py --pin-sources "$SOURCE_ROOT" com.example.Market "$REVISION" "$SN
 
 The build verifies the source snapshot, compiles that tree separately and uses
 `jdeps` to check a direct bytecode dependency from `starter.Engine` on the
-named class. Pass the class your implementation calls directly. The caller
-is responsible for the asserted revision. Additional source directories
-provided by `--sources` compile as dependencies of the pinned tree.
+named class. Pass the class your implementation calls directly. Additional
+`--sources` directories compile as dependencies of the pinned tree.
+
+Within a Git checkout the build checks HEAD and rejects local changes
+under the source root, including untracked and ignored files. Outside Git
+the build omits the revision from the handshake and records
+`revision_provenance` as `snapshot_only`. For an offline copy whose revision
+you verified independently, add `--declared-revision` to the build command.
+This skips Git checks, retains the snapshot and bytecode checks and marks
+the revision as `declared` in `META-INF/tracebook.json`. The wire revision
+is an identity claim. Keep independent source verification with the
+evidence, as the trial below does.
 
 ## Reproduce the CoralME comparison
 
