@@ -217,21 +217,34 @@ function show(i) {
             t.price,
             t.quantity,
         ]);
-    const linked =
-        n === 2 &&
-        b.length === 2 &&
-        a.length === 2 &&
-        a.every((t, j) => match(t) === match(b[f.reordered ? 1 - j : j]));
+    // Match each occurrence exactly once. Equal executions can repeat.
+    const positions = new Map();
+    for (let j = b.length - 1; j >= 0; j--) {
+        const key = match(b[j]);
+        if (!positions.has(key)) positions.set(key, []);
+        positions.get(key).push(j);
+    }
+    const ranks = a.map((t) => positions.get(match(t))?.pop());
+    const paired = a.length === b.length && ranks.every((j) => j !== undefined);
+    const linked = paired && n === 2;
+    const moved = paired && ranks.some((k, j) => k !== j);
     for (let j = 0; j < Math.min(100, n); j++) {
         const row = el("div", null, "pair");
         const color = (k) => (linked ? (k ? "orange" : "green") : "");
         row.append(
             cell(a[j], e, j + 1, color(j)),
-            el("span"),
-            cell(b[j], e, j + 1, color(f.reordered ? 1 - j : j)),
+            el("span", paired && n > 2 ? "→ #" + (ranks[j] + 1) : "", "rank"),
+            cell(b[j], e, j + 1, color(linked ? ranks.indexOf(j) : j)),
         );
         rows.append(row);
     }
+    if (paired && n > 2)
+        chart.append(
+            el(
+                "small",
+                "Arrows give the candidate fill number for each reference fill.",
+            ),
+        );
     if (n > 100)
         chart.append(
             el(
@@ -251,7 +264,7 @@ function show(i) {
             [23, "#178267"],
             [77, "#cc5729"],
         ]) {
-            const end = f.reordered ? 100 - y : y;
+            const end = moved ? 100 - y : y;
             const p = document.createElementNS(svg.namespaceURI, "path");
             p.setAttribute(
                 "d",
@@ -291,7 +304,7 @@ function show(i) {
         ? notes[i]
         : !c
           ? "Candidate observation missing."
-          : f.reordered
+          : moved
             ? "Same fills in a different sequence."
             : diff?.index === r.index
               ? diff.path

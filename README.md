@@ -43,14 +43,16 @@ at event 4 to compare the recorded Rust runs.
 
 ## Replay your own run
 
-Use Python 3.10–3.13 from a checkout of this repository. The viewer export
+From a checkout, create a fresh environment with Python 3.10–3.13. The viewer export
 is available on `main` ahead of the next PyPI release.
 
 ```sh
-python -m pip install -e .
+python3 -m venv .venv
+. .venv/bin/activate
+python3 -m pip install -e .
 tracebook-conformance run integrations/orderbook_rs/regressions/flash-issue-88-reduced.jsonl \
   --tick-size 1 --quantity-decimal-places 0 --replay-output replay.json \
-  --candidate python examples/conformance_adapter.py
+  --candidate python3 examples/conformance_adapter.py
 ```
 
 Choose **Open replay** in the [viewer](https://taz33m.github.io/tracebook/)
@@ -59,7 +61,7 @@ comparisons. Replace the input and candidate above to inspect your own run.
 The viewer reads captures up to 5 MB locally and displays the recorded
 verdict. It does not execute adapters or verify the file’s authenticity.
 Review event and adapter data before sharing. For offline use, serve
-`python -m http.server 8000 --bind 127.0.0.1 --directory viewer` and
+`python3 -m http.server 8000 --bind 127.0.0.1 --directory viewer` and
 open [localhost](http://127.0.0.1:8000/).
 
 ## Quick Start

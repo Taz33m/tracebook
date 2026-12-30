@@ -151,9 +151,19 @@ jobs:
           python -c "from tracebook.visualization.dashboard import create_dashboard; create_dashboard()"
           tracebook-dashboard --demo-simulation --help
 
-  replay-pages:
+  package-replay:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: node --input-type=module --check < viewer/app.js
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: viewer
+
+  replay-pages:
+    needs: package-replay
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -166,10 +176,10 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v7
-      - run: node --input-type=module --check < viewer/app.js
-      - uses: actions/upload-pages-artifact@v4
-        with:
-          path: viewer
+      - id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" >> "$GITHUB_OUTPUT"
       - id: deployment
+        if: steps.head.outputs.sha == github.sha
         uses: actions/deploy-pages@v4

@@ -344,3 +344,8 @@ footer {
         padding: 12px 0;
     }
 }
+.rank {
+    text-align: center;
+    font: var(--mono);
+    color: var(--muted);
+}
