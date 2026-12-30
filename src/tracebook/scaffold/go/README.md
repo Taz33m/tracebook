@@ -11,7 +11,8 @@ go test ./...
 
 The support tests check protocol framing, number conversions and state
 hashes. **The full test run initially fails.** It lists missing callbacks
-in `engine.go`, then checks ten FIFO events against your implementation.
+in `engine.go`. The lifecycle test stops at the first missing hook. Once
+you implement the hooks, rerun it to check all ten FIFO events.
 The untouched binary reports `ADAPTER_ERROR` during the handshake.
 
 ## Edit engine.go
