@@ -230,3 +230,31 @@ def test_trace_exhaustion_distinguishes_empty_and_short_replays():
     pair = (index, "sha256:" + "f" * 64)
     with pytest.raises(ValueError, match=f"checkpoint {index}: --input-trace ended at event 5"):
         compare_frames(_declared(pair), _declared(pair), input_trace=_events(), expect_last=index)
+
+
+def test_rehasher_advances_no_further_than_the_aligned_pair_before_comparison():
+    from tracebook.snapshots.series import compare_frames
+
+    inputs = [MarketEvent("clear", "X", timestamp_ns=i) for i in range(100)]
+    sampled = [0, 1, 17, 99, 100]
+    pairs = [(index, trace_sha256(inputs[:index])) for index in sampled]
+    open_index = [0, 0]
+    consumed = 0
+
+    def series(side):
+        for frame in _declared(*pairs):
+            assert consumed == open_index[side]
+            open_index[side] = frame.checkpoint
+            yield frame
+        assert consumed == 100
+
+    def events():
+        nonlocal consumed
+        for event in inputs:
+            consumed += 1
+            assert min(open_index) >= consumed
+            yield event
+
+    result = compare_frames(series(0), series(1), input_trace=events())
+    assert result["input_digests"]["hashed_events"] == consumed == 100
+    assert result["input_digests"]["checkpoints"] == len(pairs)

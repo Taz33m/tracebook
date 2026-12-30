@@ -4,6 +4,8 @@ import io
 import json
 import sys
 
+import pytest
+
 from tracebook.conformance.cli import main
 from tracebook.conformance.model import trace_sha256
 from tracebook.events import load_market_events
@@ -159,3 +161,80 @@ def test_guard_rejects_a_trace_file_alias_even_through_stdin_or_a_hard_link(
         assert not redirected.closed and redirected.tell() == 0
     monkeypatch.setattr(sys, "stdin", io.StringIO(path.read_text()))
     assert main(["diff", "--frames", str(path), "-", "--input-trace", str(trace)]) == 0
+
+
+@pytest.mark.parametrize("flag", ["--input-digests", "--input-trace"])
+def test_bad_final_prefix_invalidates_an_earlier_real_book_difference(tmp_path, capsys, flag):
+    trace = _events(tmp_path / "events.jsonl")
+    events = load_market_events(trace)
+    a, b = tmp_path / "a", tmp_path / "b"
+
+    def frame(index, count, quantity):
+        return (
+            json.dumps(
+                dict(
+                    index=index,
+                    book=dict(symbol="TEST", bids=[[100, quantity]], asks=[]),
+                    input_sha256=trace_sha256(events[:count]),
+                )
+            )
+            + "\n"
+        )
+
+    a.write_text(frame(1, 1, 1) + frame(3, 3, 2))
+    b.write_text(frame(1, 1, 2) + frame(3, 2, 2))
+    args = ["diff", "--frames", str(a), str(b), "--json", flag]
+    if flag == "--input-trace":
+        args.append(str(trace))
+    assert main(args) == 2
+    out, err = capsys.readouterr()
+    assert not out and "event checkpoint 3" in err and "actual input_sha256" in err
+    b.write_text(frame(1, 1, 2) + frame(3, 3, 2))
+    assert main(args) == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report["different_checkpoints"] == 1
+    assert report["first_difference"]["index"] == 1 and report["last_matches"]
+
+
+def test_shared_truncation_requires_explicit_cutoff_and_validates_the_remaining_input(
+    tmp_path, capsys
+):
+    trace = _events(tmp_path / "events.jsonl")
+    a, b = tmp_path / "a", tmp_path / "b"
+    frames = _frames(trace, capsys, "--at", "2")
+    a.write_text(frames)
+    b.write_text(frames)
+    args = ["diff", "--frames", str(a), str(b), "--input-trace", str(trace)]
+    assert main(args) == 2
+    out, err = capsys.readouterr()
+    assert not out and "--input-trace continues after final checkpoint 2" in err
+    args += ["--expect-last", "2"]
+    assert main(args) == 0
+    assert "Rehashed 2 of 3 supplied events" in capsys.readouterr().out
+    with trace.open("ab") as handle:
+        handle.write(b'{"op":"private"}\n')
+    assert main([*args, "--json"]) == 2
+    out, err = capsys.readouterr()
+    assert not out and "invalid normalized replay near event 4" in err and "private" not in err
+
+
+@pytest.mark.parametrize(
+    "bad_tail",
+    [
+        b'{"op":"clear","symbol":"TEST","symbol":"private"}\n',
+        b'{"op":"private","x":' + b"[" * 5000,
+        b'{"op":"private"}\n',
+        b"\xff",
+    ],
+)
+def test_bad_terminal_event_does_not_produce_a_report_or_echo_raw_input(bad_tail, tmp_path, capsys):
+    trace = _events(tmp_path / "events.ndjson")
+    frames = tmp_path / "frames"
+    frames.write_text(_frames(trace, capsys))
+    with trace.open("ab") as handle:
+        handle.write(bad_tail)
+    args = ["diff", "--frames", str(frames), str(frames), "--input-trace", str(trace), "--json"]
+    assert main(args) == 2
+    out, err = capsys.readouterr()
+    assert not out and "--input-trace: invalid normalized replay" in err
+    assert "private" not in err
