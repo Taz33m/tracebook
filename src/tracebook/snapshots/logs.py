@@ -49,6 +49,16 @@ def with_log(report: dict, kind: str, expected: Path, actual: Path) -> dict:
     if kind not in ("fills", "outcomes"):
         raise ValueError("expected fills or outcomes")
     left, right = _load(expected, kind), _load(actual, kind)
+    for side, path, rows in (("expected", expected, left), ("actual", actual, right)):
+        stop = report.get("checkpoint", {}).get(side)
+        if stop is None:
+            continue
+        if kind == "outcomes" and len(rows) != stop:
+            raise ValueError(
+                f"{path}: {len(rows)} outcomes for {side} snapshot at event {stop}, expected {stop}"
+            )
+        if kind == "fills" and stop == 0 and rows:
+            raise ValueError(f"{path}: the initial {side} checkpoint cannot have fills")
     change = None
     for index in range(max(len(left), len(right))):
         a = left[index] if index < len(left) else None
