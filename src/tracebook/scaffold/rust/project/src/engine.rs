@@ -26,11 +26,13 @@ impl Book {
     }
 
     // 'by' is a decrement in lots. A partial reduction retains priority.
+    // Engines with absolute amendments can opt into lifecycle::reduce_via_amend.
     pub fn reduce(&mut self, _id: u64, _by: u64, _at: At) -> Reply {
         Err("implement Book::reduce in src/engine.rs to reduce or remove a resting order".into())
     }
 
     // Keep omitted fields. Validate before cancel-and-new under the same ID.
+    // See lifecycle::cancel_and_new if these are your native operations.
     pub fn replace(&mut self, _change: Change, _at: At) -> Reply {
         Err("implement Book::replace in src/engine.rs to replace an order and return fills".into())
     }

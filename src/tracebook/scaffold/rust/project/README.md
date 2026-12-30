@@ -62,6 +62,31 @@ Zero ticks or lots on submit or replace represent invalid input. Reject them
 without disturbing the existing queue. Output precision only rounds reported
 quantities. The adapter stops if a positive fill or remainder would become zero.
 
+### Engines with an absolute-quantity amend
+
+If a native amend preserves priority, you can opt into the two helpers in
+[src/lifecycle.rs](src/lifecycle.rs). A matcher-style reduction can use
+the following body in `Book::reduce`, with your engine's actual types and
+acknowledgment handling.
+
+```rust
+crate::lifecycle::reduce_via_amend(self, id, by, at, |book, left| {
+    let events = book.native.amend(id, None, Some(Quantity(left)));
+    match events.as_slice() {
+        [BookEvent::Amended { .. }] => Ok(Execution::Applied(vec![])),
+        other => Err(format!("unexpected amend result {other:?}")),
+    }
+})
+```
+
+The callback gets the desired **remaining** lots. A full reduction goes
+through your `cancel`. If replacement uses cancel-and-new in your engine,
+call `crate::lifecycle::cancel_and_new(self, change, at)` in `Book::replace`.
+The helper validates the basic tick and lot rules before calling your
+`cancel` and `submit` hooks. Check any additional engine-specific limits
+first. Both helpers read a full snapshot for lookup. Use native methods
+directly when your semantics differ or when a direct lookup is preferable.
+
 ## Check queue priority and compare
 
 ```sh
@@ -80,6 +105,26 @@ This project targets `fifo-limit-v1` with no self-trade prevention. It stops on
 unsupported order instructions and handshake settings. It accepts positive
 `u64` IDs, `i64` owners, `u64` ticks and lots, and fixed-point tick sizes with
 at most 18 decimal places and a `u64` coefficient. A successful comparison
-covers the tested inputs. This starter uses the shared Rust identity fields
-for ordinary comparisons and qualification. It cannot attest a captured
-source snapshot for an identity-pinned evidence run.
+covers the tested inputs.
+
+## Bind a captured build
+
+For ordinary use, leave both variables below unset. For captured two-run
+evidence, point your engine dependency at the current run's captured tree.
+For example, a sibling crate can use `matcher = { path = "../candidate" }`.
+Refresh and review the lock once after changing the dependency. For each run
+use a fresh Cargo target, verify its inputs and set both pins **at build time**.
+
+```sh
+TRACEBOOK_CANDIDATE_REVISION="$REVISION" \
+TRACEBOOK_CANDIDATE_SNAPSHOT="$SNAPSHOT" \
+cargo build --locked --target-dir ../build/target
+```
+
+Use the reviewed source revision and the captured tree ID, including
+`sha256:` and all 64 lowercase digits. The executable reports this pair on
+`ready`. A partial or malformed pair prevents startup. A changed shell
+environment cannot relabel an existing executable. Supply the expected
+name, revision and snapshot from the evidence plan to the host separately.
+A matching handshake verifies what the adapter reports. Inspect the build
+inputs to establish which source Cargo actually compiled.

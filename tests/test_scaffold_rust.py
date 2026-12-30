@@ -78,7 +78,10 @@ def test_render_locked_self_contained_project_without_cargo(monkeypatch):
 def test_generated_guide_points_to_the_editable_surface():
     files = rust.render()
     readme = files["README.md"].decode()
-    for path in ("src/engine.rs", "src/input.rs", "src/output.rs"):
+    for path in ("src/engine.rs", "src/input.rs", "src/output.rs", "src/lifecycle.rs"):
         assert path in files and f"]({path})" in readme
     assert "cargo test --locked --test native" in readme
     assert "target/debug/tracebook-adapter" in readme
+    for variable in ("TRACEBOOK_CANDIDATE_REVISION", "TRACEBOOK_CANDIDATE_SNAPSHOT"):
+        assert variable in readme
+        assert f'option_env!("{variable}")'.encode() in files["src/main.rs"]
