@@ -116,3 +116,19 @@ def test_human_summary_can_be_bounded_without_losing_machine_evidence(tmp_path, 
     assert main([*args, "--json"]) == 1
     assert len(json.loads(capsys.readouterr().out)["differences"]) == 4
     assert main([*args[:-1], "0"]) == 2
+
+
+def test_depth_cutoff_validates_every_row_and_keeps_same_price_orders(tmp_path, capsys):
+    a, b = tmp_path / "a", tmp_path / "b"
+    original = [
+        dict(symbol="X", side="buy", order_id=i, price=p, quantity=1)
+        for i, p in [(1, 3), (2, 3), (3, 3), (4, 2)]
+    ]
+    a.write_text(json.dumps(original))
+    b.write_text(json.dumps([original[i] for i in (0, 2, 1)]))
+    args = ["diff", str(a), str(b), "--levels-per-side", "1"]
+    assert main(args) == 1
+    assert "shared position 2" in capsys.readouterr().out
+    b.write_text(json.dumps([*original, dict(original[-1], price=1)]))
+    assert main(args) == 2
+    assert "duplicate order_id" in capsys.readouterr().err
