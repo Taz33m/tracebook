@@ -122,3 +122,39 @@ def test_late_fixture_failure_keeps_reports_private(tmp_path, capsysbinary, tail
         assert not out and not report.exists()
         assert diagnostic.encode() in err
         assert b"private" not in err
+
+
+def test_equal_events_only_materialize_the_dictionary_for_the_canonical_hash(monkeypatch):
+    from io import BytesIO
+
+    from tracebook.recording import check_recording
+
+    calls = []
+    original = MarketEvent.to_dict
+
+    def project(event):
+        calls.append(event.symbol)
+        return original(event)
+
+    monkeypatch.setattr(MarketEvent, "to_dict", project)
+    native = BytesIO(b'{"op":"clear","symbol":"X"}\n{"op":"clear","symbol":"Y"}')
+    expected = [MarketEvent("clear", "X"), MarketEvent("clear", "Y")]
+    assert check_recording(native, _clear_mapping(), expected=expected)["events"] == 2
+    assert calls == ["X", "Y"]
+
+
+def test_custom_expected_projection_still_compares_fields_in_sorted_order():
+    from io import BytesIO
+
+    from tracebook.recording import RecordingError, check_recording
+
+    class CustomExpected(MarketEvent):
+        def __eq__(self, other):
+            return True
+
+        def to_dict(self):
+            return {**super().to_dict(), "symbol": "private", "owner": 23, "timestamp_ns": 9}
+
+    native = BytesIO(b'{"op":"clear","symbol":"X"}')
+    with pytest.raises(RecordingError, match="fields owner, symbol, timestamp_ns at line 1"):
+        check_recording(native, _clear_mapping(), expected=[CustomExpected("clear", "X")])
