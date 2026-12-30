@@ -46,8 +46,11 @@ def _numbering(
                     "reconcile requires a reviewed first_seen policy in identifiers. "
                     "Use diff directly for numeric snapshots"
                 )
-            lines = (canonical_event_jsonl_line(event) for _, event in events)
-            count = sum(1 for _ in verify_trace(lines, expect_trace))
+            if expect_trace is None:
+                count = sum(1 for _ in events)
+            else:
+                lines = (canonical_event_jsonl_line(event) for _, event in events)
+                count = sum(1 for _ in verify_trace(lines, expect_trace))
         if raw is not None and raw.fingerprint() != expect_source:
             raise RecordingError("source bytes differ from checked recording, review the capture")
     return _Numbering(count, tables)
@@ -184,6 +187,18 @@ def _document(snapshot: Snapshot) -> dict:
     return {"books": list(books.values())}
 
 
+def _book_text(book: Source) -> str:
+    """Release the byte buffer before decoding native rows into a snapshot."""
+    with open_source(book) as stream:
+        data = stream.read()
+        if not isinstance(data, bytes):
+            raise RecordingError("expected a binary stream for the observed book")
+        try:
+            return data.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            raise RecordingError("invalid UTF-8 in observed book") from None
+
+
 def reconcile_recording(
     source: Source,
     mapping: object,
@@ -220,14 +235,7 @@ def reconcile_recording(
         expect_trace=expect_trace,
         expect_source=expect_source,
     )
-    with open_source(book) as stream:
-        data = stream.read()
-        if not isinstance(data, bytes):
-            raise RecordingError("expected a binary stream for the observed book")
-        try:
-            text = data.decode("utf-8-sig")
-        except UnicodeDecodeError:
-            raise RecordingError("invalid UTF-8 in observed book") from None
+    text = _book_text(book)
     if csv is None:
         csv = not text.lstrip().startswith(("{", "["))
     snapshot = _observed(
@@ -238,4 +246,6 @@ def reconcile_recording(
         symbol=symbol,
         anonymous_missing_owner=anonymous_missing_owner,
     )
+    # The output representation can be large. Release the native identities first.
+    del numbering, text
     return _document(snapshot)

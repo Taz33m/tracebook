@@ -83,3 +83,19 @@ def test_trace_and_source_pins_protect_different_inputs_in_one_pass():
         with pytest.raises(RecordingError, match="--expect-source"):
             _numbering(stream, mapping, expect_source=invalid)
         assert stream.tell() == 0
+
+
+def test_unpinned_trace_validates_every_command_without_building_jsonl(monkeypatch):
+    from tracebook.recording import RecordingError, _reconcile
+
+    data = (EXAMPLE / "commands.jsonl").read_bytes()
+    mapping = json.loads((EXAMPLE / "reviewed.json").read_bytes())
+
+    def unused(_):
+        raise AssertionError("unpinned reconciliation has no consumer for replay JSONL")
+
+    monkeypatch.setattr(_reconcile, "canonical_event_jsonl_line", unused)
+    raw = "sha256:" + hashlib.sha256(data).hexdigest()
+    assert _reconcile._numbering(_Pipe(data), mapping, expect_source=raw).events == 10
+    with pytest.raises(RecordingError, match="line 11"):
+        _reconcile._numbering(_Pipe(data + b'{"action":"BAD"}'), mapping)
