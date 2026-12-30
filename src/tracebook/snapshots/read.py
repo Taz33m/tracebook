@@ -37,6 +37,21 @@ def _required(record: dict, field: str, path: str) -> object:
     return record[field]
 
 
+def _order(item: object, loc: str, *, symbol: object = None, side: object = None) -> Row:
+    if not isinstance(item, dict):
+        raise ValueError(f"{loc}: expected an order object")
+    if symbol is None:
+        symbol = _required(item, "symbol", loc)
+        side = _required(item, "side", loc)
+    elif "symbol" in item or "side" in item:
+        raise ValueError(f"{loc}: nested orders inherit symbol and side from their book")
+    qty = "remaining_quantity" if "remaining_quantity" in item else "quantity"
+    detail = {"order_id": item["order_id"]} if "order_id" in item else {}
+    return row(
+        symbol, side, _required(item, "price", loc), _required(item, qty, loc), loc, **detail
+    )
+
+
 def _sides(book: object, path: str) -> Iterator[Row]:
     if not isinstance(book, dict):
         raise ValueError(f"{path}: expected a book object")
@@ -48,24 +63,17 @@ def _sides(book: object, path: str) -> Iterator[Row]:
         for index, item in enumerate(entries):
             loc = f"{path}.{side}[{index}]"
             if isinstance(item, list) and len(item) == 2:
-                yield row(symbol, side[:-1], *item, loc)
+                yield row(symbol, side[:-1], item[0], item[1], loc)
             elif isinstance(item, dict):
-                qty = "remaining_quantity" if "remaining_quantity" in item else "quantity"
-                detail = {"order_id": item["order_id"]} if "order_id" in item else {}
-                yield row(
-                    symbol,
-                    side[:-1],
-                    _required(item, "price", loc),
-                    _required(item, qty, loc),
-                    loc,
-                    **detail,
-                )
+                yield _order(item, loc, symbol=symbol, side=side[:-1])
             else:
                 raise ValueError(f"{loc}: expected [price, quantity] or an order")
 
 
 def parse_json(text: str) -> Snapshot:
     data = decode(text)
+    if isinstance(data, list):
+        return collect(_order(item, f"$[{idx}]") for idx, item in enumerate(data))
     books = [data]
     if isinstance(data, dict) and "books" in data:
         if "bids" in data or "asks" in data or not isinstance(data["books"], list):
