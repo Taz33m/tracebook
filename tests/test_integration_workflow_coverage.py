@@ -201,8 +201,8 @@ def test_intrepid_ci_follows_native_snapshot_inputs_and_readers():
     paths.extend(
         path.relative_to(ROOT).as_posix()
         for pattern in (
-            "integrations/snapshot_exports/*.go",
-            "examples/snapshots/go/*",
+            "integrations/snapshot_exports/**/*.go",
+            "examples/snapshots/**/*",
             "tests/test_snapshots*.py",
         )
         for path in ROOT.glob(pattern)
