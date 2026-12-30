@@ -170,6 +170,19 @@ def _wrapped(data: object, spec: Projection, symbol: str | None) -> Snapshot:
     return _flat(rows, f"$.{field}", spec, symbol)
 
 
+def _reject_second_book(data: object, selected: str | None) -> None:
+    if not isinstance(data, dict):
+        return
+    for key in ("snapshot", "state"):
+        item = data.get(key)
+        if (
+            key != selected
+            and isinstance(item, dict)
+            and {"books", "bids", "asks"}.intersection(item)
+        ):
+            raise ValueError(f"$.{key}: select the wrapped book explicitly, remove any second book")
+
+
 def _frame(data: dict, spec: Projection) -> tuple[dict, int]:
     if set(data) != {"type", "index", "state"}:
         raise ValueError("snapshot frame requires exactly type, index and state")
@@ -202,6 +215,7 @@ def parse_json(
     ):
         data, checkpoint = _frame(data, spec)
         root = "$.state"
+    _reject_second_book(data, spec.book)
     if spec.book:
         if not isinstance(data, dict):
             raise ValueError("book requires a JSON object containing a bid and ask book")

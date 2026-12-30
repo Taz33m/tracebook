@@ -129,6 +129,7 @@ def test_empty_native_checkpoint_is_only_empty_by_explicit_contract():
         parse_json('{"Symbol":"TEST"}', config)
     with pytest.raises(ValueError, match="array"):
         parse_json('{"Symbol":"TEST","Orders":false}', config)
+    invalid: object
     for invalid in (1, None, "true", []):
         with pytest.raises(ValueError, match="boolean"):
             parse_json(raw, {**config, "null_rows_empty": invalid})

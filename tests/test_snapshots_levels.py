@@ -160,3 +160,25 @@ def test_orderbook_rs_published_export_pairs(capsys):
     ]:
         actual = parse_json((directory / name).read_text(), _map("snapshot"))
         assert compare(parse_json(expected), actual)["matches"]
+
+
+def test_nested_aggregate_with_a_level_identifier_is_not_an_order_queue():
+    raw = """
+    {"symbol":"X","bids":[
+        {"price":1,"visible_quantity":2,"order_id":"level","orders":[{},{}]}
+    ], "asks":[]}
+    """
+    with pytest.raises(ValueError, match="cannot also be a single order"):
+        parse_json(raw, {"quantity": "visible_quantity"})
+
+
+@pytest.mark.parametrize(
+    "native",
+    [
+        '{"state":{"books":[{"symbol":"Y","bids":[],"asks":[]}]},"books":[]}',
+        '{"snapshot":{"symbol":"Y","bids":[],"asks":[]},"symbol":"X","bids":[],"asks":[]}',
+    ],
+)
+def test_an_empty_outer_shape_cannot_mask_a_wrapped_book(native):
+    with pytest.raises(ValueError, match="wrapped book"):
+        parse_json(native)

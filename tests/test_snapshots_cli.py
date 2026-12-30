@@ -5,7 +5,7 @@ from tracebook.conformance.cli import main
 
 def test_local_diff_finds_an_extra_ask_and_reports_gaps(tmp_path, capsys):
     x, y = tmp_path / "old.json", tmp_path / "new.json"
-    book = dict(symbol="BTCUSD", bids=[], asks=[dict(price=100, quantity=6, order_id=2)])
+    book: dict = dict(symbol="BTCUSD", bids=[], asks=[dict(price=100, quantity=6, order_id=2)])
     x.write_text(json.dumps(book))
     book["asks"].append(dict(price=100, quantity=4, order_id=3))
     y.write_text(json.dumps(book))

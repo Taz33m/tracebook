@@ -82,6 +82,4 @@ def test_unrelated_mapping_cannot_mask_ambiguous_quantity():
     with pytest.raises(ValueError, match="map quantity"):
         parse_csv(rows, {"price": "px"})
     with pytest.raises(ValueError, match="map quantity"):
-        parse_json(
-            '{"symbol":"X","asks":[],"bids":[{"price":1,"quantity":3,"remaining_qty":2}]}'
-        )
+        parse_json('{"symbol":"X","asks":[],"bids":[{"price":1,"quantity":3,"remaining_qty":2}]}')
