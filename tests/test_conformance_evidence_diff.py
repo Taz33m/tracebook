@@ -319,3 +319,36 @@ def test_generated_failure_disallows_substituted_seed_even_after_rehash(tmp_path
     file.write_text(json.dumps(report))
     with pytest.raises(ConformanceError, match="seed"):
         load_capture(path, revision="after")
+
+
+def test_early_stop_does_not_invent_matches_or_capability_regressions(tmp_path):
+    from tracebook.conformance.evidence_diff import compare_captures
+
+    passed = load_capture(_capture(tmp_path / "clean"), revision="before")
+    failed = load_capture(_stopped(tmp_path / "failed", generated=True), revision="after")
+    diff = compare_captures(passed, failed)
+    rows = diff["generated_traces"]
+    assert len(rows) == 25
+    assert rows[0]["transition"] == "new-drift"
+    assert rows[0]["candidate"]["compared_events"] == 1
+    assert all(r["transition"] == "not-compared" for r in rows[1:])
+    assert all(r["candidate"]["status"] == "not-run" for r in rows[1:])
+    assert diff["coverage"]["shared_events"] == 1
+    assert not diff["coverage"]["same_prefix"]
+    assert len(diff["coverage"]["capabilities"]) == 10
+    assert (failed.root / diff["candidate"]["reproducer"]["file"]).is_file()
+    assert diff["baseline"]["reproducer"] is None
+
+
+def test_both_stopped_preserve_the_planned_inventory_without_fabricating_observations(tmp_path):
+    from tracebook.conformance.evidence_diff import compare_captures
+
+    left = load_capture(_stopped(tmp_path / "a", generated=True), revision="after")
+    right = load_capture(_stopped(tmp_path / "b", generated=True), revision="after")
+    diff = compare_captures(left, right)
+    assert diff["generated_traces"][0]["transition"] == "same-drift"
+    tail = diff["generated_traces"][-1]
+    assert tail["index"] == 25
+    assert tail["baseline"]["status"] == tail["candidate"]["status"] == "not-run"
+    assert diff["coverage"]["same_prefix"]
+    assert not diff["both_verified"]
