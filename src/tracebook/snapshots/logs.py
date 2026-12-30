@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from ..conformance.model import Outcome
 from .model import identifier, label
 from .numbers import display, units
 from .read import decode, _required
@@ -18,23 +19,36 @@ def _fill(item: dict, loc: str) -> dict:
     return result
 
 
-def _load(path: Path) -> list[dict]:
+def _outcome(item: dict, loc: str) -> dict:
+    try:
+        if not isinstance(item.get("status"), str):
+            raise ValueError("expected a status string")
+        result = Outcome.from_dict(item)
+    except ValueError as exc:
+        raise ValueError(f"{loc}: {exc}") from exc
+    return dict(status=result.status, reason=result.reason)
+
+
+def _load(path: Path, kind: str) -> list[dict]:
     try:
         items = decode(path.read_text(encoding="utf-8-sig"))
         if not isinstance(items, list):
-            raise ValueError("expected an array of fills")
+            raise ValueError(f"expected an array of {kind}")
         rows = []
         for num, item in enumerate(items):
             if not isinstance(item, dict):
                 raise ValueError(f"[{num}]: expected an object")
-            rows.append(_fill(item, f"[{num}]"))
+            parse = _fill if kind == "fills" else _outcome
+            rows.append(parse(item, f"[{num}]"))
         return rows
     except ValueError as exc:
         raise ValueError(f"{path}: {exc}") from exc
 
 
-def with_fills(report: dict, expected: Path, actual: Path) -> dict:
-    left, right = _load(expected), _load(actual)
+def with_log(report: dict, kind: str, expected: Path, actual: Path) -> dict:
+    if kind not in ("fills", "outcomes"):
+        raise ValueError("expected fills or outcomes")
+    left, right = _load(expected, kind), _load(actual, kind)
     change = None
     for index in range(max(len(left), len(right))):
         a = left[index] if index < len(left) else None
@@ -45,7 +59,7 @@ def with_fills(report: dict, expected: Path, actual: Path) -> dict:
     return dict(
         report,
         matches=report["matches"] and change is None,
-        checked=[*report["checked"], "fills"],
-        unchecked=[key for key in report["unchecked"] if key != "fills"],
-        fills=dict(expected=len(left), actual=len(right), first_difference=change),
+        checked=[*report["checked"], kind],
+        unchecked=[key for key in report["unchecked"] if key != kind],
+        **{kind: dict(expected=len(left), actual=len(right), first_difference=change)},
     )

@@ -9,7 +9,7 @@ from pathlib import Path
 from .columns import columns
 from .read import decode
 from .compare import compare
-from .logs import with_fills
+from .logs import with_log
 from .model import Snapshot
 from .read import parse_json, parse_csv
 
@@ -24,6 +24,13 @@ def register(commands) -> None:
         metavar=("EXPECTED", "ACTUAL"),
         type=Path,
         help="Also compare two ordered JSON execution lists.",
+    )
+    parser.add_argument(
+        "--outcomes",
+        nargs=2,
+        metavar=("EXPECTED", "ACTUAL"),
+        type=Path,
+        help="Also compare applied/rejected statuses and rejection codes in event order.",
     )
     for name in ("expected", "actual"):
         parser.add_argument(
@@ -74,8 +81,10 @@ def describe(report: dict) -> str:
                     f"  shared position {shift['position']}  "
                     f"{shift['expected']} -> {shift['actual']}"
                 )
-    if "fills" in report and (change := report["fills"]["first_difference"]):
-        lines.append(f"Fill {change['position']} differs")
+    for key, title in (("fills", "Fill"), ("outcomes", "Outcome")):
+        if key not in report or not (change := report[key]["first_difference"]):
+            continue
+        lines.append(f"{title} {change['position']} differs")
         for side_name in ("expected", "actual"):
             data = change[side_name]
             lines.append(f"  {side_name:8} " + (json.dumps(data) if data else "absent"))
@@ -91,7 +100,8 @@ def run(args: argparse.Namespace) -> int:
         read(args.actual, args.actual_map),
         depth_only=args.depth_only,
     )
-    if args.fills:
-        report = with_fills(report, *args.fills)
+    for kind in ("fills", "outcomes"):
+        if files := getattr(args, kind):
+            report = with_log(report, kind, *files)
     print(json.dumps(report, indent=2) if args.json else describe(report))
     return int(not report["matches"])
