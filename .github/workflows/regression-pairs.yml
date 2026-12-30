@@ -1,0 +1,63 @@
+name: Historical regression pairs
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/regression-pairs.yml"
+      - "integrations/regression_pairs/**"
+      - "integrations/orderbook_rs/src/**"
+      - "integrations/rust_protocol/**"
+      - "integrations/intrepid_orderbook/**"
+      - "src/tracebook/conformance/**"
+      - "src/tracebook/core/**"
+      - "src/tracebook/events/**"
+      - "tests/test_paired_minimize.py"
+      - "pyproject.toml"
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HARNESS: integrations/regression_pairs
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.26.5"
+          cache-dependency-path: integrations/intrepid_orderbook/go.sum
+      - run: |
+          python -m pip install -e .
+          rustup toolchain install 1.100.0 --profile minimal
+          "$HARNESS/build.sh" "$RUNNER_TEMP/engines"
+      - name: Reproduce the matrix and check every deletion
+        run: |
+          python "$HARNESS/benchmark.py" "$RUNNER_TEMP/engines" \
+            --traces "$RUNNER_TEMP/inputs" > "$RUNNER_TEMP/results.csv"
+          diff -u "$HARNESS/results.csv" "$RUNNER_TEMP/results.csv"
+          cmp "$HARNESS/masked.jsonl" "$RUNNER_TEMP/inputs/fok-masked-CANCEL_RESTING-buy-1.jsonl"
+      - name: Replay the published two-order witness through the CLI
+        run: |
+          tracebook-conformance minimize "$HARNESS/masked.jsonl" \
+            --self-trade-policy CANCEL_RESTING \
+            --events-output "$RUNNER_TEMP/reduced.jsonl" --output "$RUNNER_TEMP/proof.json" \
+            --control-cmd "$RUNNER_TEMP/engines/25a2ce7fbcd44bebeae6a503b23221b018422438" \
+            --candidate "$RUNNER_TEMP/engines/111def110fde5eee5c756463f7546e3e22fb4f8f"
+          cmp "$HARNESS/reduced.jsonl" "$RUNNER_TEMP/reduced.jsonl"
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          proof = json.loads((Path(os.environ["RUNNER_TEMP"]) / "proof.json").read_text())
+          assert proof["one_minimal"] and proof["control"]["rejected_trials"] == 2
+          assert proof["control"]["original"]["conformant"]
+          assert proof["control"]["reduced"]["conformant"]
+          assert proof["control"]["reduced"]["trace"]["sha256"] == proof["minimized_trace_sha256"]
+          assert proof["conformance_report"]["divergence"]["category"] == "book_state"
+          PY

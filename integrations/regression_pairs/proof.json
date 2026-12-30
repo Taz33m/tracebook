@@ -1,0 +1,127 @@
+{
+  "artifact_type": "tracebook.conformance.minimization",
+  "budget_exhausted": false,
+  "conformance_report": {
+    "artifact_type": "tracebook.conformance.report",
+    "candidate_engine": {
+      "language": "Rust",
+      "name": "orderbook-rs FIFO adapter",
+      "version": "111def110fde5eee5c756463f7546e3e22fb4f8f"
+    },
+    "compared_events": 2,
+    "config": {
+      "matching_algorithm": "fifo",
+      "quantity_decimal_places": 12,
+      "self_trade_policy": "CANCEL_RESTING",
+      "tick_size": "0.01"
+    },
+    "conformant": false,
+    "divergence": {
+      "candidate": 0,
+      "category": "book_state",
+      "event": {
+        "op": "new",
+        "order_id": 5,
+        "order_type": "FOK",
+        "owner": 1,
+        "price": 99.0,
+        "quantity": 6.0,
+        "side": "BUY",
+        "symbol": "X",
+        "timestamp_ns": null
+      },
+      "event_index": 2,
+      "kind": "length_mismatch",
+      "message": "candidate resting orders or queue priority differ from the reference",
+      "path": "$.state.books[0].asks",
+      "reference": 1,
+      "snapshot_error": null
+    },
+    "final_state_hash": null,
+    "protocol_version": 1,
+    "reference_engine": {
+      "language": "Python",
+      "name": "tracebook-reference",
+      "version": "0.8.0"
+    },
+    "schema_version": 1,
+    "trace": {
+      "event_count": 2,
+      "name": null,
+      "sha256": "sha256:50945c0b866b911870d8e8a10cc105cf8793a87e5d1dcd501275b57e704b510c"
+    }
+  },
+  "control": {
+    "original": {
+      "artifact_type": "tracebook.conformance.report",
+      "candidate_engine": {
+        "language": "Rust",
+        "name": "orderbook-rs FIFO adapter",
+        "version": "25a2ce7fbcd44bebeae6a503b23221b018422438"
+      },
+      "compared_events": 8,
+      "config": {
+        "matching_algorithm": "fifo",
+        "quantity_decimal_places": 12,
+        "self_trade_policy": "CANCEL_RESTING",
+        "tick_size": "0.01"
+      },
+      "conformant": true,
+      "divergence": null,
+      "final_state_hash": "490fa174cfa9398b323ca7c93f75e0a399b630ec70d82dd5780247a77c7855f3",
+      "protocol_version": 1,
+      "reference_engine": {
+        "language": "Python",
+        "name": "tracebook-reference",
+        "version": "0.8.0"
+      },
+      "schema_version": 1,
+      "trace": {
+        "event_count": 8,
+        "name": null,
+        "sha256": "sha256:0e90e1460aa8d84b537833bb87b1df8bd630ef067b604ff39031a88990679ffe"
+      }
+    },
+    "reduced": {
+      "artifact_type": "tracebook.conformance.report",
+      "candidate_engine": {
+        "language": "Rust",
+        "name": "orderbook-rs FIFO adapter",
+        "version": "25a2ce7fbcd44bebeae6a503b23221b018422438"
+      },
+      "compared_events": 2,
+      "config": {
+        "matching_algorithm": "fifo",
+        "quantity_decimal_places": 12,
+        "self_trade_policy": "CANCEL_RESTING",
+        "tick_size": "0.01"
+      },
+      "conformant": true,
+      "divergence": null,
+      "final_state_hash": "f6e63d58b0ec36bd87a5f679cb6d143e908813cba236db271974d54b88371d48",
+      "protocol_version": 1,
+      "reference_engine": {
+        "language": "Python",
+        "name": "tracebook-reference",
+        "version": "0.8.0"
+      },
+      "schema_version": 1,
+      "trace": {
+        "event_count": 2,
+        "name": null,
+        "sha256": "sha256:50945c0b866b911870d8e8a10cc105cf8793a87e5d1dcd501275b57e704b510c"
+      }
+    },
+    "rejected_trials": 2,
+    "runs": 7
+  },
+  "max_runs": 100,
+  "minimized_event_count": 2,
+  "minimized_trace_sha256": "sha256:50945c0b866b911870d8e8a10cc105cf8793a87e5d1dcd501275b57e704b510c",
+  "one_minimal": true,
+  "original_event_count": 8,
+  "reduction_percent": 75.0,
+  "runs": 13,
+  "schema_version": 1,
+  "target_category": "book_state"
+}

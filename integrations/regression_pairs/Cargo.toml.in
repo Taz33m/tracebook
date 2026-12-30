@@ -1,0 +1,19 @@
+[package]
+name = "regression-pair"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+default = ["current"]
+current = []
+historical-issue-88 = []
+legacy-api = []
+
+[dependencies]
+orderbook-rs = { path = "upstream" }
+pricelevel = "=PRICELEVEL"
+uuid = { version = "1.24", features = ["v5"] }
+rust_decimal = "1.39"
+serde_json = { version = "1.0", features = ["arbitrary_precision"] }
+tracebook-conformance-protocol = { path = "../rust_protocol" }

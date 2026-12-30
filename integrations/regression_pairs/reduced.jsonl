@@ -1,0 +1,2 @@
+{"op":"new","order_id":1,"order_type":"LIMIT","owner":1,"price":99.0,"quantity":9.0,"side":"SELL","symbol":"X","timestamp_ns":null}
+{"op":"new","order_id":5,"order_type":"FOK","owner":1,"price":99.0,"quantity":6.0,"side":"BUY","symbol":"X","timestamp_ns":null}

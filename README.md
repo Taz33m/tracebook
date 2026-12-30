@@ -37,7 +37,7 @@ Flash discovered this defect in `orderbook-rs`. Tracebook reduced the
 15,739-event prefix to four inputs. Switch from **Affected** to **Fixed**
 at event 4 to compare the recorded Rust runs.
 
-[Quick start](#quick-start) · [Real failure](#a-real-four-event-rust-failure) ·
+[Quick start](#quick-start) · [Paired reduction](#keep-the-regression-when-shrinking-a-trace) · [Real failure](#a-real-four-event-rust-failure) ·
 [Profiles](#portable-semantic-profiles) · [Qualification](#profile-qualification) · [Adapters](#engine-adapters) ·
 [CI](#continuous-integration) · [Architecture](#architecture) · [Research](#research-and-citation)
 
@@ -179,6 +179,29 @@ This is a retrospective import of a defect Flash discovered, not a Tracebook
 discovery claim. The value Tracebook adds is deterministic generation,
 first-divergence localization, minimization, replay, and a reusable regression
 artifact.
+
+## Keep the regression when shrinking a trace
+
+An [eight-order case](integrations/regression_pairs/masked.jsonl) fails on
+one Rust revision and passes after the fix. The default reducer can shrink
+it to a different, three-order disagreement that fails **on both builds**.
+Give Tracebook the passing build as a control and it keeps the two orders
+that expose the regression.
+
+```sh
+tracebook-conformance minimize events.jsonl --self-trade-policy CANCEL_RESTING \
+  --control-cmd ./fixed-adapter --events-output reduced.jsonl \
+  --output proof.json --candidate ./affected-adapter
+```
+
+Use a checkout of `main` for this option. Across 60 synthetic cases on
+four historical changes, 36 separated the builds. Default reduction kept
+30 of those contrasts. Paired reduction kept all 36. The six gains are
+variations of a single failure pattern.
+
+[Reproduce the benchmark](integrations/regression_pairs/README.md) ·
+[Inspect the paired proof](integrations/regression_pairs/proof.json) ·
+[View every result](integrations/regression_pairs/results.csv)
 
 ## What It Compares
 

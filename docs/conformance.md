@@ -106,6 +106,29 @@ When reducing a semantic divergence, a later timeout, malformed response,
 snapshot failure, or other protocol divergence aborts with exit `2` instead of
 being treated as a harmless non-reproducing subset.
 
+### Compare against a passing control
+
+Add `--control-cmd "./fixed-adapter --config adapter.toml"` before
+`--candidate` in the minimization command. Both commands run with the same
+matching configuration. The control must pass on the original trace and
+the failing prefix, including its final snapshot. If either fails, the
+command exits with code 2. The candidate must have a semantic divergence.
+
+For each deletion that preserves the target signature, the reducer starts
+a fresh control. Any semantic disagreement vetoes that deletion. Adapter
+errors and metadata changes on either side abort the operation. Use pinned
+binaries because stable metadata alone cannot guarantee binary identity.
+
+`--max-runs` still counts candidate runs. There is at most one control run
+per candidate run plus one for a shortened prefix. The optional `control`
+object records `runs`, `rejected_trials`, and passing `original` and `reduced`
+reports. The reduced control and candidate reports share a trace hash.
+`one_minimal` now means every single deletion loses the signature or the
+passing control. This preserves a revision difference, without proving
+causality or global minimality.
+
+[Run the historical Go and Rust benchmark](../integrations/regression_pairs/README.md).
+
 Replay a corpus reproducer and verify its exact stored divergence:
 
 ```bash
