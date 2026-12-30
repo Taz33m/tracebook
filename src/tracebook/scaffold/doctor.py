@@ -23,7 +23,8 @@ def diagnose(root: Path, factory: AdapterFactory, *, only: tuple[str, ...] = ())
         row: dict = dict(name=case.name, expectation=case.expectation)
         try:
             report = run_conformance(case.events, factory)
-        except (ValueError, OSError, RuntimeError) as exc:
+        except Exception as exc:
+            # The factory can raise implementation-specific exceptions at any check.
             row.update(status="error", error=str(exc))
         else:
             status = (
