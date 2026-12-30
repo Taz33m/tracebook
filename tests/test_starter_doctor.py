@@ -62,3 +62,17 @@ def test_focus_on_one_translation_without_claiming_full_coverage(tmp_path):
     assert len(result["skipped"]) == 6 and "limit" in result["skipped"]
     with pytest.raises(ValueError, match="unknown"):
         diagnose(peer, logged, only=("unknown",))
+
+
+def test_changing_native_engine_cannot_collect_a_passing_diagnosis(tmp_path):
+    peer = publish(tmp_path / "test", fixtures())
+    versions = iter(["1.0", "2.0"])
+    result = diagnose(
+        peer,
+        lambda cfg: ReferenceEngineAdapter(cfg, engine_version=next(versions)),
+        only=("fifo", "reduce"),
+    )
+    assert result["passed"] == result["errors"] == 1
+    assert "identity changed" in result["checks"][1]["error"]
+    assert result["engine"]["version"] == "1.0"
+    assert result["checks"][1]["engine"]["version"] == "2.0"

@@ -17,6 +17,7 @@ def diagnose(root: Path, factory: AdapterFactory, *, only: tuple[str, ...] = ())
         file = root / case.path
         if not file.is_file() or file.read_bytes() != case.encode():
             raise ValueError(f"missing or edited fixture {file}, regenerate in a fresh directory")
+    identity = None
     rows = []
     for case in checks:
         row: dict = dict(name=case.name, expectation=case.expectation)
@@ -36,10 +37,15 @@ def diagnose(root: Path, factory: AdapterFactory, *, only: tuple[str, ...] = ())
                 engine=report.candidate_engine.to_dict(),
                 divergence=report.divergence.to_dict() if report.divergence else None,
             )
+            if identity is None:
+                identity = report.candidate_engine
+            elif identity != report.candidate_engine:
+                row.update(status="error", error="engine identity changed between starter checks")
         rows.append(row)
     return dict(
         artifact_type="tracebook.starter.diagnosis",
         schema_version=1,
+        engine=identity.to_dict() if identity else None,
         checks=rows,
         skipped=[case.name for case in cases() if case not in checks],
         passed=sum(r["status"] == "pass" for r in rows),
@@ -49,6 +55,8 @@ def diagnose(root: Path, factory: AdapterFactory, *, only: tuple[str, ...] = ())
 
 def render(report: dict) -> str:
     lines = []
+    if engine := report.get("engine"):
+        lines.append(f"{engine['name']!r}  {engine['version']!r}  {engine['language']!r}")
     for row in report["checks"]:
         lines.append(f"{row['status'].upper():9}  {row['name']}")
         if row["status"] == "pass":
