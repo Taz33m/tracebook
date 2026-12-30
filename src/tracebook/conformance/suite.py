@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any, List, Mapping, Tuple
 
 from ..events import MarketEvent
-from ..events.market_replay import _load_market_events_bytes
+from ..events.market_replay import _load_market_events_bytes, _unique_fields
 from .compare import run_conformance
 from .model import ARTIFACT_SCHEMA_VERSION, ConformanceConfig, ConformanceError
 from .protocol import AdapterFactory
@@ -90,6 +90,22 @@ def _safe_filename(value: Any) -> str:
     return value
 
 
+def _case_config(name: str, data: Any) -> ConformanceConfig:
+    if not isinstance(data, dict):
+        raise ConformanceError(f"suite case {name} config must be an object")
+    unknown = data.keys() - ConformanceConfig().to_dict().keys()
+    if unknown:
+        raise ConformanceError(f"suite case {name} has unknown config field {min(unknown)!r}")
+    # float(True) and SelfTradePolicy(False) otherwise become plausible settings.
+    for field_name in ("tick_size", "self_trade_policy"):
+        if isinstance(data.get(field_name), bool):
+            raise ConformanceError(f"suite case {name} {field_name} cannot be boolean")
+    try:
+        return ConformanceConfig.from_dict(data)
+    except ConformanceError as exc:
+        raise ConformanceError(f"suite case {name} config: {exc}") from exc
+
+
 def load_conformance_suite(path: str | Path) -> ConformanceSuite:
     """Load and hash-verify a conformance suite directory or manifest."""
     source = Path(path)
@@ -97,12 +113,14 @@ def load_conformance_suite(path: str | Path) -> ConformanceSuite:
     if not manifest_path.is_file():
         raise ConformanceError(f"conformance suite manifest not found: {manifest_path}")
     try:
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
+        manifest = json.loads(
+            manifest_path.read_text(encoding="utf-8"), object_pairs_hook=_unique_fields
+        )
+    except (ValueError, RecursionError) as exc:
         raise ConformanceError(f"invalid suite manifest JSON: {exc}") from exc
     if not isinstance(manifest, dict):
         raise ConformanceError("suite manifest must be a JSON object")
-    if manifest.get("schema_version") != 1:
+    if type(manifest.get("schema_version")) is not int or manifest["schema_version"] != 1:
         raise ConformanceError("suite schema_version must be 1")
     suite_id = manifest.get("suite_id")
     suite_hash = manifest.get("suite_hash")
@@ -112,7 +130,10 @@ def load_conformance_suite(path: str | Path) -> ConformanceSuite:
         raise ConformanceError("suite_id must be a non-empty string")
     if not isinstance(suite_hash, str) or len(suite_hash) != 71:
         raise ConformanceError("suite_hash must be a SHA-256 digest")
-    actual_suite_hash = _manifest_hash(manifest)
+    try:
+        actual_suite_hash = _manifest_hash(manifest)
+    except (ValueError, RecursionError) as exc:
+        raise ConformanceError(f"invalid suite manifest JSON: {exc}") from exc
     if suite_hash != actual_suite_hash:
         raise ConformanceError(
             f"suite_hash mismatch: expected {suite_hash}, found {actual_suite_hash}"
@@ -152,7 +173,7 @@ def load_conformance_suite(path: str | Path) -> ConformanceSuite:
         case = SuiteCase(
             name=name,
             tags=tuple(tags),
-            config=ConformanceConfig.from_dict(item.get("config", {})),
+            config=_case_config(name, item.get("config", {})),
             events_path=events_path,
             events_sha256=expected_hash,
         )
