@@ -74,3 +74,14 @@ def test_quantity_semantics_must_match_target_operation(op, fields, mode):
 def test_unknown_or_incomplete_rules_are_rejected(data, error):
     with pytest.raises(RecordingError, match=error):
         validate_mapping(data)
+
+
+def test_limit_orders_cannot_be_declared_without_a_price():
+    item = variant(
+        "new", order_id="/id", side="/dir", order_type={"constant": "LIMIT"}, quantity="/qty"
+    )
+    item["quantity_mode"] = "initial"
+    with pytest.raises(RecordingError, match="require a price"):
+        validate_mapping(mapping(item))
+    item["fields"]["order_type"]["constant"] = "MARKET"
+    validate_mapping(mapping(item))

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from ._binding import Binding, bind
 from ._fields import label, split_path
 from ._input import RecordingError
 from ._inspect import MAX_VARIANTS
@@ -13,7 +14,7 @@ from ._operations import OPERATIONS
 @dataclass(frozen=True)
 class Variant:
     op: str
-    fields: dict[str, str]
+    fields: dict[str, Binding]
 
 
 def _object(item: object, keys: set[str]) -> dict:
@@ -40,12 +41,16 @@ def _variant(item: dict) -> Variant:
     if item.get("quantity_mode") != mode:
         expected = repr(mode) if mode else "null"
         raise RecordingError(f"{op} requires quantity_mode {expected}")
+    bindings = {}
     for field, path in fields.items():
         try:
-            split_path(path)
+            bindings[field] = bind(field, path)
         except RecordingError as exc:
             raise RecordingError(f"fields.{field}: {exc}") from None
-    return Variant(op, fields.copy())
+    if op == "new" and "price" not in fields:
+        if bindings["order_type"].constant not in {None, "MARKET"}:
+            raise RecordingError("non-market orders require a price")
+    return Variant(op, bindings)
 
 
 def compile_mapping(mapping: object) -> tuple[str, dict[str | int, Variant]]:
