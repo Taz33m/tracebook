@@ -530,3 +530,48 @@ def test_repacked_java_classes_cannot_silently_reuse_the_old_build_record(
     (error,) = session(root, HELLO)
     assert error["code"] == "ADAPTER_ERROR"
     assert "invalid adapter.jar" in error["message"]
+
+
+def test_embedded_jvm_cannot_relabel_old_classes_after_rebuild(tmp_path):
+    root = project(tmp_path)
+    build(root)
+    script = """
+import subprocess
+import sys
+from pathlib import Path
+from adapter import Adapter
+from tracebook.conformance import ConformanceConfig
+
+for _ in range(2):
+    Adapter(ConformanceConfig()).close()
+source = Path("Engine.java")
+source.write_text(source.read_text().replace('"unbound"', '"rebuilt"'))
+subprocess.run([sys.executable, "build.py"], check=True)
+try:
+    Adapter(ConformanceConfig())
+except RuntimeError as error:
+    assert "fresh adapter process" in str(error)
+else:
+    raise AssertionError("stale JVM accepted new metadata")
+"""
+    subprocess.run([sys.executable, "-c", script], cwd=root, check=True, timeout=90)
+    ready, _ = session(root, HELLO, {"type": "finish", "event_count": 0}, status=0)
+    assert ready["engine"]["name"] == "rebuilt"
+
+
+def test_jvm_architecture_error_points_to_the_runtime_selection(starter):
+    script = """
+import jpype
+from adapter import Adapter
+from tracebook.conformance import ConformanceConfig
+def unavailable(**kwargs):
+    raise OSError("Bad CPU type")
+jpype.startJVM = unavailable
+try:
+    Adapter(ConformanceConfig())
+except RuntimeError as error:
+    assert "JAVA_HOME" in str(error) and "Bad CPU type" in str(error)
+else:
+    raise AssertionError("JVM startup failure ignored")
+"""
+    subprocess.run([sys.executable, "-c", script], cwd=starter, check=True, timeout=15)
