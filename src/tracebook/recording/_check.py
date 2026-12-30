@@ -44,13 +44,16 @@ def _summarize(
                 raise RecordingError(
                     f"event {index}: translated trace exceeds expected length at line {number}"
                 )
-            fields = match.to_dict()
-            changed = sorted(k for k, v in event.to_dict().items() if fields[k] != v)
-            if changed:
-                raise RecordingError(
-                    f"event {index}: differs from expected fields {', '.join(changed)} "
-                    f"at line {number}"
-                )
+            # Base events compare all normalized fields. Keep field-level
+            # diagnostics and the public projection of any extended event.
+            if type(match) is not MarketEvent or match != event:
+                fields = match.to_dict()
+                changed = sorted(k for k, v in event.to_dict().items() if fields[k] != v)
+                if changed:
+                    raise RecordingError(
+                        f"event {index}: differs from expected fields {', '.join(changed)} "
+                        f"at line {number}"
+                    )
         digest.update(canonical_event_jsonl_line(event))
         operations[event.op] += 1
         if event.op == "new":
