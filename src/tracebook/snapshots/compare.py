@@ -18,6 +18,35 @@ def _side(rows: tuple[Row, ...], ids: bool) -> dict:
     return result
 
 
+def _explain(left: tuple[Row, ...], right: tuple[Row, ...]) -> dict:
+    expected = {r.order_id: r for r in left}
+    actual = {r.order_id: r for r in right}
+    queue_a = [i for i in expected if i in actual]
+    queue_b = [i for i in actual if i in expected]
+    moved = next(
+        (
+            dict(position=index, expected=a, actual=b)
+            for index, (a, b) in enumerate(zip(queue_a, queue_b), 1)
+            if a != b
+        ),
+        None,
+    )
+    return dict(
+        missing=[r.order_id for r in left if r.order_id not in actual],
+        unexpected=[r.order_id for r in right if r.order_id not in expected],
+        resized=[
+            dict(
+                order_id=i,
+                expected=display(expected[i].quantity),
+                actual=display(actual[i].quantity),
+            )
+            for i in queue_a
+            if expected[i].quantity != actual[i].quantity
+        ],
+        first_shared_priority_change=moved,
+    )
+
+
 def compare(expected: Snapshot, actual: Snapshot, *, depth_only: bool = False) -> dict:
     known = {s.has_ids for s in (expected, actual) if s.has_ids is not None}
     if len(known) > 1 and not depth_only:
@@ -32,9 +61,12 @@ def compare(expected: Snapshot, actual: Snapshot, *, depth_only: bool = False) -
         if before == after and (not ids or left == right):
             continue
         symbol, side, price = key
-        changes.append(
-            dict(symbol=symbol, side=side, price=display(price), expected=before, actual=after)
+        diff: dict = dict(
+            symbol=symbol, side=side, price=display(price), expected=before, actual=after
         )
+        if ids:
+            diff["queue"] = _explain(left, right)
+        changes.append(diff)
     return dict(
         artifact_type="tracebook.snapshot.diff",
         schema_version=1,
