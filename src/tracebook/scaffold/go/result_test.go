@@ -12,7 +12,10 @@ func TestSupportNativeDecisions(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	contradiction := Rejected(InvalidOrder, "no")
+	contradiction.Trades = []Fill{fill}
 	for _, bad := range []Result{
+		contradiction,
 		{}, Rejected("not active", ""), Applied(Fill{"X", 0, 2, "3", "1"}),
 		Applied(Fill{"X", 1, 2, "3.0", "1"}),
 	} {

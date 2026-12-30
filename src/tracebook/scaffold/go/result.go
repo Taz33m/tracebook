@@ -69,6 +69,9 @@ func (r Result) validate() error {
 			return errors.New("applied decision has a rejection reason")
 		}
 	case "rejected":
+		if len(r.Trades) != 0 {
+			return errors.New("rejected command reported executions")
+		}
 		if o.Reason == nil || !reasonCode.MatchString(*o.Reason) {
 			return errors.New("rejected decision requires an uppercase reason code")
 		}
