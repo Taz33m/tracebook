@@ -192,6 +192,22 @@ include the generator version, campaign ID, per-trace seeds and hashes,
 capability coverage, original evidence, minimized evidence, and a stable
 failure ID.
 
+To recreate the second trace from the example campaign, use the one-based
+index and original event count. The expected digest is optional. A mismatch
+returns exit code 2 and leaves the destination absent.
+
+```bash
+python -m tracebook.book_replay generate \
+  --campaign-seed 20260831 --trace-index 2 --events 100 \
+  --expect-sha256 53d219d02d7320890e2ef2a9125df621e924f09db4e7f07772d30de66b792cf6 \
+  --output /tmp/campaign-trace-2.jsonl
+```
+
+The equivalent direct seed is `--trace-seed 10644828502866079881`. Use it
+in place of both campaign options. The resulting canonical UTF-8 JSONL file
+has the same SHA-256 as the report's full trace. To reproduce just a failed
+prefix, use its event count and prefix digest together.
+
 An already captured divergent trace can be minimized directly:
 
 ```bash

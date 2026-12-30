@@ -84,7 +84,10 @@ def _campaign_seed(value: int) -> int:
     return int(value)
 
 
-def _trace_seed(seed: int, trace_index: int) -> int:
+def book_replay_trace_seed(seed: int, trace_index: int) -> int:
+    """Derive a v1 campaign trace seed without generating preceding traces."""
+    seed = _campaign_seed(seed)
+    trace_index = _positive_int(trace_index, "trace_index")
     mixer = _SplitMix64(seed ^ ((trace_index * _GOLDEN_GAMMA) & _MASK_64))
     return mixer.next_u64()
 
@@ -486,7 +489,7 @@ def run_book_replay_campaign(
     candidate_engine: Optional[EngineMetadata] = None
     failure: Optional[BookReplayCampaignFailure] = None
     for trace_index in range(1, traces + 1):
-        generated_seed = _trace_seed(seed, trace_index)
+        generated_seed = book_replay_trace_seed(seed, trace_index)
         events = generate_book_replay_trace(generated_seed, events_per_trace)
         trace_name = f"campaign:{PROFILE_NAME}:{trace_index}"
         report = run_book_replay(events, candidate_factory, config, trace_name=trace_name)
@@ -545,6 +548,7 @@ __all__ = [
     "BookReplayCampaignResult",
     "BookReplayCampaignTrace",
     "BookReplayCoverage",
+    "book_replay_trace_seed",
     "generate_book_replay_trace",
     "measure_book_replay_coverage",
     "run_book_replay_campaign",
