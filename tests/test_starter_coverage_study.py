@@ -56,3 +56,23 @@ def test_no_empty_or_duplicated_case_results():
     for bad in ((), cases()[:1] * 2):
         with pytest.raises(ValueError, match="distinct cases"):
             measure(bad, ReferenceEngineAdapter)
+
+
+def test_independent_workloads_activate_every_semantic_control():
+    from integrations.starter_coverage.holdout import challenges
+
+    held_out = challenges()
+    assert {c.name for c in held_out} == {
+        "amend",
+        "depth",
+        "downsize",
+        "markets",
+        "rejected",
+        "time",
+    }
+    assert not {e.symbol for c in held_out for e in c.events} & {
+        e.symbol for c in cases() for e in c.events
+    }
+    report = measure(held_out, ReferenceEngineAdapter)
+    assert not report["binding"]["escaped"]
+    assert not report["runtime"]["escaped"]
