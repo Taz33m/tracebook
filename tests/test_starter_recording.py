@@ -127,7 +127,7 @@ def test_keep_local_capture_metadata_and_translations_out_of_new_commits(tmp_pat
         assert main(["scaffold", lang, str(recorded), "--from-recording", str(source)]) == 0
         original = empty / ".gitignore"
         rules = (recorded / ".gitignore").read_text().splitlines()
-        assert "/mapping.json" in rules and "/native.jsonl" in rules
+        assert {"/mapping.json", "/native.jsonl", "/recording-check.json"} <= set(rules)
         if original.exists():
             assert set(original.read_text().splitlines()) <= set(rules)
 
