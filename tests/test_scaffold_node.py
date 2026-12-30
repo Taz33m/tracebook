@@ -41,6 +41,7 @@ def test_node_trial_mapping_checks_against_an_independent_journal_trace():
     assert report["expected_trace_checked"]
     assert report["operations"] == {"new": 2, "replace": 2, "cancel": 1}
     assert report["events_without_timestamp"] == 0
+    assert f"--expect-trace {report['trace_sha256']}" in (folder.parent / "README.md").read_text()
 
 
 def test_node_guide_names_the_actual_candidate_hook_files_and_first_command():
