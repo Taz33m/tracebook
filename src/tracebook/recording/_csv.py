@@ -30,6 +30,14 @@ class _Lines:
     def _guard(self, text: str) -> None:
         # csv.reader(strict=True) still accepts a bare quote inside an unquoted
         # field. Check openings and bound delimiters before allocating the row.
+        if '"' not in text:
+            # A continuation with no closing quote belongs entirely to one
+            # cell. On ordinary lines, count delimiters without allocating matches.
+            if not self.quoted:
+                self.columns += text.count(self.delimiter)
+                if self.columns > MAX_FIELDS:
+                    raise RecordingError(f"line {self.line}: CSV exceeds {MAX_FIELDS} columns")
+            return
         for match in self.boundaries.finditer(text):
             if match[0] == '"':
                 index = match.start()

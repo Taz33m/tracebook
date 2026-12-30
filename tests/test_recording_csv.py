@@ -184,3 +184,19 @@ def test_explicit_semicolon_boundaries_apply_to_quotes_multiline_cells_and_colum
         list(_csv.table(BytesIO(b"op,sym\nA,USD"), delimiter=";"))
     with pytest.raises(RecordingError, match="unexpected quote.*column 2"):
         list(_csv.table(BytesIO(b'op;note\nA,one;oops,"stray"'), delimiter=";"))
+
+
+@pytest.mark.parametrize("delimiter", [",", ";"])
+def test_unquoted_column_guard_respects_continuations_and_reports_late_width_errors(
+    delimiter, monkeypatch
+):
+    from tracebook.recording import _csv
+
+    monkeypatch.setattr(_csv, "MAX_FIELDS", 3)
+    text = 'a,b,c\nX,"first\n,,,,,\nlast",42\nA,B,C\n1,2,3,4\n'.replace(",", delimiter)
+    stream = rows(BytesIO(text.encode()), delimiter)
+    assert next(stream) == (1, ["a", "b", "c"])
+    assert next(stream) == (2, ["X", f"first\n{delimiter * 5}\nlast", "42"])
+    assert next(stream) == (5, ["A", "B", "C"])
+    with pytest.raises(RecordingError, match="line 6: CSV exceeds 3 columns"):
+        next(stream)
