@@ -102,6 +102,7 @@ For the automated check, also install [Just](https://just.systems/) (CI uses 1.5
 Run `just regressions` to perform the entire check
 in a temporary directory, including a diff of the full report. Use
 `just regressions-check "$work/engines"` to reuse the compiled binaries.
+CI installs and runs this check from the source archive outside the checkout.
 The proof records the reference version. A release version change requires
 reviewing and regenerating that report.
 
