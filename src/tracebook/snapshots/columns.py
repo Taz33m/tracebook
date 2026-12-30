@@ -10,6 +10,7 @@ from .numbers import UNIT, units
 
 FIELDS = {"symbol", "side", "price", "quantity", "order_id", "owner"}
 OPTIONS = {
+    "price_keys",
     "book",
     "fields",
     "price_unit",
@@ -77,6 +78,7 @@ class Projection:
     fields: dict[str, str] | None = None
     price_unit: int = UNIT
     quantity_unit: int = UNIT
+    price_keys: bool = False
     book: str | None = None
     rows: str | None = None
     symbol_field: str | None = None
@@ -109,6 +111,12 @@ def projection(value: object) -> Projection:
         raise ValueError(f"unknown mapping options {sorted(unknown)!r}")
     book = label(value["book"], "book") if "book" in value else None
     rows = label(value["rows"], "rows") if "rows" in value else None
+    fields = columns(value["fields"]) if "fields" in value else None
+    keyed = value.get("price_keys", False)
+    if not isinstance(keyed, bool):
+        raise ValueError("price_keys must be a boolean")
+    if keyed and (rows or {"order_id", "owner"}.intersection(fields or {})):
+        raise ValueError("price_keys supports only aggregate depth in bids and asks")
     if book and rows:
         raise ValueError("choose either book or rows in a mapping")
     if book and book in {"bids", "asks", "books", "orders", "Orders", "symbol", "Symbol"}:
@@ -127,7 +135,8 @@ def projection(value: object) -> Projection:
         rows=rows,
         null_rows_empty=nullable,
         symbol_field=market,
-        fields=columns(value["fields"]) if "fields" in value else None,
+        fields=fields,
+        price_keys=keyed,
         price_unit=units(value.get("price_unit", 1), "price_unit"),
         quantity_unit=units(value.get("quantity_unit", 1), "quantity_unit"),
     )
