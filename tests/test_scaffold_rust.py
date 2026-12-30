@@ -73,3 +73,12 @@ def test_render_locked_self_contained_project_without_cargo(monkeypatch):
         for path in project.rglob("*")
         if path.is_file() and path.suffix in (".toml", ".lock", ".rs", ".md")
     }
+
+
+def test_generated_guide_points_to_the_editable_surface():
+    files = rust.render()
+    readme = files["README.md"].decode()
+    for path in ("src/engine.rs", "src/input.rs", "src/output.rs"):
+        assert path in files and f"]({path})" in readme
+    assert "cargo test --locked --test native" in readme
+    assert "target/debug/tracebook-adapter" in readme
