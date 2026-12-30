@@ -47,7 +47,7 @@ def verify(checkout: Path) -> Path:
 
 def compile_trial(checkout: Path, destination: Path) -> Path:
     include = verify(checkout)
-    files = combine(render(), fixtures())
+    files = combine(render(), fixtures(extended=True))
     files["engine.hpp"] = Path(__file__).with_name("liquibook.hpp").read_bytes()
     root = publish(destination, files)
     subprocess.run(  # nosec B603

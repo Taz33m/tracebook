@@ -274,6 +274,23 @@ def test_liquibook_public_replace_loses_priority_on_partial_reduction(liquibook)
     assert (diff["reference"], diff["candidate"]) == (1, 2)
 
 
+def test_liquibook_priority_loss_persists_after_an_intervening_fill(liquibook):
+    from tracebook.scaffold.doctor import diagnose
+
+    report = diagnose(liquibook, trial.factory(liquibook), extended=True)
+    assert (report["passed"], report["errors"]) == (19, 0)
+    mismatches = {
+        row["name"]: row["divergence"] for row in report["checks"] if row["status"] != "pass"
+    }
+    assert {key: diff["event_index"] for key, diff in mismatches.items()} == {
+        "reduce": 3,
+        "partial-reduce": 4,
+    }
+    for diff in mismatches.values():
+        assert diff["path"] == "$.state.books[0].bids[0].order_id"
+        assert (diff["reference"], diff["candidate"]) == (1, 2)
+
+
 def test_native_checks_also_detect_real_queue_reordering(liquibook):
     local = native_checks(liquibook)
     assert local.returncode == 1
