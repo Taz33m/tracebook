@@ -172,6 +172,10 @@ def describe_series(report: dict, limit: int | None = None) -> str:
     changed = report["different_checkpoints"]
     status = f"Different at {changed} of" if changed else "Match across"
     lines = [f"{status} {total} {unit}"]
+    if symbol := report.get("symbol"):
+        lines.append(f"Requested symbol  {symbol}")
+    if report["depth_only"]:
+        lines.append("Price-level totals only (--depth-only)")
     lines.extend(_projection_lines(report))
     lines.extend(_scope_lines(report))
     if first := report["first_difference"]:
@@ -254,6 +258,8 @@ def run(args: argparse.Namespace) -> int:
     expected_map, actual_map = _load_map(args.expected_map), _load_map(args.actual_map)
     if args.frames:
         report = _compare_series(args, expected_map, actual_map)
+        if args.symbol is not None:
+            report["symbol"] = args.symbol
     else:
         report = compare(
             read(args.expected, expected_map, args.symbol),
