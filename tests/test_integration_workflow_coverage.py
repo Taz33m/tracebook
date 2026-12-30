@@ -193,3 +193,18 @@ def test_path_glob_matching_keeps_single_star_inside_one_directory():
     assert _matches("src/tracebook/core/order.py", "src/tracebook/core/**")
     assert _matches("tests/test_book_replay_campaign.py", "tests/test_book_replay*.py")
     assert not _matches("tests/nested/test_book_replay.py", "tests/*.py")
+
+
+def test_intrepid_ci_follows_native_snapshot_inputs_and_readers():
+    paths = _python_sources("src/tracebook/snapshots")
+    paths.extend(
+        path.relative_to(ROOT).as_posix()
+        for pattern in (
+            "integrations/snapshot_exports/*.go",
+            "examples/snapshots/go/*",
+            "tests/test_snapshots*.py",
+        )
+        for path in ROOT.glob(pattern)
+        if path.is_file()
+    )
+    _require_covered("intrepid-orderbook", paths)

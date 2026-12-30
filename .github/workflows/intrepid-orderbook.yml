@@ -12,6 +12,10 @@ on:
       - "MANIFEST.in"
       - "integrations/intrepid_orderbook/**"
       - "integrations/scaffold_go/**"
+      - "integrations/snapshot_exports/**"
+      - "examples/snapshots/**"
+      - "src/tracebook/snapshots/**"
+      - "tests/test_snapshots*.py"
       - "src/tracebook/scaffold/**"
       - "tests/test_scaffold_go*.py"
       - "tests/test_starter*.py"
@@ -56,7 +60,7 @@ jobs:
         run: |
           python -m pip install pytest
           (cd integrations/intrepid_orderbook && GOWORK=off go mod download)
-          TRACEBOOK_TEST_GO_NATIVE=1 python -m pytest -q tests/test_scaffold_go.py
+          TRACEBOOK_TEST_GO_NATIVE=1 python -m pytest -q tests/test_scaffold_go.py tests/test_snapshots*.py
 
       - name: Build and test the pinned adapter
         working-directory: integrations/intrepid_orderbook
