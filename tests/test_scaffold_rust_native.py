@@ -109,3 +109,21 @@ def test_generated_checks_pin_each_missing_hook(project):
     assert "set NAME in src/engine.rs" in result.stdout
     for hook in ("submit", "snapshot", "cancel", "reduce", "replace", "clear"):
         assert f"implement Book::{hook} in src/engine.rs" in result.stdout, result
+
+
+@pytest.mark.parametrize(
+    "fields,hook",
+    [
+        ({"op": "new", "side": "BUY", "price": 1, "quantity": 2}, "submit"),
+        ({"op": "cancel"}, "cancel"),
+        ({"op": "reduce", "quantity": 1}, "reduce"),
+        ({"op": "replace", "price": 2}, "replace"),
+        ({"op": "clear"}, "clear"),
+    ],
+)
+def test_each_first_event_routes_to_its_specific_hook(binary, fields, hook):
+    event = {"symbol": "ABC", "order_id": 1, **fields}
+    _, error = session(binary, HELLO, {"type": "event", "index": 1, "event": event})
+    assert error["code"] == "ADAPTER_ERROR"
+    assert f'event 1 {fields["op"]} "ABC"' in error["message"]
+    assert f"implement Book::{hook} in src/engine.rs" in error["message"]
