@@ -196,3 +196,28 @@ def test_trial_accepts_a_matching_miniature_and_rejects_wrong_fill_order():
         evaluate(session, data.replace(b"modif;1;;1", b"modif;1;;2"), expected)
     with pytest.raises(ValueError, match="vocabulary"):
         evaluate(session, data.replace(b"modif", b"amend"), expected)
+
+
+@pytest.mark.parametrize("mode", ["pinned", "live", "oracle"])
+def test_trial_cli_requires_verified_input_before_native_import(tmp_path, capsys, mode):
+    from integrations.recording_trials.__main__ import main
+
+    assert main([str(tmp_path), "--mode", mode, "--session", "san"]) == 2
+    out, err = capsys.readouterr()
+    assert "missing data/historic_orders/orders-san" in err and not out
+
+
+def test_default_trial_does_not_import_or_launch_upstream(tmp_path, monkeypatch, capsys):
+    import json
+    from integrations.recording_trials import __main__ as cli
+
+    def unexpected(*args):
+        pytest.fail("pinned mode requested a live runtime")
+
+    monkeypatch.setattr(cli, "native_runtime", unexpected)
+    monkeypatch.setattr(Session, "read", lambda *_: b"verified")
+    monkeypatch.setattr(cli, "evaluate", lambda session, data, pin, native: pin)
+    assert cli.main([str(tmp_path), "--session", "ana"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["mode"] == "pinned"
+    assert list(payload["sessions"]) == ["ana"]
