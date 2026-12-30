@@ -20,6 +20,7 @@ the generated program.
 | --- | --- | --- |
 | `tracebook scaffold cpp my-engine` | [engine.hpp](scaffold-cpp.md) | `python test_engine.py` after the build below |
 | `tracebook scaffold java my-engine` | [Engine.java](scaffold-java.md) | `java -cp adapter.jar starter.Checks` after building |
+| `tracebook scaffold node my-engine` | [engine.mjs](scaffold-node.md) | `node --test checks.test.mjs` with Node.js 24+ |
 | `tracebook scaffold python my-engine` | [engine.py](scaffold-python.md) | `python test_engine.py` |
 | `tracebook scaffold rust my-engine` | [src/engine.rs](scaffold-rust.md) | `cargo test --locked` |
 | `tracebook scaffold go my-engine` | [engine.go](scaffold-go.md) | `go test ./...` |
@@ -36,6 +37,16 @@ For Go, run the following commands from the generated directory.
 go build -o adapter .
 tracebook doctor . --only limit --candidate ./adapter
 tracebook doctor . --candidate ./adapter
+```
+
+For JavaScript and TypeScript, run the generated modules directly with
+Node.js 24 or newer. Use `bigint` for IDs, tick counts and lots. The
+generated code needs no npm packages.
+
+```sh
+node --check engine.mjs
+node --test checks.test.mjs
+tracebook doctor . --candidate node adapter.mjs
 ```
 
 For Java, use a JDK 17 or newer that matches your Python architecture.
@@ -160,6 +171,7 @@ It does not certify a profile.
 
 | Engine and pin | Native file lines | Starter checks | Additional evidence |
 | --- | ---: | ---: | --- |
+| [nodejs-order-book 11.0.0](../integrations/scaffold_node/engine.mjs) | 80 | 10/11 | [Five native journal entries](scaffold-node.md) replayed with an ID above 2⁵³. A quantity reduction changed priority. |
 | [CoralME 1.11.7](../integrations/scaffold_java/Engine.java) | 135 | 11/11 | [Two fresh JARs](scaffold-java.md#results-and-boundaries) matched 5,000 events each. The binding checks zero ticks and excessive cancellation before calling the engine. |
 | [Liquibook c2bc8e65](../integrations/scaffold_cpp/liquibook.hpp) | 129 | 10/11 | [Three-event sequence](scaffold-cpp.md#reproduce-a-real-queue-difference) shows a partial reduction moving the first bid behind the second. |
 | [PythonMatchingEngine f9415029](../integrations/scaffold_python/engine.py) | 133 | 10/11 | 13 compatible events matched. The tick grid differed. |

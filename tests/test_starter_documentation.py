@@ -14,6 +14,7 @@ def test_every_published_native_size_matches_the_linked_binding():
     for expected in (
         "cpp/liquibook.hpp",
         "java/Engine.java",
+        "node/engine.mjs",
         "rust/engine.rs",
         "rust/orderbook.rs",
         "go/engine.go",
