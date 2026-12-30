@@ -13,9 +13,11 @@ from contextlib import ExitStack
 from pathlib import Path
 from types import FrameType
 
+from ._publish import publication_parent, publish_directory
 from .evidence import (
     GIT_COMMIT_HASH,
     _copy_candidate,
+    _inside,
     candidate_snapshot_id,
     load_evidence_plan,
     prepare_evidence_workspace,
@@ -129,6 +131,36 @@ def _build_adapter(
         raise ConformanceError(f"{run_id} adapter build failed (exit {status})")
 
 
+def _check_clean_capture(
+    root: Path, run: dict[str, str], candidate_digest: str, adapter_digest: str
+) -> None:
+    """Recheck the staged inputs immediately before this run gets control."""
+    run_id = run["run_id"]
+    for key in ("build_root", "cache_root"):
+        directory = _inside(root, root / run[key], f"{run_id} {key}")
+        if not directory.is_dir() or any(directory.iterdir()):
+            raise ConformanceError(f"{run_id} {key} must start as an empty directory")
+    candidate = _inside(root, root / run["candidate_root"], f"{run_id} candidate")
+    if candidate_snapshot_id(candidate) != candidate_digest:
+        raise ConformanceError(f"{run_id} candidate tree changed before qualification")
+    adapter = _inside(root, root / run["adapter_root"], f"{run_id} adapter")
+    source = adapter / "source"
+    if list(adapter.iterdir()) != [source] or candidate_snapshot_id(source) != adapter_digest:
+        raise ConformanceError(f"{run_id} adapter source changed before qualification")
+
+
+def _check_workspace_parent(workspace: Path, parent_fd: int) -> None:
+    parent = workspace.parent
+    if (
+        parent.resolve() != parent
+        or not parent.is_dir()
+        or not os.path.samestat(parent.stat(), os.fstat(parent_fd))
+    ):
+        raise ConformanceError("evidence workspace changed during capture")
+    if workspace.exists() or workspace.is_symlink():
+        raise ConformanceError(f"evidence workspace already exists: {workspace}")
+
+
 def qualify_pair(
     repository: str,
     adapter: Path,
@@ -158,8 +190,15 @@ def qualify_pair(
     adapter = adapter.expanduser().resolve(strict=True)
     if adapter.is_dir() and adapter in workspace.parents:
         raise ConformanceError("evidence workspace must be outside the adapter directory")
-    with tempfile.TemporaryDirectory(prefix="tracebook-pair-") as temporary:
-        staging = Path(temporary)
+    with ExitStack() as stack:
+        # Anchor publication before checkout. Avoid exposing either candidate
+        # copy at the destination until the plan and both adapters are ready.
+        parent_fd = stack.enter_context(publication_parent(workspace.parent))
+        _check_workspace_parent(workspace, parent_fd)
+        staging = Path(
+            stack.enter_context(tempfile.TemporaryDirectory(prefix="tracebook-pair-"))
+        ).resolve()
+        capture = staging / "capture"
         if adapter.is_file():
             _require_executable(adapter)
             bundle = staging / "single-adapter"
@@ -175,18 +214,28 @@ def qualify_pair(
         _checkout(repository, revision, tag, source, capture_env)
         plan_path = prepare_evidence_workspace(
             source,
-            workspace,
+            capture,
             candidate_name=candidate_name,
             candidate_revision=revision,
         )
         plan_path, plan = load_evidence_plan(plan_path)
-        if plan_path.parent != workspace:
+        if plan_path.parent != capture:
             raise ConformanceError("evidence workspace changed during capture")
         for run in plan["runs"]:
             copied = plan_path.parent / run["adapter_root"] / "source"
             _copy_candidate(bundle, copied)
             if candidate_snapshot_id(copied) != adapter_digest:
                 raise ConformanceError("adapter source changed during capture")
+        _check_workspace_parent(workspace, parent_fd)
+        if capture.stat().st_dev != os.fstat(parent_fd).st_dev:
+            # A separate output volume requires a local copy before rename.
+            sibling = stack.enter_context(
+                tempfile.TemporaryDirectory(dir=workspace.parent, prefix=".tracebook-pair-")
+            )
+            capture = shutil.copytree(capture, Path(sibling) / "capture", symlinks=True)
+            _check_workspace_parent(workspace, parent_fd)
+        publish_directory(capture, workspace, parent_fd)
+        plan_path = workspace / plan_path.name
 
     identity = PinnedCandidateIdentity.from_dict(plan["candidate"])
     params = plan["qualification"]
@@ -198,12 +247,14 @@ def qualify_pair(
         str(root) + os.pathsep + ceiling if ceiling else str(root)
     )
     for run in plan["runs"]:
+        _check_clean_capture(root, run, identity.snapshot_id, adapter_digest)
+        candidate_dir = root / run["candidate_root"]
         adapter_dir = root / run["adapter_root"] / "source"
         build_dir = root / run["build_root"]
         cache_dir = root / run["cache_root"]
         environment = {
             **capture_env,
-            "TRACEBOOK_CANDIDATE_DIR": str(root / run["candidate_root"]),
+            "TRACEBOOK_CANDIDATE_DIR": str(candidate_dir),
             "TRACEBOOK_CANDIDATE_NAME": identity.name,
             "TRACEBOOK_CANDIDATE_REVISION": identity.revision,
             "TRACEBOOK_CANDIDATE_SNAPSHOT": identity.snapshot_id,
@@ -216,6 +267,8 @@ def qualify_pair(
             executable = adapter_dir / "launch"
             if builder:
                 _build_adapter(adapter_dir, environment, build_timeout, run["run_id"])
+                if candidate_snapshot_id(candidate_dir) != identity.snapshot_id:
+                    raise ConformanceError(f"{run['run_id']} candidate tree changed during build")
                 executable = build_dir / "adapter"
                 if build_dir not in executable.resolve().parents:
                     raise ConformanceError(

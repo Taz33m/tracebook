@@ -259,6 +259,96 @@ def test_pair_rejects_a_workspace_that_git_would_split_before_checkout(
     assert not workspace.exists()
 
 
+@pytest.mark.parametrize("replace_with_alias", [True, False])
+def test_pair_never_publishes_through_replaced_parent(
+    candidate, tmp_path, monkeypatch, capsys, replace_with_alias
+):
+    from tracebook.conformance import pair
+
+    parent = tmp_path / "reports"
+    parent.mkdir()
+    outside = tmp_path / "other"
+    outside.mkdir()
+    adapter = tmp_path / "adapter"
+    adapter_script(adapter)
+    prepare = pair.prepare_evidence_workspace
+
+    def redirect(*args, **kwargs):
+        parent.rename(tmp_path / "moved")
+        if replace_with_alias:
+            parent.symlink_to(outside, target_is_directory=True)
+        else:
+            parent.mkdir()
+        (parent / "keep").write_text("independent output")
+        return prepare(*args, **kwargs)
+
+    monkeypatch.setattr(pair, "prepare_evidence_workspace", redirect)
+    assert main(pair_args(candidate, adapter, parent / "results")) == 2
+    assert "workspace changed" in capsys.readouterr().err
+    assert (parent / "keep").read_text() == "independent output"
+    assert [entry.name for entry in parent.iterdir()] == ["keep"]
+    assert not list((tmp_path / "moved").iterdir())
+
+
+def test_pair_preserves_competing_workspace(candidate, tmp_path, monkeypatch, capsys):
+    from tracebook.conformance import pair
+
+    target = tmp_path / "reports" / "results"
+    adapter = tmp_path / "adapter"
+    adapter_script(adapter)
+    prepare = pair.prepare_evidence_workspace
+
+    def compete(*args, **kwargs):
+        target.mkdir(parents=True)
+        (target / "keep").write_text("competing output")
+        return prepare(*args, **kwargs)
+
+    monkeypatch.setattr(pair, "prepare_evidence_workspace", compete)
+    assert main(pair_args(candidate, adapter, target)) == 2
+    assert "already exists" in capsys.readouterr().err
+    assert (target / "keep").read_text() == "competing output"
+    assert [entry.name for entry in target.iterdir()] == ["keep"]
+
+
+def test_pair_cannot_replace_an_empty_workspace_created_during_publication(
+    candidate, tmp_path, monkeypatch, capsys
+):
+    from tracebook.conformance import pair
+
+    target = tmp_path / "reports" / "results"
+    adapter = tmp_path / "adapter"
+    adapter_script(adapter)
+    publish = pair.publish_directory
+    competing = []
+
+    def compete(source, destination, parent_fd):
+        destination.mkdir()
+        competing.append(destination.stat())
+        publish(source, destination, parent_fd)
+
+    monkeypatch.setattr(pair, "publish_directory", compete)
+    assert main(pair_args(candidate, adapter, target)) == 2
+    assert "already exists" in capsys.readouterr().err
+    assert os.path.samestat(target.stat(), competing[0])
+    assert not list(target.iterdir())
+
+
+@pytest.mark.parametrize("feature", ["O_DIRECTORY", "O_NOFOLLOW", "supports_dir_fd"])
+def test_pair_requires_descriptor_support_before_checkout(
+    candidate, tmp_path, monkeypatch, capsys, feature
+):
+    adapter = tmp_path / "adapter"
+    adapter_script(adapter)
+    target = tmp_path / "reports" / "results"
+    if feature == "supports_dir_fd":
+        monkeypatch.setattr(os, feature, set())
+    else:
+        monkeypatch.delattr(os, feature, raising=False)
+    assert main(pair_args(candidate, adapter, target)) == 2
+    assert "requires descriptor-relative" in capsys.readouterr().err
+    assert not target.parent.exists()
+
+
 @pytest.mark.parametrize("hook_environment", [False, True])
 def test_build_and_launch_do_not_resolve_the_callers_working_tree(
     candidate, tmp_path, monkeypatch, capsys, hook_environment
@@ -296,3 +386,57 @@ if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then exit 8; fi
     if hook_environment:
         assert os.environ["GIT_DIR"] == str(repo / ".git")
         assert os.environ["GIT_CONFIG_VALUE_0"] == "unrelated"
+
+
+def test_pair_stops_before_launch_when_the_builder_changes_the_engine(candidate, tmp_path, capsys):
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    build = bundle / "build"
+    build.write_text(
+        '#!/bin/sh\nset -eu\nprintf edited > "$TRACEBOOK_CANDIDATE_DIR/version"\n'
+        'cp -p program "$TRACEBOOK_BUILD_DIR/adapter"\n'
+    )
+    build.chmod(0o755)
+    program = bundle / "program"
+    program.write_text('#!/bin/sh\ntouch "$TRACEBOOK_BUILD_DIR/launched"\n')
+    program.chmod(0o755)
+    workspace = tmp_path / "results"
+
+    assert main(pair_args(candidate, bundle, workspace)) == 2
+    assert "run-1 candidate tree changed during build" in capsys.readouterr().err
+    assert not (workspace / "runs/run-1/build/launched").exists()
+    assert not (workspace / "runs/run-2/qualification").exists()
+    assert not (workspace / "evidence-manifest.json").exists()
+
+
+@pytest.mark.parametrize(
+    "contaminated",
+    ["adapter/source/program", "candidate/version", "build/intermediate", "cache/stamp"],
+)
+def test_pair_rechecks_the_second_capture_before_building(
+    candidate, tmp_path, monkeypatch, capsys, contaminated
+):
+    from tracebook.conformance import ReferenceEngineAdapter, run_qualification
+
+    workspace = tmp_path / "results"
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    build = bundle / "build"
+    build.write_text(
+        '#!/bin/sh\nset -eu\ntouch "$TRACEBOOK_BUILD_DIR/started"\n'
+        'cp -p program "$TRACEBOOK_BUILD_DIR/adapter"\n'
+    )
+    build.chmod(0o755)
+    adapter_script(bundle / "program")
+
+    def first_run(*args, **kwargs):
+        (workspace / "runs/run-2" / contaminated).write_text("stale")
+        return run_qualification(ReferenceEngineAdapter, seed=42, traces=1, events_per_trace=200)
+
+    monkeypatch.setattr("tracebook.conformance.pair.run_qualification", first_run)
+    assert main(pair_args(candidate, bundle, workspace)) == 2
+    assert "run-2" in capsys.readouterr().err
+    assert (workspace / "runs/run-1/build/started").exists()
+    assert not (workspace / "runs/run-2/build/started").exists()
+    assert not (workspace / "runs/run-2/qualification").exists()
+    assert not (workspace / "evidence-manifest.json").exists()
