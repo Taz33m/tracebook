@@ -181,7 +181,9 @@ python -m tracebook.book_replay campaign \
 The runner stops at the first divergence and automatically delta-debugs its
 compared prefix. For a semantic divergence, each accepted reduction keeps the
 triggering operation, field, and observed values. A different failure when the
-campaign reruns the prefix aborts the reduction. The report records the number
+campaign reruns the prefix aborts the reduction before deletion trials.
+Protocol failures must preserve the reported evidence and triggering event.
+An unconditional shutdown failure can reduce to an empty trace. The report records the number
 of candidate runs and whether every single deletion loses the original failure. Campaign artifacts
 include the generator version, campaign ID, per-trace seeds and hashes,
 capability coverage, original evidence, minimized evidence, and a stable

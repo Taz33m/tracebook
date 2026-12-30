@@ -274,6 +274,7 @@ def test_campaign_refuses_different_failure_on_replay():
 
     with pytest.raises(BookReplayError, match="changed the original divergence"):
         run_book_replay_campaign(Adapter, traces=1, events_per_trace=5)
+    assert calls == 2
 
 
 def test_replay_and_generation_ignore_decimal_precision_exponents_and_traps():
@@ -355,3 +356,49 @@ def test_multiple_symbols_requires_a_shared_replay_session():
     right = BookReplayEvent("add", "RIGHT", 1, "BUY", "100", "1")
     assert "multiple-symbols" not in measure_book_replay_coverage([[left], [right]]).covered
     assert measure_book_replay_coverage([[left, right]]).covered == ("l3-add", "multiple-symbols")
+
+
+def test_minimization_preserves_protocol_error_values_for_the_same_event():
+    from dataclasses import replace
+
+    first = BookReplayEvent("add", "TEST", 1, "BUY", "99", "1")
+    second = BookReplayEvent("add", "TEST", 2, "BUY", "99", "1")
+
+    class BadCount(ReferenceBookReplayAdapter):
+        def apply(self, event, index):
+            observation = super().apply(event, index)
+            return replace(observation, order_count=0) if event == second else observation
+
+    result = minimize_book_replay_failure([first, second], BadCount)
+    assert result.events == (first, second)
+    assert result.report.divergence.kind == "invalid_order_count"
+    assert result.report.divergence.reference == 2
+
+
+def test_campaign_rejects_protocol_failure_with_different_snapshot_evidence():
+    from dataclasses import replace
+
+    instances = []
+
+    class BadCount(ReferenceBookReplayAdapter):
+        def __init__(self, config):
+            super().__init__(config)
+            instances.append(self)
+
+        def apply(self, event, index):
+            return replace(super().apply(event, index), order_count=len(instances) + 1)
+
+    with pytest.raises(BookReplayError, match="changed the original divergence on replay"):
+        run_book_replay_campaign(BadCount, traces=1, events_per_trace=5)
+    assert len(instances) == 2
+
+
+def test_minimizer_can_still_reduce_unconditional_shutdown_failure_to_empty_trace():
+    class BadClose(ReferenceBookReplayAdapter):
+        def close(self):
+            raise RuntimeError("shutdown failed")
+
+    result = minimize_book_replay_failure(generate_book_replay_trace(5, 4), BadClose)
+    assert result.events == ()
+    assert result.report.divergence.kind == "adapter_close_error"
+    assert result.one_minimal
