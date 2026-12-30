@@ -51,6 +51,7 @@ class _Profile:
         self.fields: dict[str, Counter[str]] = {}
         self.forms: dict[str, Counter[str]] = {}
         self.calendar: Counter[str] = Counter()
+        self.offsets: Counter[str] = Counter()
 
     def add(
         self, items: dict[str, Any], selectors: set[str] | None = None, *, tabular: bool = False
@@ -74,10 +75,12 @@ class _Profile:
                 self.forms[path][form] += 1
             elif tabular and isinstance(value, str) and len(value) >= 19 and value[4] == "-":
                 try:
-                    Clock.parse(value)
+                    clock = Clock.parse(value)
                 except RecordingError:
                     continue
                 self.calendar[path] += 1
+                if clock.has_offset:
+                    self.offsets[path] += 1
         return len(self.fields) - previous
 
     def observations(self) -> dict[str, Any]:
@@ -177,6 +180,7 @@ def _variant(code: str | int, group: _Profile, selector: str, tabular: bool) -> 
             fields[field] = (
                 {"path": path, "elapsed_since": None}
                 if group.calendar[path] == group.fields[path]["string"]
+                and group.offsets[path] in (0, group.calendar[path])
                 else None
             )
         elif _name(paths[0], tabular) in _SCALED.get(field, set()):

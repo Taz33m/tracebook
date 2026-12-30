@@ -97,6 +97,19 @@ def test_inspection_requests_an_origin_without_guessing_or_revealing_the_day():
     assert mixed["variants"][0]["fields"]["timestamp_ns"] is None
 
 
+@pytest.mark.parametrize("zone,other", [("", "Z"), ("+05:30", ""), ("Z", "-04:00")])
+def test_calendar_hint_requires_a_single_offset_convention(zone, other):
+    from io import BytesIO
+
+    from tracebook.recording import propose_mapping
+
+    records = ["op;timestamp", *(f"clear;2021-08-01 12:35:42{s}" for s in (zone, other))]
+    draft = propose_mapping(BytesIO("\n".join(records).encode()), input_format="csv-semicolon")
+    [rule] = draft["variants"]
+    expected = {"path": "/timestamp", "elapsed_since": None} if zone and other else None
+    assert rule["fields"]["timestamp_ns"] == expected
+
+
 def test_timestamp_diagnostics_distinguish_a_missing_origin_from_a_bad_origin():
     from tracebook.recording._binding import bind
 
