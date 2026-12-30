@@ -38,6 +38,7 @@ export function decode(line) {
     }
     return frame;
   } catch (error) {
+    if (error instanceof RangeError) throw new ProtocolError('request nesting too deep');
     if (error instanceof SyntaxError) throw new ProtocolError(error.message);
     throw error;
   }

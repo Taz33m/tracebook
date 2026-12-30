@@ -77,6 +77,8 @@ def test_wire_preserves_source_tokens_and_rejects_collapsed_fields(project):
         assert.equal(frame.size.source, '1.23000000000000001e-2');
         assert.equal(encode({ id: frame.id, owner: -frame.id }),
                      '{"id":9007199254740993,"owner":-9007199254740993}');
+        const nested = '{"n":'.repeat(20000) + '1' + '}'.repeat(20000);
+        assert.throws(() => decode(nested), ProtocolError);
         const escaped = 'a":\\b';
         assert.equal(decode(encode({ escaped })).escaped, escaped);
         for (const raw of ['{"id":0,"id":2}', '{"event":{"id":1,"i\\u0064":2}}',
