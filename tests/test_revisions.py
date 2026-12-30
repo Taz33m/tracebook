@@ -142,3 +142,36 @@ def test_repeated_run_checks_the_full_symptom_and_version():
         compare_revisions([trace("empty")], rejects(0), rejects(1), repeat=0)
     report = compare_revisions([trace("empty")], rejects(0), rejects(1), repeat=2)
     assert report.to_dict()["runs_per_side"] == 2 and report.exit_code == 0
+
+
+def peer_args(*paths):
+    import sys
+    import shlex
+    from pathlib import Path
+
+    repo = Path(__file__).resolve().parents[1]
+    base = shlex.join([sys.executable, str(repo / "examples/conformance_adapter.py")])
+    current = shlex.join(
+        [sys.executable, str(repo / "tests/fixtures/faulty_conformance_adapter.py")]
+    )
+    return ["compare", *map(str, paths), "--baseline-cmd", base, "--candidate-cmd", current]
+
+
+def test_compare_cli_runs_both_commands_without_polluting_json(tmp_path, capsys):
+    import json
+    from tracebook.conformance.cli import main
+
+    traces = [tmp_path / "observed.jsonl", tmp_path / "clean.jsonl"]
+    for path, i in zip(traces, (77, 15)):
+        path.write_text(json.dumps(trace("t", i).events[0].to_dict()) + "\n")
+    args = peer_args(*traces)
+    assert main([*args, "--candidate-version", "1"]) == 1
+    streams = capsys.readouterr()
+    data = json.loads(streams.out)
+    assert [c["status"] for c in data["cases"]] == ["regression", "pass"]
+    assert "1 regression" in streams.err
+    assert str(tmp_path) not in streams.out
+    assert main([*args, "--baseline-cmd", " "]) == 2
+    assert not capsys.readouterr().out
+    assert main([*args, "--candidate-version", "2"]) == 2
+    assert "expected version" in capsys.readouterr().err

@@ -38,6 +38,7 @@ from .model import (
 from .pair import qualify_pair
 from .qualification import _QualificationOutputReservation, run_qualification
 from .replay import render_window
+from .revision_cli import register_compare, run_compare
 from .replay_markdown import REPLAY_WINDOW, render_replay
 from .reproduce import (
     load_failure_metadata,
@@ -129,6 +130,11 @@ def _build_parser() -> argparse.ArgumentParser:
     run.add_argument("--replay-output", help="Write the last eight comparisons as viewer JSON.")
     _add_config_arguments(run)
     _add_candidate_arguments(run)
+
+    comparison = commands.add_parser("compare", help="Check for regressions between two adapters.")
+    register_compare(comparison)
+    _add_candidate_arguments(comparison)
+    _add_config_arguments(comparison)
 
     suite = commands.add_parser("suite", help="Run every case in a suite directory.")
     suite.add_argument("suite")
@@ -482,6 +488,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                 replay_path.parent.mkdir(parents=True, exist_ok=True)
                 replay_path.write_text(render_replay(single_report, steps), encoding="utf-8")
             return exit_code_for_artifact(payload)
+        if args.command == "compare":
+            return run_compare(args, _candidate_factory(args), _config(args))
         if args.command == "suite":
             suite_path = Path(args.suite)
             suite_manifest = suite_path / "manifest.json" if suite_path.is_dir() else suite_path
