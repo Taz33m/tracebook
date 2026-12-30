@@ -50,3 +50,31 @@ def test_manifest_publication_cannot_leave_a_partial_or_clobber_another_writer(
         assert output.read_bytes() == b"winner"
         original_files.add(output)
     assert set(path.parent.iterdir()) == original_files
+
+
+def test_existing_manifest_is_recomputed_without_rewriting_the_capture(tmp_path):
+    from tracebook.conformance.evidence import verify_evidence_manifest
+
+    path = _capture(tmp_path / "before")
+    saved = write_evidence_manifest(path, "accepted.json")
+    before = saved.read_bytes()
+    assert verify_evidence_manifest(saved) == json.loads(before)
+    assert saved.read_bytes() == before
+    assert not (path.parent / MANIFEST_FILENAME).exists()
+    (path.parent / "runs/run-2/candidate/README.md").write_bytes(b"changed")
+    with pytest.raises(ConformanceError, match="run-2 candidate tree changed"):
+        verify_evidence_manifest(saved)
+
+
+def test_saved_manifest_cannot_override_fresh_verification_with_rehashed_claims(tmp_path):
+    from tracebook.conformance.evidence import _content_id, _json_bytes, verify_evidence_manifest
+
+    path = _capture(tmp_path / "before")
+    saved = write_evidence_manifest(path)
+    forged = json.loads(saved.read_bytes())
+    forged.pop("manifest_id")
+    forged["equality"]["artifact_bytes"] = 1
+    forged["manifest_id"] = _content_id(forged)
+    saved.write_bytes(_json_bytes(forged))
+    with pytest.raises(ConformanceError, match="equality.artifact_bytes"):
+        verify_evidence_manifest(saved)
