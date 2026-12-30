@@ -8,6 +8,7 @@ on:
   pull_request:
     paths:
       - ".github/workflows/intrepid-orderbook.yml"
+      - "justfile"
       - "pyproject.toml"
       - "MANIFEST.in"
       - "integrations/intrepid_orderbook/**"
@@ -52,6 +53,7 @@ jobs:
           cache-dependency-path: |
             integrations/intrepid_orderbook/go.sum
             integrations/scaffold_go/crypton/go.sum
+            integrations/scaffold_go/geseq/go.sum
 
       - name: Configure integration paths
         run: |
@@ -67,6 +69,13 @@ jobs:
           (cd integrations/intrepid_orderbook && GOWORK=off go mod download)
           (cd integrations/scaffold_go/crypton && GOWORK=off go mod download && go mod verify)
           TRACEBOOK_TEST_GO_NATIVE=1 python -m pytest -q tests/test_scaffold_go*.py tests/test_snapshots*.py tests/test_starter_coverage*.py
+
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
+        with:
+          just-version: "1.59.0"
+
+      - name: Compare archived and generated adapters on identical native Go sources
+        run: just geseq-check
 
       - name: Reproduce the three-level limit missed by the extended fixtures
         run: |
