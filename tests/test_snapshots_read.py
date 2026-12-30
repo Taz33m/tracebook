@@ -33,3 +33,17 @@ def test_read_native_remaining_quantity():
 def test_no_fallback_to_an_empty_book(bad, field):
     with pytest.raises(ValueError, match=field):
         parse_json(bad)
+
+
+def test_native_multibook_snapshots_keep_empty_symbol_coverage():
+    empty = '{"symbol":"X","bids":[],"asks":[]}'
+    full = '{"symbol":"Y","bids":[[2,3]],"asks":[]}'
+    snapshot = parse_json('{"books":[' + empty + "," + full + "]}")
+    report = compare(snapshot, parse_json(full))
+    assert not report["matches"] and not report["differences"]
+    assert report["missing_symbols"] == ["X"]
+    assert compare(parse_json(empty), parse_json(empty))["matches"]
+    with pytest.raises(ValueError, match="duplicate symbol"):
+        parse_json('{"books":[' + empty + "," + empty + "]}")
+    with pytest.raises(ValueError, match="symbol"):
+        parse_json(empty.replace('"X"', "null"))
