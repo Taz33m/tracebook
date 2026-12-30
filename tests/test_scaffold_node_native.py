@@ -128,3 +128,38 @@ def test_lot_grid_uses_actual_decimal_tokens_and_rounds_only_reports(project):
         }
         """,
     )
+
+
+def test_commands_keep_signed_owners_nanoseconds_and_omitted_replacements(project):
+    evaluate(
+        project,
+        """
+        import { Grid } from './grid.mjs';
+        import { command } from './command.mjs';
+        import { decode, encode } from './wire.mjs';
+        const grid = new Grid('0.5', 2, 0);
+        const id = 9007199254740993n;
+        const at = { index: 7n, timestampNs: 1700000000000000999n };
+        const invoke = event => command(decode(encode({
+          symbol: 'T', order_id: id, timestamp_ns: at.timestampNs, ...event
+        })), at.index, grid)(new Proxy({}, {get: (_, key) => (...args) => [key, ...args]}));
+        const order = { op: 'new', owner: -id, side: 'BUY', price: 3.25, quantity: 0.03 };
+        assert.deepEqual(invoke(order), ['submit', {
+          id, side: 'BUY', owner: -id, ticks: 6n, lots: 3n
+        }, at]);
+        assert.deepEqual(invoke({op: 'cancel'}), ['cancel', id, at]);
+        assert.deepEqual(invoke({op: 'clear'}), ['clear', at]);
+        assert.deepEqual(invoke({op: 'reduce', quantity: 0.03}), ['reduce', id, 3n, at]);
+        assert.deepEqual(invoke({op: 'replace', quantity: -1}), [
+          'replace', {id, ticks: null, lots: 0n}, at
+        ]);
+        assert.deepEqual(invoke({op: 'replace', price: 0}), [
+          'replace', {id, ticks: 0n, lots: null}, at
+        ]);
+        for (const bad of [{side: 0}, {symbol: ' '}, {quantity: '4'}, {timestamp_ns: -1},
+                           {op: 'reduce', quantity: 0}, {op: 'replace', price: null, quantity: null},
+                           {owner: false}, {order_id: 0}, {order_type: 'MARKET'}, {op: 'bad'}]) {
+          assert.throws(() => invoke({...order, ...bad}));
+        }
+        """,
+    )
