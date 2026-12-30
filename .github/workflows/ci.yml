@@ -89,13 +89,30 @@ jobs:
         if: matrix.python-version == '3.13'
         run: python tools/smoke_conformance_wheel.py dist/conformance/*.whl
 
+  viewer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
+        with:
+          just-version: "1.59.0"
+      - name: Install isolated browser tooling
+        run: |
+          npm install --prefix "$RUNNER_TEMP/ui" --no-package-lock --ignore-scripts playwright@1.59.1
+          "$RUNNER_TEMP/ui/node_modules/.bin/playwright" install --with-deps --only-shell chromium
+      - name: Verify replay logic and desktop and mobile interactions
+        run: NODE_PATH="$RUNNER_TEMP/ui/node_modules" just viewer
+
   package-replay:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: test
+    needs: [test, viewer]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: node --input-type=module --check < viewer/app.js
       - uses: actions/upload-pages-artifact@v4
         with:
           path: viewer

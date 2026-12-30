@@ -21,7 +21,18 @@ the same recipe on Python 3.10 through 3.13. CI uses [Just](https://github.com/c
 for a focused run, or `just --list` for all recipes. Package installation and
 native integrations run separately.
 
-The underlying checks are also available individually.
+Run `just viewer-model` with Node 24 for dependency-free replay checks. For
+the full browser gate, install Playwright in a temporary directory outside
+the repo. The published viewer has no runtime dependencies.
+
+```sh
+ui=$(mktemp -d)
+npm install --prefix "$ui" --no-package-lock --ignore-scripts playwright@1.59.1
+"$ui/node_modules/.bin/playwright" install --with-deps --only-shell chromium
+NODE_PATH="$ui/node_modules" just viewer
+```
+
+The underlying Python checks are also available individually.
 
 ```bash
 python -m black --check src tests examples integrations experiments tools

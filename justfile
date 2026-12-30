@@ -68,3 +68,11 @@ regressions-check engines:
     cmp "$d/reduced.jsonl" "$tmp/reduced.jsonl"
     diff -u "$d/proof.json" "$tmp/proof.json"
     echo "Historical comparisons, deletion checks and full reduction report agree."
+
+# Run pure replay invariants, then exercise the real page in a browser.
+viewer: viewer-model
+    node --test tests/test_viewer_browser.cjs
+
+viewer-model:
+    node --input-type=module --check < viewer/app.js
+    node --test tests/test_viewer_model.cjs
