@@ -1,13 +1,17 @@
 """CLI workflows that can run without an external adapter."""
 
 import hashlib
+import json
 
 import pytest
 
 from tracebook.book_replay import (
+    PROFILE_NAME,
     BookReplayError,
+    BookReplayState,
     book_replay_trace_seed,
     generate_book_replay_trace,
+    inspect_book_replay,
     load_book_replay_events,
 )
 from tracebook.book_replay.cli import main
@@ -67,3 +71,76 @@ def test_generate_respects_existing_trace_and_validates_seed_inputs(tmp_path):
         book_replay_trace_seed(0, True)
     with pytest.raises(BookReplayError, match="seed"):
         book_replay_trace_seed(2**64, 1)
+
+
+def test_inspect_probe_reports_exact_fifo_segments_and_unchanged_queues(tmp_path, capsys):
+    assert main(["sample", str(tmp_path)]) == 0
+    capsys.readouterr()
+    trace = tmp_path / f"{PROFILE_NAME}.jsonl"
+    assert main(["inspect", str(trace), "--at-event", "8"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    events = load_book_replay_events(str(trace))
+    before = inspect_book_replay(iter(events), at_event=7)
+    assert result["artifact_type"] == "tracebook.book-replay.inspection"
+    assert "candidate_engine" not in result and "conformant" not in result
+    assert result["event"] == events[7].to_dict()
+    assert result["observation"]["fills"] == [
+        {"price": "101", "quantity": "1.5"},
+        {"price": "101", "quantity": "2.5"},
+        {"price": "102", "quantity": "1"},
+    ]
+    assert result["trace"]["sha256"] == before["trace"]["sha256"]
+    assert result["prefix"]["sha256"] != before["prefix"]["sha256"]
+    assert result["prefix"]["operations"] == {"add": 6, "update": 1, "probe": 1}
+    assert result["prefix"]["rejections"] == {}
+    assert result["order_count"] == 6
+    assert result["state"] == before["state"]
+    assert result["state_hash"] == BookReplayState.from_dict(result["state"]).digest()
+    assert result["state_hash"] == result["observation"]["state_hash"]
+    assert "multiple-symbols" in result["prefix"]["semantic_coverage"]["uncovered"]
+
+
+def test_inspect_empty_and_complete_prefixes_report_rejections_and_hashes(tmp_path):
+    trace = tmp_path / "generated.jsonl"
+    report = tmp_path / "inspection.json"
+    assert main(["generate", "--trace-seed", "2", "--events", "18", "--output", str(trace)]) == 0
+    assert main(["inspect", str(trace), "--output", str(report)]) == 0
+    result = json.loads(report.read_text())
+    assert result["prefix"]["rejections"] == {"ORDER_NOT_ACTIVE": 1, "DUPLICATE_ORDER_ID": 1}
+    assert result["prefix"]["semantic_coverage"]["complete"]
+    assert result["trace"]["sha256"] == result["prefix"]["sha256"]
+    events = load_book_replay_events(str(trace))
+    before = inspect_book_replay(events, at_event=16)
+    inactive = inspect_book_replay(events, at_event=17)
+    duplicate = inspect_book_replay(events, at_event=18)
+    assert inactive["observation"]["outcome"]["reason"] == "ORDER_NOT_ACTIVE"
+    assert duplicate["observation"]["outcome"]["reason"] == "DUPLICATE_ORDER_ID"
+    for rejected in (inactive, duplicate):
+        assert rejected["observation"]["outcome"]["status"] == "rejected"
+        assert rejected["state"] == before["state"]
+        assert (
+            rejected["state_hash"] == rejected["observation"]["state_hash"] == before["state_hash"]
+        )
+        assert rejected["order_count"] == before["order_count"]
+    assert result["state"] == duplicate["state"]
+    for source in ([], events):
+        initial = inspect_book_replay(source, at_event=0)
+        assert initial["prefix"]["event_count"] == 0
+        assert initial["event"] is initial["observation"] is None
+        assert initial["state_hash"] == BookReplayState().digest()
+    assert main(["inspect", str(trace), "--output", str(report)]) == 2
+    assert json.loads(report.read_text()) == result
+
+
+def test_inspect_rejects_bad_positions_and_invalid_suffixes_before_publication(tmp_path):
+    trace = tmp_path / "trace.jsonl"
+    output = tmp_path / "report.json"
+    args = ["inspect", str(trace), "--output", str(output), "--at-event"]
+    trace.write_text('{"op":"delete","order_id":1,"symbol":"TEST"}\n')
+    for position in ("-1", "2"):
+        assert main([*args, position]) == 2
+    with pytest.raises(BookReplayError, match="at_event"):
+        inspect_book_replay([], at_event=False)
+    trace.write_text(trace.read_text() + "invalid\n")
+    assert main([*args, "1"]) == 2
+    assert set(tmp_path.iterdir()) == {trace}

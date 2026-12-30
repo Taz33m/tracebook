@@ -98,6 +98,21 @@ python -m pip install "tracebook-conformance==0.8.0"
 python -m tracebook.book_replay sample /tmp/tracebook-book-replay
 ```
 
+Inspect the first buy probe offline. Event 8 of the sample fills 1.5 and
+2.5 at 101, then 1 at 102. Compare the state hashes at events 7 and 8 to
+confirm that the probe leaves both queues unchanged.
+
+```bash
+python -m tracebook.book_replay inspect \
+  /tmp/tracebook-book-replay/l3-book-replay-v1.jsonl --at-event 8
+```
+
+Use `--at-event 0` for the initial book or omit the option for the final
+state. The runner validates the whole file. Its `tracebook.book-replay.inspection`
+JSON includes the whole-trace digest, prefix digest, operation and rejection
+counts, prefix coverage, selected observation and reference queues.
+An inspection makes no claim about a candidate. Save it with `--output`.
+
 Run an external adapter:
 
 ```bash
