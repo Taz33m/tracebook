@@ -248,13 +248,24 @@ def test_go_native_reports_rounded_away_quantity_as_an_adapter_fault(binding):
         candidate.close()
 
 
-def test_doctor_passes_real_go_binding_including_tick_grid(binding, tmp_path):
+def test_doctor_separates_go_bindings_on_crossing_trade_prices(binding, tmp_path):
     from tracebook.scaffold.checks import fixtures
     from tracebook.scaffold.doctor import diagnose
     from tracebook.scaffold.project import publish
 
     report = diagnose(publish(tmp_path / "go", fixtures()), binding)
-    assert report["passed"] == len(report["checks"]) == 8, report
+    assert not report["errors"] and len(report["checks"]) == 11
+    differences = {r["name"]: r["divergence"] for r in report["checks"] if r["status"] != "pass"}
+    if report["engine"]["name"] == "intrepidkarthi/orderbook":
+        assert report["passed"] == 11 and not differences
+    else:
+        assert report["engine"]["name"] == "cryptonstudio/crypton-matching-engine"
+        assert report["passed"] == 9
+        assert set(differences) == {"cross-buy", "cross-replace"}
+        for name, event in (("cross-buy", 2), ("cross-replace", 3)):
+            diff = differences[name]
+            assert (diff["event_index"], diff["path"]) == (event, "$.observation.trades[0].price")
+            assert (diff["reference"], diff["candidate"]) == ("100", "101")
 
 
 @pytest.mark.parametrize(

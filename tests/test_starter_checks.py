@@ -28,7 +28,13 @@ def test_generated_cases_reach_the_promised_independent_semantics(tmp_path):
 
     older = TradeFill("TEST", 1, 3, "100", "3")
     newer = TradeFill("TEST", 2, 3, "100", "2")
+    resting_ask = BookState((BookSnapshot("TEST", (), (RestingOrder(1, "100", "2", 1),)),))
+    resting_bid = book(RestingOrder(1, "100", "2", 1))
+    ask_after_replace = BookState((BookSnapshot("TEST", (), (RestingOrder(2, "100", "2", 2),)),))
     assert actual == {
+        "cross-buy": (resting_ask, (TradeFill("TEST", 2, 1, "100", "1"),), None),
+        "cross-sell": (resting_bid, (TradeFill("TEST", 1, 2, "100", "1"),), None),
+        "cross-replace": (ask_after_replace, (TradeFill("TEST", 1, 2, "100", "1"),), None),
         "tick-grid": (book(RestingOrder(1, "100", "1", 1)), (), None),
         "limit": (book(RestingOrder(1, "100", "4", 1)), (), None),
         "cancel": (book(RestingOrder(2, "100", "2", 2)), (), None),

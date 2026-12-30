@@ -23,9 +23,9 @@ def test_fresh_engines_and_independent_diagnostics_after_failures(tmp_path):
             return super().execute(event, index)
 
     result = diagnose(publish(tmp_path / "adapter", fixtures()), Fake)
-    assert result["passed"] == 6 and result["errors"] == 1
+    assert result["passed"] == 8 and result["errors"] == 2
     by_name = {item["name"]: item for item in result["checks"]}
-    assert by_name["replace"]["status"] == "error"
+    assert by_name["replace"]["status"] == by_name["cross-replace"]["status"] == "error"
     assert by_name["reduce"]["status"] == "different"
     assert by_name["reduce"]["divergence"]["event_index"] == 3
     assert by_name["clear"]["status"] == "pass"
@@ -42,10 +42,10 @@ def test_doctor_runs_a_real_peer_and_distinguishes_setup_errors(tmp_path, capsys
     args = ["doctor", str(project), "--json", "--candidate"]
     assert main([*args, sys.executable, str(peer)]) == 0
     report = json.loads(capsys.readouterr().out)
-    assert len(report["checks"]) == report["passed"] == 8
+    assert len(report["checks"]) == report["passed"] == 11
     assert main(["doctor", str(project), "--candidate", str(project / "missing")]) == 2
     err = capsys.readouterr().out
-    assert "0/8" in err and "missing" in err
+    assert "0/11" in err and "missing" in err
 
 
 def test_focus_on_one_translation_without_claiming_full_coverage(tmp_path):
@@ -59,7 +59,7 @@ def test_focus_on_one_translation_without_claiming_full_coverage(tmp_path):
     result = diagnose(peer, logged, only=("replace", "replace", "tick-grid"))
     assert len(calls) == 2 and result["passed"] == 2
     assert [r["name"] for r in result["checks"]] == ["replace", "tick-grid"]
-    assert len(result["skipped"]) == 6 and "limit" in result["skipped"]
+    assert len(result["skipped"]) == 9 and "limit" in result["skipped"]
     with pytest.raises(ValueError, match="unknown"):
         diagnose(peer, logged, only=("unknown",))
 
@@ -85,11 +85,11 @@ def test_repeated_first_error_is_shown_once_with_all_affected_checks(tmp_path):
         raise ValueError("missing native engine")
 
     report = diagnose(publish(tmp_path / "example", fixtures()), unavailable)
-    assert report["errors"] == 8
+    assert report["errors"] == 11
     assert all(c["error"] == "missing native engine" for c in report["checks"])
     summary = render(report)
     assert summary.count("missing native engine") == 1
-    assert "8 checks stopped" in summary and "cancel" in summary and "tick-grid" in summary
+    assert "11 checks stopped" in summary and "cancel" in summary and "tick-grid" in summary
 
 
 def test_factory_errors_do_not_mask_later_checks_or_swallow_interrupts(tmp_path):

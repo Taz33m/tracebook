@@ -26,13 +26,13 @@ def _event(op: str, **fields) -> MarketEvent:
     return MarketEvent.from_mapping(dict(symbol="TEST", op=op, **fields))
 
 
-def _limit(order: int, quantity: int = 4, side: str = "BUY") -> MarketEvent:
+def _limit(order: int, quantity: int = 4, side: str = "BUY", *, price: int = 100) -> MarketEvent:
     return _event(
         "new",
         order_id=order,
         owner=order,
         side=side,
-        price=100,
+        price=price,
         quantity=quantity,
         order_type="LIMIT",
     )
@@ -71,6 +71,25 @@ def cases() -> tuple[Check, ...]:
             "tick-grid",
             "On a 0.01 grid a bid at 100.004 rests at 100.",
             (_event("new", order_id=1, owner=1, side="BUY", price=100.004, quantity=1),),
+        ),
+        Check(
+            "cross-buy",
+            "A buy at 101 trades one unit at the resting ask of 100.",
+            (_limit(1, 3, "SELL"), _limit(2, 1, price=101)),
+        ),
+        Check(
+            "cross-sell",
+            "A sell at 99 trades one unit at the resting bid of 100.",
+            (_limit(1, 3), _limit(2, 1, "SELL", price=99)),
+        ),
+        Check(
+            "cross-replace",
+            "Repricing a bid from 99 to 101 trades one unit at the resting ask of 100.",
+            (
+                _limit(1, 1, price=99),
+                _limit(2, 3, "SELL"),
+                _event("replace", order_id=1, price=101),
+            ),
         ),
     )
 
