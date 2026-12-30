@@ -400,6 +400,7 @@ class BookReplayCampaignResult:
     traces: Tuple[BookReplayCampaignTrace, ...]
     failure: Optional[BookReplayCampaignFailure]
     coverage: BookReplayCoverage
+    verify_snapshots: bool = False
 
     @property
     def conformant(self) -> bool:
@@ -463,6 +464,7 @@ class BookReplayCampaignResult:
             "generated_events": sum(len(trace.events) for trace in self.traces),
             "max_minimize_runs": self.max_minimize_runs,
             "candidate_runs": len(self.traces) + minimization_runs,
+            **({"verify_snapshots": True} if self.verify_snapshots else {}),
             "candidate_engine": self.candidate_engine.to_dict(),
             "stopped_at_first_divergence": True,
             "conformant": self.conformant,
@@ -478,6 +480,8 @@ def run_book_replay_campaign(
     traces: int = 25,
     events_per_trace: int = 100,
     max_minimize_runs: int = 100,
+    *,
+    verify_snapshots: bool = False,
 ) -> BookReplayCampaignResult:
     """Run generated traces until completion or the first minimized divergence."""
     seed = _campaign_seed(seed)
@@ -492,7 +496,13 @@ def run_book_replay_campaign(
         generated_seed = book_replay_trace_seed(seed, trace_index)
         events = generate_book_replay_trace(generated_seed, events_per_trace)
         trace_name = f"campaign:{PROFILE_NAME}:{trace_index}"
-        report = run_book_replay(events, candidate_factory, config, trace_name=trace_name)
+        report = run_book_replay(
+            events,
+            candidate_factory,
+            config,
+            trace_name=trace_name,
+            verify_snapshots=verify_snapshots,
+        )
         if candidate_engine is None:
             candidate_engine = report.candidate_engine
         elif candidate_engine != report.candidate_engine:
@@ -516,6 +526,7 @@ def run_book_replay_campaign(
                 trace_name=trace_name,
                 expected_candidate_engine=candidate_engine,
                 expected_failure=original_report,
+                verify_snapshots=verify_snapshots,
             )
             if not same_book_replay_failure(original_report, minimization.report):
                 raise BookReplayError("campaign minimization changed the original divergence")
@@ -538,6 +549,7 @@ def run_book_replay_campaign(
         tuple(results),
         failure,
         measure_book_replay_coverage(compared),
+        verify_snapshots=verify_snapshots,
     )
 
 

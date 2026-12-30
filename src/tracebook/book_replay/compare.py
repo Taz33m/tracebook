@@ -68,6 +68,7 @@ class BookReplayReport:
     conformant: bool
     final_state_hash: Optional[str]
     divergence: Optional[BookReplayDivergence]
+    verify_snapshots: bool = False
 
     @property
     def operational_failure(self) -> bool:
@@ -82,6 +83,7 @@ class BookReplayReport:
             "schema_version": ARTIFACT_SCHEMA_VERSION,
             "artifact_type": "tracebook.book-replay.report",
             "protocol_version": PROTOCOL_VERSION,
+            **({"verify_snapshots": True} if self.verify_snapshots else {}),
             "trace": {
                 "name": self.trace_name,
                 "sha256": self.trace_hash,
@@ -179,65 +181,75 @@ def _compare_observations(
     return None
 
 
-def _localize_state(
-    divergence: BookReplayDivergence,
-    reference: ReferenceBookReplayAdapter,
+def _check_snapshot(
+    index: int,
+    event: Optional[BookReplayEvent],
+    reference_state: BookReplayState,
     candidate: BookReplayAdapter,
-    candidate_observation: Optional[BookReplayObservation],
-) -> BookReplayDivergence:
+    observation: Optional[BookReplayObservation],
+    *,
+    final: bool,
+) -> Optional[BookReplayDivergence]:
+    """Validate snapshot evidence before attributing differences to book semantics."""
+    event_payload = event.to_dict() if event else None
+    stage = "final " if final else ""
     try:
-        reference_state = reference.snapshot()
         candidate_state = candidate.snapshot()
         if not isinstance(candidate_state, BookReplayState):
             raise BookReplayError("candidate snapshot must return BookReplayState")
+        candidate_digest = candidate_state.digest()
+        candidate_count = candidate_state.order_count
+        candidate_payload = candidate_state.to_dict()
     except Exception as exc:
+        message = f"candidate {stage}snapshot failed: {exc}"
         return BookReplayDivergence(
-            event_index=divergence.event_index,
+            event_index=index,
             category="protocol",
             kind="adapter_error",
             path="$.state",
-            message=f"candidate snapshot failed: {exc}",
-            event=divergence.event,
-            reference="valid candidate snapshot",
+            message=message,
+            event=event_payload,
+            reference="valid final snapshot" if final else "valid candidate snapshot",
             candidate=None,
-            snapshot_error=f"candidate snapshot failed: {exc}",
+            snapshot_error=None if final else message,
         )
 
-    candidate_digest = candidate_state.digest()
-    if candidate_observation is not None and candidate_digest != candidate_observation.state_hash:
+    if observation is not None and candidate_digest != observation.state_hash:
         return BookReplayDivergence(
-            event_index=divergence.event_index,
+            event_index=index,
             category="protocol",
             kind="invalid_state_hash",
             path="$.observation.state_hash",
-            message="candidate state_hash does not describe its snapshot",
-            event=divergence.event,
+            message=f"candidate {stage}state_hash does not describe its snapshot",
+            event=event_payload,
             reference=candidate_digest,
-            candidate=candidate_observation.state_hash,
+            candidate=observation.state_hash,
         )
-    if (
-        candidate_observation is not None
-        and candidate_state.order_count != candidate_observation.order_count
-    ):
-        return replace(
-            divergence,
+    if observation is not None and candidate_count != observation.order_count:
+        return BookReplayDivergence(
+            event_index=index,
             category="protocol",
             kind="invalid_order_count",
             path="$.observation.order_count",
             message="candidate order count does not describe its snapshot",
-            reference=candidate_state.order_count,
-            candidate=candidate_observation.order_count,
+            event=event_payload,
+            reference=candidate_count,
+            candidate=observation.order_count,
         )
-    difference = first_difference(reference_state.to_dict(), candidate_state.to_dict(), "$.state")
+    difference = first_difference(reference_state.to_dict(), candidate_payload, "$.state")
     if difference is None:
-        return divergence
+        return None
     return BookReplayDivergence(
-        event_index=divergence.event_index,
+        event_index=index,
         category="book_state",
         kind=difference["kind"],
         path=difference["path"],
-        message="candidate L3 orders or queue priority differ from the reference",
-        event=divergence.event,
+        message=(
+            "candidate final L3 state differs from the reference"
+            if final
+            else "candidate L3 orders or queue priority differ from the reference"
+        ),
+        event=event_payload,
         reference=difference.get("reference"),
         candidate=difference.get("candidate"),
     )
@@ -265,8 +277,12 @@ def run_book_replay(
     candidate_factory: BookReplayAdapterFactory,
     config: Optional[BookReplayConfig] = None,
     trace_name: Optional[str] = None,
+    *,
+    verify_snapshots: bool = False,
 ) -> BookReplayReport:
     """Compare one candidate book mirror and stop at its first drift."""
+    if not isinstance(verify_snapshots, bool):
+        raise BookReplayError("verify_snapshots must be a boolean")
     normalized_events = list(events)
     if any(not isinstance(event, BookReplayEvent) for event in normalized_events):
         raise BookReplayError("book-replay traces contain only BookReplayEvent values")
@@ -283,7 +299,6 @@ def run_book_replay(
     divergence: Optional[BookReplayDivergence] = None
     compared_events = 0
     final_state_hash: Optional[str] = None
-    last_candidate_observation: Optional[BookReplayObservation] = None
     close_error: Optional[Exception] = None
 
     try:
@@ -302,7 +317,6 @@ def run_book_replay(
                 divergence = _protocol_divergence(event, index, exc)
                 compared_events = index
                 break
-            last_candidate_observation = candidate_observation
             compared_events = index
             divergence = _compare_observations(
                 event,
@@ -310,69 +324,33 @@ def run_book_replay(
                 reference_observation,
                 candidate_observation,
             )
-            if divergence is not None:
-                if divergence.category == "book_state":
-                    divergence = _localize_state(
-                        divergence,
-                        reference,
+            if divergence is not None and divergence.category != "book_state":
+                break
+            final = index == len(normalized_events) and divergence is None
+            if verify_snapshots or divergence is not None or final:
+                reference_state = reference.snapshot()
+                if final:
+                    final_state_hash = reference_state.digest()
+                # Strict mode uses the same diagnostics at every boundary so
+                # rerunning a failed prefix reproduces the original evidence.
+                divergence = (
+                    _check_snapshot(
+                        index,
+                        event,
+                        reference_state,
                         candidate,
                         candidate_observation,
+                        final=final and not verify_snapshots,
                     )
-                break
+                    or divergence
+                )
+                if divergence is not None:
+                    break
 
-        if divergence is None:
+        if not normalized_events:
             reference_state = reference.snapshot()
             final_state_hash = reference_state.digest()
-            try:
-                candidate_state = candidate.snapshot()
-                if not isinstance(candidate_state, BookReplayState):
-                    raise BookReplayError("candidate snapshot must return BookReplayState")
-                candidate_digest = candidate_state.digest()
-                if (
-                    last_candidate_observation is not None
-                    and candidate_digest != last_candidate_observation.state_hash
-                ):
-                    hashed_event = normalized_events[-1]
-                    divergence = BookReplayDivergence(
-                        event_index=len(normalized_events),
-                        category="protocol",
-                        kind="invalid_state_hash",
-                        path="$.observation.state_hash",
-                        message="candidate final state_hash does not describe its snapshot",
-                        event=hashed_event.to_dict(),
-                        reference=candidate_digest,
-                        candidate=last_candidate_observation.state_hash,
-                    )
-                else:
-                    difference = first_difference(
-                        reference_state.to_dict(),
-                        candidate_state.to_dict(),
-                        "$.state",
-                    )
-                    if difference is not None:
-                        state_event = normalized_events[-1] if normalized_events else None
-                        divergence = BookReplayDivergence(
-                            event_index=len(normalized_events),
-                            category="book_state",
-                            kind=difference["kind"],
-                            path=difference["path"],
-                            message="candidate final L3 state differs from the reference",
-                            event=state_event.to_dict() if state_event else None,
-                            reference=difference.get("reference"),
-                            candidate=difference.get("candidate"),
-                        )
-            except Exception as exc:
-                failed_event = normalized_events[-1] if normalized_events else None
-                divergence = BookReplayDivergence(
-                    event_index=len(normalized_events),
-                    category="protocol",
-                    kind="adapter_error",
-                    path="$.state",
-                    message=f"candidate final snapshot failed: {exc}",
-                    event=failed_event.to_dict() if failed_event else None,
-                    reference="valid final snapshot",
-                    candidate=None,
-                )
+            divergence = _check_snapshot(0, None, reference_state, candidate, None, final=True)
     finally:
         try:
             candidate.close()
@@ -407,6 +385,7 @@ def run_book_replay(
         conformant=divergence is None,
         final_state_hash=final_state_hash,
         divergence=divergence,
+        verify_snapshots=verify_snapshots,
     )
 
 

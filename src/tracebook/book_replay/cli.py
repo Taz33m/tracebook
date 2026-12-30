@@ -33,6 +33,11 @@ from .model import (
 
 def _add_candidate_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--timeout", type=float, default=5.0)
+    parser.add_argument(
+        "--verify-snapshots",
+        action="store_true",
+        help="Request and check full snapshots after each matching observation.",
+    )
     candidate = parser.add_mutually_exclusive_group(required=True)
     candidate.add_argument("--candidate-cmd", help="Candidate command as one shell-style string.")
     candidate.add_argument(
@@ -236,6 +241,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                     traces=args.traces,
                     events_per_trace=args.events_per_trace,
                     max_minimize_runs=args.max_minimize_runs,
+                    verify_snapshots=args.verify_snapshots,
                 )
                 _emit(
                     campaign.to_dict(),
@@ -268,6 +274,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                     _candidate_factory(args),
                     config=BookReplayConfig(args.profile),
                     max_runs=args.max_runs,
+                    verify_snapshots=args.verify_snapshots,
                     trace_name=str(events_path),
                 )
                 _emit(
@@ -283,6 +290,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 load_book_replay_events(str(events_path)),
                 _candidate_factory(args),
                 config=BookReplayConfig(args.profile),
+                verify_snapshots=args.verify_snapshots,
                 trace_name=str(events_path),
             )
             _emit(report.to_dict(), args.output, outputs)
