@@ -119,6 +119,10 @@ Use `--at-event 0` for the initial book or omit the option for the final
 state. The runner validates the whole file. Its `tracebook.book-replay.inspection`
 JSON includes the whole-trace digest, prefix digest, operation and rejection
 counts, prefix coverage, selected observation and reference queues.
+Add `--explain` to see the selected order's one-based queue position
+within its price level before and after a delta. For a probe, the explanation
+lists each resting order, available and filled quantities, the unfilled
+remainder and whether the walk filled, reached the limit or exhausted depth.
 An inspection makes no claim about a candidate. Save it with `--output`.
 
 Run an external adapter:

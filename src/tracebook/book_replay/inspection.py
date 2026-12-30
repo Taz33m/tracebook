@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from decimal import Decimal
 from typing import Iterable, Optional
 
 from .campaign import measure_book_replay_coverage
@@ -11,15 +12,74 @@ from .model import (
     BookReplayConfig,
     BookReplayError,
     BookReplayEvent,
+    BookReplayObservation,
+    BookReplayState,
+    _quantity_context,
+    canonical_decimal,
     trace_sha256,
 )
 from .reference import ReferenceBookReplayAdapter
+
+
+def _position(state: BookReplayState, event: BookReplayEvent) -> Optional[dict]:
+    for book in state.books:
+        if book.symbol != event.symbol:
+            continue
+        for side, orders in (("BUY", book.bids), ("SELL", book.asks)):
+            positions: Counter[str] = Counter()
+            for order in orders:
+                positions[order.price] += 1
+                if order.order_id == event.order_id:
+                    return {**order.to_dict(), "side": side, "position": positions[order.price]}
+    return None
+
+
+def _explain(
+    event: BookReplayEvent,
+    before: BookReplayState,
+    after: BookReplayState,
+    observation: BookReplayObservation,
+) -> dict:
+    if event.op != "probe":
+        previous, current = _position(before, event), _position(after, event)
+        effect = {"add": "appended", "delete": "removed"}.get(event.op, "retained")
+        if observation.outcome.status == "rejected":
+            effect = "rejected"
+        elif previous and current and any(previous[k] != current[k] for k in ("price", "side")):
+            effect = "requeued"
+        return {"effect": effect, "before": previous, "after": current}
+    book = next((book for book in before.books if book.symbol == event.symbol), None)
+    resting = () if book is None else (book.asks if event.side == "BUY" else book.bids)
+    remaining = Decimal(event.quantity or "0")
+    segments = []
+    for order, fill in zip(resting, observation.fills):
+        quantity = Decimal(fill.quantity)
+        remaining = _quantity_context(remaining, quantity).subtract(remaining, quantity)
+        segments.append(
+            {
+                **fill.to_dict(),
+                "order_id": order.order_id,
+                "available": order.quantity,
+                "partial": quantity < Decimal(order.quantity),
+            }
+        )
+    return {
+        "effect": "probe",
+        "segments": segments,
+        "unfilled": canonical_decimal(remaining),
+        "stop": (
+            "filled"
+            if not remaining
+            else ("limit" if len(resting) > len(segments) else "exhausted")
+        ),
+    }
 
 
 def inspect_book_replay(
     events: Iterable[BookReplayEvent],
     *,
     at_event: Optional[int] = None,
+    explain: bool = False,
     trace_name: Optional[str] = None,
 ) -> dict:
     """Build a reference-only JSON inspection, including the full and prefix digests."""
@@ -35,8 +95,11 @@ def inspect_book_replay(
     config = BookReplayConfig()
     reference = ReferenceBookReplayAdapter(config)
     observation = None
+    before = None
     try:
         for index, event in enumerate(prefix, 1):
+            if explain and index == stop:
+                before = reference.snapshot()
             observation = reference.apply(event, index)
             operations[event.op] += 1
             if observation.outcome.reason is not None:
@@ -46,6 +109,11 @@ def inspect_book_replay(
         reference.close()
 
     return {
+        **(
+            {"explanation": _explain(prefix[-1], before, state, observation)}
+            if before is not None and observation is not None
+            else {}
+        ),
         "artifact_type": "tracebook.book-replay.inspection",
         "schema_version": ARTIFACT_SCHEMA_VERSION,
         "config": config.to_dict(),
