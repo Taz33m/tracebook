@@ -28,7 +28,7 @@ def _object(item: object, keys: set[str]) -> dict:
     return item
 
 
-def _variant(item: dict) -> Variant:
+def _variant(item: dict, identifiers: tuple[str, ...], selector: FieldPath) -> Variant:
     op = item.get("op")
     if not isinstance(op, str) or op not in OPERATIONS:
         raise RecordingError(f"choose op from {', '.join(OPERATIONS)}")
@@ -47,7 +47,11 @@ def _variant(item: dict) -> Variant:
     sources: dict[FieldPath, str] = {}
     for field, path in fields.items():
         try:
+            if field in identifiers and isinstance(path, dict) and "constant" in path:
+                raise RecordingError("first_seen cannot use a constant")
             binding = bind(field, path)
+            if field in identifiers and binding.path == selector:
+                raise RecordingError("first_seen cannot use operation_field")
             bindings[field] = binding
             if binding.path is not None:
                 if binding.path in sources:
@@ -125,16 +129,8 @@ def compile_mapping(mapping: object, input_format: str) -> Plan:
             code = label(item.get("value"))
             if code in variants:
                 raise RecordingError("duplicate operation code")
-            variants[code] = _variant(item)
-            for field in identifiers:
-                link = variants[code].fields.get(field)
-                if link is None:
-                    continue
-                if link.path is None:
-                    raise RecordingError(f"fields.{field}: first_seen cannot use a constant")
-                if link.path == selector:
-                    raise RecordingError(f"fields.{field}: first_seen cannot use operation_field")
-                unused.discard(field)
+            variants[code] = _variant(item, identifiers, selector)
+            unused.difference_update(variants[code].fields)
             if input_format in CSV_DELIMITERS:
                 columns.update(_csv_columns(code, variants[code]))
         except RecordingError as exc:
