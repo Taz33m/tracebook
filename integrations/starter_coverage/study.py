@@ -73,3 +73,43 @@ def measure(checks: tuple[Check, ...], factory: AdapterFactory) -> dict:
         excluded=list(EXCLUDED),
         evidence=evidence,
     )
+
+
+def compare_sets(factory: AdapterFactory) -> dict:
+    """Run each input once per control, then score three overlapping selections."""
+    from hashlib import sha256
+
+    from tracebook.scaffold.checks import cases
+
+    from .holdout import challenges
+
+    standard = cases()
+    combined = cases(extended=True)
+    independent = challenges()
+    inputs = combined + independent
+    measured = measure(inputs, factory)
+    evidence = measured["evidence"]
+    groups = {}
+    for label, caseset in (
+        ("default", standard),
+        ("extended", combined),
+        ("holdout", independent),
+    ):
+        selected = [check.name for check in caseset]
+        visible = {fault: rows.keys() & selected for fault, rows in evidence.items()}
+        groups[label] = dict(
+            cases=selected,
+            events=sum(len(c.events) for c in caseset),
+            binding=_score(BINDING, visible),
+            runtime=_score(RUNTIME, visible),
+        )
+    return dict(
+        artifact_type="tracebook.starter.control_study",
+        schema_version=1,
+        engine=measured["engine"],
+        config=ConformanceConfig().to_dict(),
+        groups=groups,
+        canonical_trace_sha256={c.name: sha256(c.encode()).hexdigest() for c in inputs},
+        excluded=measured["excluded"],
+        evidence=evidence,
+    )
