@@ -37,8 +37,9 @@ tracebook doctor . --only limit --candidate ./adapter
 tracebook doctor . --candidate ./adapter
 ```
 
-For C++, install the build dependency in your active environment and compile
-the bridge after editing the header.
+For C++, install CPython development headers and a C++17 compiler on
+Linux or macOS. Run these commands inside the generated directory after
+editing the header.
 
 ```sh
 python -m pip install -r requirements.txt
@@ -139,7 +140,7 @@ It does not certify a profile.
 
 | Engine and pin | Native file lines | Starter checks | Additional evidence |
 | --- | ---: | ---: | --- |
-| [Liquibook c2bc8e65](../integrations/scaffold_cpp/liquibook.hpp) | 129 | 7/8 | [Three orders](scaffold-cpp.md#reproduce-a-real-queue-difference) show a partial reduction moving the first bid behind the second. |
+| [Liquibook c2bc8e65](../integrations/scaffold_cpp/liquibook.hpp) | 129 | 7/8 | [Three-event sequence](scaffold-cpp.md#reproduce-a-real-queue-difference) shows a partial reduction moving the first bid behind the second. |
 | [PythonMatchingEngine f9415029](../integrations/scaffold_python/engine.py) | 133 | 7/8 | 13 compatible events matched. The tick grid differed. |
 | [gocronx/matcher b8d48356](../integrations/scaffold_rust/engine.rs) | 122 | 8/8 | Two offline builds matched 5,000 generated limit events each. |
 | [orderbook-rs 0.12.0](../integrations/scaffold_rust/orderbook.rs) | 163 | 8/8 | Zero ticks required an explicit precheck. [Inspect the tradeoff](scaffold-rust.md#compare-two-native-translations). |
