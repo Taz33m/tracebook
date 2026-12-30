@@ -1,6 +1,7 @@
 """Compile this starter for Java 17 without a build tool or a network request."""
 
 import argparse
+import json
 import os
 from pathlib import Path
 import shutil
@@ -8,8 +9,7 @@ import subprocess
 import tempfile
 from zipfile import ZipFile, ZipInfo
 
-ROOT = Path(__file__).resolve().parent
-JAR = ROOT / "adapter.jar"
+from _project import JAR, RECORD, ROOT, inputs
 
 
 def main():
@@ -27,6 +27,7 @@ def main():
     if not compiler:
         parser.error("install JDK 17 or newer and set JAVA_HOME to its root")
 
+    before = inputs()
     sources = sorted(ROOT.glob("*.java"))
     for path in args.sources:
         files = sorted(path.resolve().rglob("*.java"))
@@ -50,8 +51,11 @@ def main():
             *sources,
         ]
         subprocess.run(command, check=True)
+        if before != inputs():
+            parser.error("Java inputs changed during compilation, rerun python build.py")
         archive = Path(scratch) / JAR.name
         with ZipFile(archive, "w") as jar:
+            jar.writestr(ZipInfo(RECORD), json.dumps({"inputs": before}, sort_keys=True))
             for file in sorted(classes.rglob("*.class")):
                 jar.writestr(ZipInfo(file.relative_to(classes).as_posix()), file.read_bytes())
         archive.replace(JAR)

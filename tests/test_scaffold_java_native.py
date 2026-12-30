@@ -280,3 +280,22 @@ def test_pinned_coralme_passes_native_and_process_checks(coralme):
     assert report["engine"]["name"] == "CoralME (starter)"
     assert report["engine"]["version"] == "1.11.7"
     assert report["passed"] == len(report["checks"]), report
+
+
+@pytest.mark.parametrize("change", ["edit", "remove", "add", "corrupt"])
+def test_stale_java_translations_fail_before_handshake(starter, tmp_path, change):
+    root = project(tmp_path)
+    archive = root / "adapter.jar"
+    archive.write_bytes((starter / archive.name).read_bytes())
+    source = root / "Engine.java"
+    if change == "edit":
+        source.write_bytes(source.read_bytes() + b"\n// new translation\n")
+    elif change == "remove":
+        source.unlink()
+    elif change == "add":
+        (root / "Translate.java").write_text("package starter; class Translate {}")
+    else:
+        archive.write_bytes(b"not a jar")
+    (error,) = session(root, HELLO)
+    assert error["code"] == "ADAPTER_ERROR"
+    assert "rerun python build.py" in error["message"]
