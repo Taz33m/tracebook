@@ -12,6 +12,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Dict, Iterable, Mapping, Optional, Tuple
 
+from ..events.market_replay import _unique_fields
 from .campaign import (
     CAMPAIGN_GENERATOR_VERSION,
     _validated_campaign_parameters,
@@ -60,13 +61,16 @@ def _json_bytes(payload: Mapping[str, Any]) -> bytes:
 
 
 def _content_id(payload: Mapping[str, Any]) -> str:
-    encoded = json.dumps(
-        payload,
-        sort_keys=True,
-        separators=(",", ":"),
-        ensure_ascii=False,
-        allow_nan=False,
-    ).encode("utf-8")
+    try:
+        encoded = json.dumps(
+            payload,
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+            allow_nan=False,
+        ).encode("utf-8")
+    except (ValueError, RecursionError) as exc:
+        raise ConformanceError(f"evidence is not valid UTF-8 JSON: {exc}") from exc
     return "sha256:" + hashlib.sha256(encoded).hexdigest()
 
 
@@ -77,14 +81,9 @@ def _required_text(value: Any, field_name: str) -> str:
 
 
 def _sha256_id(value: Any, field_name: str) -> str:
-    text = _required_text(value, field_name)
-    if len(text) != 71 or not text.startswith("sha256:"):
+    if not isinstance(value, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", value):
         raise ConformanceError(f"{field_name} must be a SHA-256 identifier")
-    try:
-        int(text.removeprefix("sha256:"), 16)
-    except ValueError as exc:
-        raise ConformanceError(f"{field_name} must be a SHA-256 identifier") from exc
-    return text
+    return value
 
 
 def _safe_relative_path(value: Any, field_name: str) -> Path:
@@ -303,10 +302,12 @@ def prepare_evidence_workspace(
         raise
 
 
-def _load_json_object(path: Path, description: str) -> dict:
+def _load_json_object(path: Path, description: str, *, contents: bytes | None = None) -> dict:
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        if contents is None:
+            contents = path.read_bytes()
+        payload = json.loads(contents.decode("utf-8"), object_pairs_hook=_unique_fields)
+    except (OSError, ValueError, RecursionError) as exc:
         raise ConformanceError(f"could not read {description} {path}: {exc}") from exc
     if not isinstance(payload, dict):
         raise ConformanceError(f"{description} must be a JSON object: {path}")
@@ -324,9 +325,9 @@ def load_evidence_plan(path: str | Path) -> Tuple[Path, dict]:
     plan = _load_json_object(plan_path, "evidence plan")
     if plan.get("artifact_type") != "tracebook.conformance.evidence-plan":
         raise ConformanceError("evidence plan has the wrong artifact_type")
-    if plan.get("schema_version") != EVIDENCE_PLAN_VERSION:
+    if first_difference(EVIDENCE_PLAN_VERSION, plan.get("schema_version")) is not None:
         raise ConformanceError("evidence plan has an unsupported schema_version")
-    plan_id = _required_text(plan.get("plan_id"), "plan_id")
+    plan_id = _sha256_id(plan.get("plan_id"), "plan_id")
     unsigned = dict(plan)
     del unsigned["plan_id"]
     if plan_id != _content_id(unsigned):
@@ -336,6 +337,8 @@ def load_evidence_plan(path: str | Path) -> Tuple[Path, dict]:
         raise ConformanceError("evidence plan candidate must be an object")
     pinned_candidate = PinnedCandidateIdentity.from_dict(candidate)
     _sha256_id(pinned_candidate.snapshot_id, "candidate.snapshot_id")
+    if candidate != pinned_candidate.to_dict():
+        raise ConformanceError("evidence plan candidate identity is not canonical")
     qualification = plan.get("qualification")
     if not isinstance(qualification, dict):
         raise ConformanceError("evidence plan qualification must be an object")
@@ -351,7 +354,7 @@ def load_evidence_plan(path: str | Path) -> Tuple[Path, dict]:
         "fixed_cases": list(qualification_case_names(selected_profile)),
         "capabilities": list(selected_profile.capabilities),
     }
-    if qualification != expected_qualification:
+    if first_difference(expected_qualification, qualification) is not None:
         raise ConformanceError("evidence plan qualification contract is not canonical")
     runs = plan.get("runs")
     expected_runs = [
@@ -710,7 +713,9 @@ def _verify_loaded_plan(plan_path: Path, plan: dict, expected_revision: Optional
         )
         bundle_record, contents = _bundle_record(qualification_dir)
         qualification = _load_json_object(
-            qualification_dir / "qualification.json", f"{run_id} qualification"
+            qualification_dir / "qualification.json",
+            f"{run_id} qualification",
+            contents=contents["qualification.json"],
         )
         suite = qualification.get("suite")
         campaign_payload = qualification.get("campaign")
