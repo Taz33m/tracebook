@@ -103,3 +103,19 @@ def test_pinned_header_must_reach_the_compiler_dependencies(headers, tmp_path):
     depfile.write_text(f"bridge.o: main.cpp {escaped}.old\n")
     with pytest.raises(ValueError, match="did not include"):
         source.check_build(depfile)
+
+
+def test_mislabeled_liquibook_source_cannot_build_a_trial(tmp_path, monkeypatch):
+    from integrations.scaffold_cpp import trial
+
+    destination = tmp_path / "stage"
+    monkeypatch.setattr(trial.shutil, "which", lambda command: command)
+    monkeypatch.setattr(trial.subprocess, "check_output", lambda *args, **kwargs: "wrong")
+    with pytest.raises(ValueError, match="revision"):
+        trial.compile_trial(tmp_path, destination)
+    monkeypatch.setattr(trial.subprocess, "check_output", lambda *args, **kwargs: trial.REVISION)
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src/order_book.h").write_bytes(b"stale")
+    with pytest.raises(ValueError, match="snapshot"):
+        trial.compile_trial(tmp_path, destination)
+    assert not destination.exists()

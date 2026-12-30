@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from integrations.scaffold_cpp import trial
 from tracebook.scaffold.cpp import render
 
 PROJECT = Path(__file__).resolve().parents[1] / "src/tracebook/scaffold/cpp/project"
@@ -243,41 +244,21 @@ def test_local_checks_detect_implemented_but_invalid_submission(rejecting):
     assert "INVALID_ORDER" in result.stderr
 
 
-REVISION = "c2bc8e6541e49c598a66f4b24fb740e8193816b8"
-SNAPSHOT = "sha256:6d18d9c2b57f96673c2c3e54483a6fb183d02f0a39a6d15a7f72d4b6794507ba"
-
-
 @pytest.fixture(scope="module")
 def liquibook(tmp_path_factory):
     checkout = os.environ.get("TRACEBOOK_LIQUIBOOK_CHECKOUT")
     if not checkout:
         pytest.skip("set TRACEBOOK_LIQUIBOOK_CHECKOUT for the pinned C++ trial")
-    include = Path(checkout).resolve() / "src"
-    from tracebook.conformance.evidence import candidate_snapshot_id
-
-    assert candidate_snapshot_id(include) == SNAPSHOT
-    root = project(tmp_path_factory.mktemp("cpp Liquibook"))
-    translation = Path(__file__).resolve().parents[1] / "integrations/scaffold_cpp/liquibook.hpp"
-    (root / "engine.hpp").write_bytes(translation.read_bytes())
-    build(root, "--pin-headers", include, "book/order_book.h", REVISION, SNAPSHOT)
-    assert candidate_snapshot_id(include) == SNAPSHOT
-    return root
+    return trial.compile_trial(Path(checkout), tmp_path_factory.mktemp("native") / "C++ trial")
 
 
 def test_liquibook_public_replace_loses_priority_on_partial_reduction(liquibook):
-    from tracebook.conformance import ExternalProcessAdapterFactory
-    from tracebook.scaffold.checks import fixtures
     from tracebook.scaffold.doctor import diagnose
 
-    for path, content in fixtures().items():
-        file = liquibook / path
-        file.parent.mkdir(exist_ok=True)
-        file.write_bytes(content)
-    factory = ExternalProcessAdapterFactory([sys.executable, str(liquibook / "adapter.py")])
-    report = diagnose(liquibook, factory)
-    assert report["engine"]["version"] == REVISION[:12]
-    assert report["engine"]["revision"] == REVISION
-    assert report["engine"]["snapshot_id"] == SNAPSHOT
+    report = diagnose(liquibook, trial.factory(liquibook))
+    assert report["engine"]["version"] == trial.REVISION[:12]
+    assert report["engine"]["revision"] == trial.REVISION
+    assert report["engine"]["snapshot_id"] == trial.SNAPSHOT
     assert not report["errors"]
     (difference,) = [row for row in report["checks"] if row["status"] != "pass"]
     assert difference["name"] == "reduce"
@@ -328,7 +309,7 @@ def test_compiler_must_actually_read_the_pinned_header(tmp_path, starter):
             "--pin-headers",
             engine,
             "unused.hpp",
-            REVISION,
+            trial.REVISION,
             candidate_snapshot_id(engine),
         ],
         cwd=root,
