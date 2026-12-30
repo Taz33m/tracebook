@@ -103,6 +103,9 @@ def _build_parser() -> argparse.ArgumentParser:
     minimize.add_argument("--output")
     minimize.add_argument("--max-runs", type=int, default=100)
     minimize.add_argument("--profile", choices=[PROFILE_NAME], default=PROFILE_NAME)
+    minimize.add_argument(
+        "--control-cmd", help="Keep only reductions where this baseline conforms."
+    )
     _add_candidate_arguments(minimize)
 
     campaign = commands.add_parser(
@@ -310,6 +313,9 @@ def main(argv: Optional[List[str]] = None) -> int:
                     _candidate_factory(args),
                     config=BookReplayConfig(args.profile),
                     max_runs=args.max_runs,
+                    control_factory=(
+                        _control_factory(args) if args.control_cmd is not None else None
+                    ),
                     verify_snapshots=args.verify_snapshots,
                     trace_name=str(events_path),
                 )

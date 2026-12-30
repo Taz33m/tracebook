@@ -192,6 +192,13 @@ failures, different failures and agreement by both mirrors. Exit code 0
 means the candidate conforms, 1 means it diverges, and 2 means either
 session had an operational failure. An operational failure takes precedence.
 
+For `minimize --control-cmd`, the candidate must show a semantic failure
+and the control must pass both the complete input and its failing prefix.
+Only trials preserving the candidate failure and passing the control can
+replace the reduction. The report records both control runs on the source
+and reduced inputs and the total `control_runs`. The candidate budget counts
+candidate sessions. A control protocol failure or metadata change aborts.
+
 ## Generated Campaigns And Reduction
 
 The v1 generator uses a specified SplitMix64 stream rather than Python's
