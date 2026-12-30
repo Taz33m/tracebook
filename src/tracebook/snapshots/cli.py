@@ -150,6 +150,6 @@ def run(args: argparse.Namespace) -> int:
     )
     for kind in ("fills", "outcomes"):
         if files := getattr(args, kind):
-            report = with_log(report, kind, *files)
+            report = with_log(report, kind, *files, symbol=args.symbol)
     print(json.dumps(report, indent=2) if args.json else describe(report, args.limit))
     return int(not report["matches"])
