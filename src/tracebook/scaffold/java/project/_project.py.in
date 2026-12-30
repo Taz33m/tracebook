@@ -92,8 +92,14 @@ def read_build():
             metadata = json.loads(archive.read(RECORD))
             if not isinstance(metadata, dict):
                 raise ValueError("invalid build record")
-            if "revision" in metadata or "snapshot_id" in metadata:
-                if not re.fullmatch("[0-9a-f]{40}|[0-9a-f]{64}", metadata.get("revision", "")):
+            if {"revision", "snapshot_id", "revision_provenance"}.intersection(metadata):
+                provenance = metadata.get("revision_provenance")
+                if provenance == "snapshot_only":
+                    if "revision" in metadata:
+                        raise ValueError("unverified revision")
+                elif provenance not in ("git", "declared") or not re.fullmatch(
+                    "[0-9a-f]{40}|[0-9a-f]{64}", metadata.get("revision", "")
+                ):
                     raise ValueError("invalid revision")
                 if not re.fullmatch("sha256:[0-9a-f]{64}", metadata.get("snapshot_id", "")):
                     raise ValueError("invalid snapshot")

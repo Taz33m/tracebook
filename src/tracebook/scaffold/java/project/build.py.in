@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 from zipfile import ZipFile, ZipInfo
 
@@ -49,8 +50,14 @@ def build(args, work):
     if args.pin_sources:
         from _pin import Pin
 
-        pin = Pin(*args.pin_sources)
-        record.update(revision=pin.revision, snapshot_id=pin.snapshot)
+        pin = Pin(*args.pin_sources, declared=args.declared_revision)
+        record.update(snapshot_id=pin.snapshot, revision_provenance=pin.provenance)
+        if pin.provenance == "snapshot_only":
+            print("No Git checkout. Omitting unverified revision from identity.", file=sys.stderr)
+        else:
+            record["revision"] = pin.revision
+            if pin.provenance == "declared":
+                print("Using caller-declared revision without Git verification.", file=sys.stderr)
 
     additional = [path for directory in args.sources for path in sources(directory)]
     groups = []
@@ -108,7 +115,14 @@ def main():
         metavar=("ROOT", "CLASS", "REVISION", "SNAPSHOT"),
         help="Verify an engine source tree and require a direct bytecode dependency on CLASS.",
     )
+    parser.add_argument(
+        "--declared-revision",
+        action="store_true",
+        help="Report a caller-verified revision for an offline --pin-sources export.",
+    )
     args = parser.parse_args()
+    if args.declared_revision and not args.pin_sources:
+        parser.error("--declared-revision requires --pin-sources")
     try:
         # A new pin can leave the local adapter files unchanged. Never serve
         # an older archive after a failed request for a different engine.
