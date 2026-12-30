@@ -1,20 +1,13 @@
 """Reuse the shared argument builder and process factory at the public command boundary."""
 
-import argparse
 import json
 import sys
 
-import pytest
-
-from tracebook.conformance.cli import _add_candidate_arguments, _candidate_factory
-from tracebook.scaffold import depth
+from tracebook.conformance.cli import main
 
 
 def invoke(*args):
-    parser = argparse.ArgumentParser()
-    _add_candidate_arguments(depth.register(parser.add_subparsers(dest="command")))
-    parsed = parser.parse_args(["probe-depth", *map(str, args)])
-    return depth.run(parsed, _candidate_factory(parsed))
+    return main(["probe-depth", *map(str, args)])
 
 
 CONTROL = ("--candidate", sys.executable, "-m", "integrations.adapter_depth.control")
@@ -47,11 +40,11 @@ def test_command_reports_operational_failure_and_no_trace_for_failed_start(tmp_p
     assert not target.exists()
 
 
-def test_command_validates_destination_before_creating_a_process(tmp_path):
+def test_command_validates_destination_before_creating_a_process(tmp_path, capsys):
     marker = tmp_path / "started"
     output = tmp_path / "exists.ndjson"
     output.touch()
-    with pytest.raises(ValueError, match="already exists"):
+    assert (
         invoke(
             "--save-trace",
             output,
@@ -61,6 +54,9 @@ def test_command_validates_destination_before_creating_a_process(tmp_path):
             "import pathlib,sys; pathlib.Path(sys.argv[1]).touch()",
             marker,
         )
+        == 2
+    )
+    assert "already exists" in capsys.readouterr().err
     assert not marker.exists()
 
 
