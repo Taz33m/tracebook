@@ -27,6 +27,7 @@ func TestSupportNormalizedEvents(t *testing.T) {
 
 func TestSupportMalformedEvents(t *testing.T) {
 	for _, bad := range []string{
+		`{"op":"cancel","symbol":"X","order_id":18446744073709551616}`,
 		`{"op":"new","symbol":"X","order_id":1,"side":"BUY","quantity":1}`,
 		`{"op":"new","symbol":"X","order_id":1,"side":"BID","quantity":1,"price":1}`,
 		`{"op":"cancel","symbol":"X","order_id":1.0}`,

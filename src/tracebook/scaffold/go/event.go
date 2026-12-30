@@ -13,7 +13,7 @@ const AnonymousOwner int64 = -1
 // omitted. A supplied "0" is a change request that can be rejected by the engine.
 type Event struct {
 	Op, Symbol      string
-	OrderID         int64
+	OrderID         uint64
 	Side, OrderType string
 	Price, Quantity json.Number
 	Owner           int64
@@ -34,7 +34,7 @@ func parseEvent(raw []byte) (Event, error) {
 		return Event{}, errors.New("symbol must be nonempty and trimmed")
 	}
 	if e.Op != "clear" && e.OrderID <= 0 {
-		return Event{}, errors.New("order_id must be a positive int64")
+		return Event{}, errors.New("order_id must be a positive uint64")
 	}
 	if e.Side != "" && e.Side != "BUY" && e.Side != "SELL" {
 		return Event{}, errors.New("side must be BUY or SELL")

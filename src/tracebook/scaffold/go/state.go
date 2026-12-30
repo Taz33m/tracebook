@@ -9,14 +9,14 @@ import (
 
 // Keep JSON fields in lexicographic order for state hashing.
 type Resting struct {
-	OrderID           int64  `json:"order_id"`
+	OrderID           uint64 `json:"order_id"`
 	OrderType         string `json:"order_type"`
 	Owner             int64  `json:"owner"`
 	Price             string `json:"price"`
 	RemainingQuantity string `json:"remaining_quantity"`
 }
 
-func Limit(id, owner int64, price, remaining string) Resting {
+func Limit(id uint64, owner int64, price, remaining string) Resting {
 	return Resting{OrderID: id, Owner: owner, OrderType: "LIMIT", Price: price, RemainingQuantity: remaining}
 }
 
@@ -53,7 +53,7 @@ func newState(books []Book) (bookState, error) {
 		if b.Asks == nil {
 			b.Asks = []Resting{}
 		}
-		seen := make(map[int64]bool)
+		seen := make(map[uint64]bool)
 		for _, side := range [][]Resting{b.Bids, b.Asks} {
 			for _, order := range side {
 				id := order.OrderID
