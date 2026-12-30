@@ -8,6 +8,9 @@ on:
       - "integrations/orderbook_rs/src/**"
       - "integrations/rust_protocol/**"
       - "integrations/intrepid_orderbook/**"
+      - "src/tracebook/__init__.py"
+      - "src/tracebook/_version.py"
+      - "src/tracebook/_paths.py"
       - "src/tracebook/conformance/**"
       - "src/tracebook/core/**"
       - "src/tracebook/events/**"
@@ -20,7 +23,7 @@ permissions:
 jobs:
   replay:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     env:
       HARNESS: integrations/regression_pairs
     steps:
@@ -39,9 +42,9 @@ jobs:
       - name: Reproduce the matrix and check every deletion
         run: |
           python "$HARNESS/benchmark.py" "$RUNNER_TEMP/engines" \
-            --traces "$RUNNER_TEMP/inputs" > "$RUNNER_TEMP/results.csv"
+            --traces "$RUNNER_TEMP/cases/inputs" > "$RUNNER_TEMP/results.csv"
           diff -u "$HARNESS/results.csv" "$RUNNER_TEMP/results.csv"
-          cmp "$HARNESS/masked.jsonl" "$RUNNER_TEMP/inputs/fok-masked-CANCEL_RESTING-buy-1.jsonl"
+          cmp "$HARNESS/masked.jsonl" "$RUNNER_TEMP/cases/inputs/fok-masked-CANCEL_RESTING-buy-1.jsonl"
       - name: Replay the published two-order witness through the CLI
         run: |
           tracebook-conformance minimize "$HARNESS/masked.jsonl" \

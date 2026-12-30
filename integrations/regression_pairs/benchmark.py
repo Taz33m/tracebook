@@ -127,7 +127,7 @@ def main():
     )
     args = parser.parse_args()
     if args.traces:
-        args.traces.mkdir()
+        args.traces.mkdir(parents=True)
     pairs = [line.split() for line in (HERE / "revisions.txt").read_text().splitlines()]
     writer = csv.DictWriter(
         sys.stdout,

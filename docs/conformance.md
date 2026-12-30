@@ -108,7 +108,7 @@ being treated as a harmless non-reproducing subset.
 
 ### Compare against a passing control
 
-Add `--control-cmd "./fixed-adapter --config adapter.toml"` before
+Add `--control-cmd ./fixed-adapter` before
 `--candidate` in the minimization command. Both commands run with the same
 matching configuration. The control must pass on the original trace and
 the failing prefix, including its final snapshot. If either fails, the

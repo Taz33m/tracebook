@@ -7,7 +7,6 @@ publish = false
 [features]
 default = ["current"]
 current = []
-historical-issue-88 = []
 legacy-api = []
 
 [dependencies]
@@ -17,3 +16,8 @@ uuid = { version = "1.24", features = ["v5"] }
 rust_decimal = "1.39"
 serde_json = { version = "1.0", features = ["arbitrary_precision"] }
 tracebook-conformance-protocol = { path = "../rust_protocol" }
+
+# The shared adapter checks for the separate issue 88 build. This
+# harness only targets the two more recent pricelevel APIs.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("historical-issue-88"))'] }
