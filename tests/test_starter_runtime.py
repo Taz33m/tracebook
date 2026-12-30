@@ -41,3 +41,15 @@ def test_invalid_results_are_never_success(bad):
 
     with pytest.raises((TypeError, ValueError), match="new"):
         Native(ConformanceConfig()).apply(cases()[0].events[0], 1)
+
+
+def test_native_units_round_only_quantities_at_the_output_boundary():
+    from decimal import Decimal
+
+    engine = Binding(ConformanceConfig(quantity_decimal_places=2))
+    order = engine.resting(5, 19, "1.123456789", Decimal("1.125"))
+    trade = engine.fill("X", 5, 6, Decimal("1.123456789"), "1.135")
+    assert order.price == trade.price == "1.123456789"
+    assert order.remaining_quantity == "1.12" and trade.quantity == "1.14"
+    with pytest.raises(ValueError):
+        engine.fill("X", 1, 2, "1", "0.001")
