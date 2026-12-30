@@ -1,5 +1,6 @@
 """Compile and exercise the generated Java starter with JDK 17 or later."""
 
+import json
 import os
 import subprocess
 import sys
@@ -141,3 +142,57 @@ def test_compilation_failure_preserves_the_previous_archive(tmp_path, starter):
     result = build(root, check=False)
     assert result.returncode and "Engine.java" in result.stderr
     assert (root / "adapter.jar").read_bytes() == saved
+
+
+HELLO = {"type": "hello", "protocol": "tracebook.conformance", "protocol_version": 1}
+
+
+def session(root, *frames, status=2):
+    process = subprocess.run(
+        [sys.executable, "adapter.py"],
+        cwd=root,
+        input="".join(json.dumps(row) + "\n" for row in frames),
+        text=True,
+        capture_output=True,
+        timeout=20,
+    )
+    assert process.returncode == status, process
+    return [json.loads(line) for line in process.stdout.splitlines()]
+
+
+def command(op, **options):
+    return {"type": "event", "index": 1, "event": dict(op=op, symbol="ABC", **options)}
+
+
+def test_java_binding_reuses_protocol_and_validates_before_jvm(tmp_path, starter):
+    (error,) = session(project(tmp_path), dict(HELLO, protocol_version=2))
+    assert error["code"] == "PROTOCOL_ERROR"
+    (error,) = session(tmp_path, HELLO)
+    assert error["code"] == "ADAPTER_ERROR" and "run python build.py" in error["message"]
+    ready, state, complete = session(
+        starter,
+        HELLO,
+        {"type": "snapshot", "index": 0},
+        {"type": "finish", "event_count": 0},
+        status=0,
+    )
+    assert ready["engine"] == {"name": "unbound", "version": "development", "language": "Java"}
+    assert state["state"] == {"books": []}
+    assert complete == {"type": "complete", "event_count": 0}
+
+
+@pytest.mark.parametrize(
+    ("request_frame", "hook"),
+    [
+        (command("new", order_id=1, side="BUY", price=100, quantity=4, timestamp_ns=5), "submit"),
+        (command("cancel", order_id=7), "cancel"),
+        (command("reduce", order_id=3, quantity=0.25), "reduce"),
+        (command("replace", order_id=3, price=0), "replace"),
+        (command("replace", order_id=3, quantity=0.75), "replace"),
+        (command("clear"), "clear"),
+    ],
+)
+def test_unbound_hooks_always_return_actionable_errors(starter, request_frame, hook):
+    _, error = session(starter, HELLO, request_frame)
+    assert error["code"] == "ADAPTER_ERROR"
+    assert f"Engine.java: implement {hook}" in error["message"]
