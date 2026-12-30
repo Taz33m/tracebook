@@ -23,6 +23,7 @@ from .campaign import (
 )
 from .compare import ReplayStep, run_conformance
 from .evidence import prepare_evidence_workspace, write_evidence_manifest
+from . import evidence_diff
 from .external import AdapterProtocolError, ExternalProcessAdapterFactory
 from .exit_codes import exit_code_for_artifact
 from .fifo_proof import run_fifo_proof
@@ -281,6 +282,7 @@ def _build_parser() -> argparse.ArgumentParser:
     _add_config_arguments(reproduce)
     _add_candidate_arguments(reproduce)
 
+    evidence_diff.register_subcommand(commands)
     evidence_init = commands.add_parser(
         "evidence-init",
         help="Create two clean roots for a captured qualification pair.",
@@ -416,6 +418,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(f"Suite id: {suite.suite_id}")
             print(f"Cases: {len(suite.cases)}")
             return 0
+        if args.command == "evidence-diff":
+            return evidence_diff.handle_command(args)
         if args.command == "evidence-init":
             plan_path = prepare_evidence_workspace(
                 args.candidate_source,
