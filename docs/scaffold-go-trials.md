@@ -76,3 +76,76 @@ Each reduced case reproduces the price difference and passes with
 Intrepid. The tests also exercise partial fills, price-only replacements
 after reduction, maximum uint64 source IDs and invalid replacements.
 Results are limited to these pins, configurations and traces.
+
+## Count the code
+
+These counts include comments and blanks after `gofmt`. The
+[Intrepid translation](../integrations/scaffold_go/engine.go)
+had 193 lines at revision `b2bd212a`. Each current trial replaces only
+the generated `engine.go` and pins its module dependencies.
+
+| Go source | Lines |
+| --- | ---: |
+| Intrepid translation | 112 |
+| Crypton translation, including all callbacks | 170 |
+| Shared FIFO support in `command.go`, `fifo.go` and `queue.go` | 285 |
+| Other shared runtime support | 884 |
+| Generated tests, including 245 FIFO helper test lines | 861 |
+| Crypton-specific checks | 44 |
+| Shared Go benchmark | 65 |
+
+A generated project with Intrepid has 1,281 runtime Go lines. With
+Crypton it has 1,339. The shorter Intrepid translation moves work into
+shared code and increases total runtime source. Counts exclude module
+files, upstream libraries, Python tooling and documentation. This was
+an agent-run local exercise. The second engine used a different API
+and helped shape the interface. There was no independent timed study
+of a new developer.
+
+## Reproduce the observation benchmark
+
+[Cache both module graphs](scaffold-go.md#repeat-the-trials) first.
+Run the [benchmark driver](../integrations/scaffold_go/benchmark.py) with
+the checkout's Tracebook installed. Omit `--before` when the earlier
+revision is unavailable. Use only trusted local Go code.
+
+```sh
+d="$(mktemp -d)"
+git show b2bd212a:integrations/scaffold_go/engine.go > "$d/before.go"
+python integrations/scaffold_go/benchmark.py --before "$d/before.go"
+```
+
+The [benchmark](../integrations/scaffold_go/benchmark_test.go) seeds
+one symbol and alternates the replacement size of order 1 between
+two and one whole units (2,000,000 and 1,000,000 native lots). It requires an applied
+result each time and checks the final order, quantity, owner, count and
+position. Each timed operation includes native mutation, live
+observation, validation, state digest, response encoding to a buffer
+and the status check. Setup, final assertions, JSON input parsing,
+process startup, pipe I/O and Python replay are outside the timer.
+
+The table shows medians of five 200 ms Go benchmark samples per row
+on an Apple M5 Pro, macOS arm64, Go 1.26.5, `-cpu=1`. All three variants
+used the same generated support and benchmark. For each binding the
+rows ran in the order shown. Timing can vary with local load.
+
+| Binding | Orders | Prices | µs/op | Allocated bytes/op | Allocations/op |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Earlier Intrepid | 32 | 1 | 28.94 | 39,021 | 332 |
+| Earlier Intrepid | 512 | 1 | 459.99 | 611,391 | 4,195 |
+| Earlier Intrepid | 512 | 512 | 420.64 | 611,342 | 4,195 |
+| Current Intrepid | 32 | 1 | 22.49 | 15,707 | 134 |
+| Current Intrepid | 512 | 1 | 272.52 | 231,589 | 1,107 |
+| Current Intrepid | 512 | 512 | 309.82 | 264,317 | 3,151 |
+| Crypton | 32 | 1 | 22.25 | 15,452 | 165 |
+| Crypton | 512 | 1 | 291.66 | 230,623 | 1,618 |
+| Crypton | 512 | 512 | 638.69 | 309,092 | 3,679 |
+
+Intrepid formerly copied all active orders before each instruction
+and again during the observation. It now reuses indexes from the
+preceding observation and reads borrowed orders during the required
+snapshot. Formatting also reuses adjacent equal prices. These effects
+were measured together. Every observation still reads and hashes the
+whole book. Crypton also sorts distinct prices and queries each native
+level. Allocated bytes per operation exclude retained memory such as
+the ID maps. This experiment covers replacement observations only.
