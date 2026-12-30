@@ -1,9 +1,11 @@
 """Pinned raw upstream exports, read without editing the source rows."""
 
+import io
 import json
 import os
 from pathlib import Path
 import subprocess  # nosec B404
+import sys
 
 import pytest
 
@@ -156,3 +158,24 @@ def test_native_snapshot_depth_is_a_comparison_boundary_not_an_output_limit(caps
     assert json.loads(capsys.readouterr().out)["scope"]["expected_omitted_levels"] == 1
     assert main([*args, "--levels-per-side", "0"]) == 2
     assert "positive integer" in capsys.readouterr().err
+
+
+def test_documented_checkpoint_comparison_preserves_the_unknown_event_boundary(capsys, monkeypatch):
+    from tracebook.conformance.cli import short_main
+
+    assert short_main(["snapshot", str(GO / "events.jsonl"), "--emit", "frame"]) == 0
+    monkeypatch.setattr(sys, "stdin", io.StringIO(capsys.readouterr().out))
+    args = [
+        "diff",
+        "-",
+        str(GO / "checkpoint.json"),
+        "--actual-map",
+        str(GO / "checkpoint-map.json"),
+    ]
+    assert short_main(args) == 0
+    output = capsys.readouterr().out
+    assert output.startswith("Match across 3 price levels\n")
+    assert "Event checkpoint  expected 5, actual unknown" in output
+    guide = (ROOT / "docs/snapshots.md").read_text()
+    assert output in guide
+    assert (GO / "order-map.json").read_text() in guide
