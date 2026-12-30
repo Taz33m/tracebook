@@ -15,6 +15,10 @@ Install with `python -m pip install .` in a fresh environment. Run
 `tracebook snapshot trace.jsonl` to export a reference.
 [See a complete example with native field mapping](snapshots.md).
 
+[Generate a native adapter and diagnose its hooks](adapters.md) or
+[translate a recorded stream of incoming orders](recording.md).
+Both paths require the current checkout.
+
 ## Setup
 
 If this environment already contains `tracebook-sim` 0.5.x, remove that
