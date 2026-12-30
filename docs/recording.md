@@ -94,8 +94,9 @@ different meanings across variants. Within one variant use a separate source
 path for each mapped field.
 
 For a real semicolon-delimited export, [reproduce the recording
-trial](recording-trials.md). Its independent check compares normalized commands
-with native gateway calls, then compares fills from both matchers.
+trial](recording-trials.md). Use `--mode live` to compare normalized commands
+with native gateway calls and fills from both matchers. The default run
+checks frozen evidence without starting the upstream gateway.
 
 ## Review your own capture
 
