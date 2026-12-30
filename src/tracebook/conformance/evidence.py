@@ -653,17 +653,37 @@ def _validate_qualification(
     }
 
 
-def _bundle_record(bundle: Path) -> Tuple[dict, Dict[str, bytes]]:
+def _bundle_record(bundle: Path, *, inspect_failure: bool = False) -> Tuple[dict, Dict[str, bytes]]:
     if not bundle.is_dir() or bundle.is_symlink():
         raise ConformanceError(f"qualification bundle is not a real directory: {bundle}")
-    observed = sorted(path.name for path in bundle.iterdir())
-    if observed != sorted(_BUNDLE_FILES):
+    observed = {path.name for path in bundle.iterdir()}
+    files = set(_BUNDLE_FILES)
+    if inspect_failure and "failure" in observed:
+        nested = bundle / "failure"
+        reports = {"original-report.json", "original.jsonl", "minimization.json", "minimized.jsonl"}
+        if (
+            nested.is_symlink()
+            or not nested.is_dir()
+            or {child.name for child in nested.iterdir()} != reports
+        ):
+            raise ConformanceError("campaign failure directory is incomplete")
+        files.update({"failure.json", "original.jsonl", "reduced.jsonl"})
+        files.update(f"failure/{name}" for name in reports)
+        complete = observed == set(_BUNDLE_FILES) | {
+            "failure",
+            "failure.json",
+            "original.jsonl",
+            "reduced.jsonl",
+        }
+    else:
+        complete = observed == files
+    if not complete:
         raise ConformanceError(
             f"qualification bundle must contain exactly {', '.join(_BUNDLE_FILES)}: {bundle}"
         )
     contents: Dict[str, bytes] = {}
     hashes: Dict[str, str] = {}
-    for name in _BUNDLE_FILES:
+    for name in sorted(files):
         path = bundle / name
         if not path.is_file() or path.is_symlink():
             raise ConformanceError(f"qualification artifact must be a real file: {path}")
@@ -785,7 +805,7 @@ def _verify_loaded_plan(
     for run, qualification_dir in zip(plan["runs"], directories):
         run_id = run["run_id"]
         _require_complete_bundle(qualification_dir, run_id)
-        bundle_record, contents = _bundle_record(qualification_dir)
+        bundle_record, contents = _bundle_record(qualification_dir, inspect_failure=inspect_failure)
         qualification = _load_json_object(
             qualification_dir / "qualification.json",
             f"{run_id} qualification",
@@ -798,6 +818,8 @@ def _verify_loaded_plan(
         if not isinstance(suite, dict) or not isinstance(suite.get("report"), dict):
             raise ConformanceError(f"{run_id} qualification suite report must be an object")
         suite_report_payload = suite["report"]
+        if ("failure.json" in contents) != (campaign_payload.get("failure") is not None):
+            raise ConformanceError(f"{run_id} campaign failure files disagree with report")
         if inspect_failure and qualification.get("qualified") is False:
             if run_id == "run-1" and directories[1].exists():
                 raise ConformanceError("run-2 exists after a failed first run")

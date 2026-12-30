@@ -189,7 +189,7 @@ def test_incomplete_first_run_cannot_hide_a_changed_second_source(tmp_path):
         load_capture(path, revision="before")
 
 
-def _stopped(parent, *, generated=False, second=False, protocol=False):
+def _stopped(parent, *, generated=False, second=False, protocol=False, shutdown=False):
     import shutil
     from dataclasses import replace
     from tracebook.conformance import (
@@ -212,8 +212,15 @@ def _stopped(parent, *, generated=False, second=False, protocol=False):
             super().__init__(config)
             self.metadata = EngineMetadata(**plan["candidate"], language="Rust", version="1.2.3")
 
+        def close(self):
+            if shutdown and getattr(self, "generated_run", True):
+                raise RuntimeError("shutdown unavailable")
+
         def apply(self, event, index):
             observation = super().apply(event, index)
+            self.generated_run = event.symbol != "TEST"
+            if shutdown:
+                return observation
             trigger = (
                 event.symbol != "TEST"
                 if generated
@@ -278,3 +285,37 @@ def test_adapter_failure_is_never_attributed_to_changed_matching_semantics(tmp_p
     diff = compare_captures(passed, failed)
     assert diff["exit_code"] == 2
     assert diff["fixed_cases"][0]["transition"] == "operational-error"
+
+
+def test_generated_failure_recomputes_prefix_coverage_and_reduction_artifacts(tmp_path):
+    path = _stopped(tmp_path / "generated", generated=True)
+    result = load_capture(path, revision="after")
+    assert result.manifest is None
+    campaign = result.qualification["campaign"]
+    assert campaign["completed_traces"] == 1
+    assert campaign["semantic_coverage"]["compared_events"] == 1
+    root = path.parent / "runs/run-1/qualification"
+    (root / "failure/minimized.jsonl").write_bytes(b"{}")
+    with pytest.raises(ConformanceError, match="inconsistent failure artifact"):
+        load_capture(path, revision="after")
+
+
+def test_generated_shutdown_failure_can_reduce_to_the_empty_trace(tmp_path):
+    path = _stopped(tmp_path / "shutdown", shutdown=True)
+    result = load_capture(path, revision="after")
+    campaign = result.qualification["campaign"]
+    assert campaign["failure"]["minimized_event_count"] == 0
+    assert campaign["traces"][0]["divergence"]["kind"] == "adapter_close_error"
+
+
+def test_generated_failure_disallows_substituted_seed_even_after_rehash(tmp_path):
+    from tests.test_conformance_evidence import _refresh_id
+
+    path = _stopped(tmp_path / "generated", generated=True)
+    file = path.parent / "runs/run-1/qualification/qualification.json"
+    report = json.loads(file.read_bytes())
+    report["campaign"]["traces"][0]["seed"] = 0
+    _refresh_id(report)
+    file.write_text(json.dumps(report))
+    with pytest.raises(ConformanceError, match="seed"):
+        load_capture(path, revision="after")
