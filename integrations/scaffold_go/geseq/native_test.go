@@ -1,9 +1,11 @@
 package main
 
 import (
+	"errors"
 	"math"
 	"testing"
 
+	ob "github.com/geseq/orderbook"
 	decimal "github.com/geseq/udecimal"
 )
 
@@ -43,5 +45,56 @@ func TestSideCapacityBeforePriorityLoss(t *testing.T) {
 	state, err := h.state()
 	if err != nil || state.count != 2 || state.Books[0].Asks[0] != Limit(1, 0, "1", "2") {
 		t.Fatalf("refusal changed live orders: %+v %v", state, err)
+	}
+}
+
+func TestContradictoryNativeDecisionsFailTheSession(t *testing.T) {
+	for _, n := range []*notice{
+		nil,
+		{ob.MsgAmendOrder, ob.Accepted, 9, native(2), nil},
+		{ob.MsgCreateOrder, ob.Accepted, 8, native(2), nil},
+		{ob.MsgCreateOrder, ob.Accepted, 9, native(1), nil},
+		{ob.MsgCreateOrder, ob.Rejected, 9, native(2), nil},
+		{ob.MsgCreateOrder, ob.Accepted, 9, native(2), errors.New("fault")},
+	} {
+		b := marketBridge{c: Command{Event: Event{OrderID: 9}}, notice: n}
+		if err := b.check(ob.MsgCreateOrder, ob.Accepted, 2); err == nil {
+			t.Fatalf("accepted inconsistent decision: %+v", n)
+		}
+	}
+	b := marketBridge{c: Command{Event: Event{OrderID: 9}}}
+	b.PutOrder(ob.MsgCreateOrder, ob.Accepted, 9, native(2), nil)
+	b.PutOrder(ob.MsgCreateOrder, ob.Accepted, 9, native(2), nil)
+	if err := b.check(ob.MsgCreateOrder, ob.Accepted, 2); err == nil {
+		t.Fatal("accepted duplicate decision")
+	}
+}
+
+func TestNativeTradingNeedsAnAcceptedCommandAndMatchingIDs(t *testing.T) {
+	var q Queue
+	q.reset("X", testGrid(t, "0.01", 12, 12))
+	if err := q.Add(QueueOrder{1, 1, 3, "SELL", 100, 9}); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"before accept", "taker", "maker", "zero price", "zero lots"} {
+		b := marketBridge{c: Command{Event: Event{Symbol: "X", Side: "BUY", OrderID: 2}, queue: &q}}
+		if bad != "before accept" {
+			b.PutOrder(ob.MsgCreateOrder, ob.Accepted, 2, native(1), nil)
+		}
+		maker, taker, qty, price := uint64(1), uint64(2), native(1), native(100)
+		switch bad {
+		case "taker":
+			taker = 3
+		case "maker":
+			maker = 3
+		case "zero price":
+			price = decimal.Zero
+		case "zero lots":
+			qty = decimal.Zero
+		}
+		b.PutTrade(maker, taker, ob.FilledPartial, ob.FilledComplete, qty, price)
+		if err := b.check(ob.MsgCreateOrder, ob.Accepted, 1); err == nil || len(b.fills) != 0 {
+			t.Fatalf("accepted %s callback", bad)
+		}
 	}
 }
