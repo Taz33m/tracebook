@@ -63,7 +63,12 @@ def test_ambiguous_native_sample_never_leaves_partial_adapter(tmp_path):
 def test_recorded_operation_hints_link_to_real_hooks_without_interpolating_labels(tmp_path):
     source = tmp_path / "log"
     source.write_text('{"action":"ADD"}\n{"action":"REMOVE_when_weird()>"}\n')
-    for lang, edit in (("rust", "src/engine.rs"), ("python", "engine.py"), ("go", "engine.go")):
+    for lang, edit in (
+        ("node", "engine.mjs"),
+        ("rust", "src/engine.rs"),
+        ("python", "engine.py"),
+        ("go", "engine.go"),
+    ):
         output = tmp_path / lang
         assert main(["scaffold", lang, str(output), "--from-recording", str(source)]) == 0
         guide = (output / "GETTING_STARTED.md").read_text()
@@ -121,7 +126,7 @@ def test_csv_scaffold_retains_the_source_format_in_both_instructions(tmp_path):
 def test_keep_local_capture_metadata_and_translations_out_of_new_commits(tmp_path):
     source = tmp_path / "commands"
     source.write_text('{"action":"add"}\n')
-    for lang in ("java", "cpp", "go", "rust", "python"):
+    for lang in ("node", "java", "cpp", "go", "rust", "python"):
         empty, recorded = tmp_path / (lang + "-empty"), tmp_path / lang
         assert main(["scaffold", lang, str(empty)]) == 0
         assert main(["scaffold", lang, str(recorded), "--from-recording", str(source)]) == 0
@@ -162,7 +167,7 @@ def _reviewed(dest, lang="python", kind="jsonl"):
 
 
 def test_preapproved_map_follows_real_quantity_semantics_instead_of_suggestions(tmp_path):
-    for lang in ("java", "cpp", "go", "rust", "python"):
+    for lang in ("node", "java", "cpp", "go", "rust", "python"):
         dest = tmp_path / lang
         assert main(_reviewed(dest, lang)) == 0
         instructions = (dest / "GETTING_STARTED.md").read_text().lower()
