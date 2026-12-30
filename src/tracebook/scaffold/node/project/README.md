@@ -30,3 +30,10 @@ To check the editable JS with an existing TypeScript 5.9 installation, run
 `tsc --noEmit --allowJs --checkJs --strict --target ES2022 --module NodeNext engine.mjs integer.mjs`.
 The JSDoc `@import` for `./types.js` resolves to `types.d.ts` at type-check
 time. There is no runtime import or compile step.
+
+For TypeScript with erasable types only, implement the hooks in a local
+`book.mts` and re-export `Book`, `identity` and `lotPlaces` from `engine.mjs`
+with `export * from './book.mts';`. Use `import type` for the contracts.
+For projects with a build step, import the compiled module instead.
+Use `identity.revision` and `identity.snapshot_id` only if you can identify
+the actual running sources. A metadata string alone cannot prove that.
