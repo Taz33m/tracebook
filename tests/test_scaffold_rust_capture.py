@@ -1,0 +1,68 @@
+import os
+from pathlib import Path
+
+import pytest
+
+from integrations.scaffold_rust import capture
+from tracebook.conformance.evidence import candidate_snapshot_id, load_evidence_plan
+from tracebook.conformance.model import ConformanceError
+
+
+def test_export_preserves_git_blob_bytes_and_executable_identity(tmp_path, monkeypatch):
+    def git(checkout, *args):
+        if args[0] == "ls-tree":
+            assert args[-1] == capture.REVISION
+            return b"100755 blob aaa\tsrc/test file\0"
+        assert args == ("cat-file", "blob", "aaa")
+        return b"a\0b\n"
+
+    monkeypatch.setattr(capture, "_git", git)
+    capture.export_pin(tmp_path, tmp_path)
+    blob = tmp_path / "src/test file"
+    assert blob.read_bytes() == b"a\0b\n"
+    assert blob.stat().st_mode & 0o111
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        b"120000 blob a\tlink",
+        b"160000 commit b\tsubmodule",
+        b"100644 blob c\t../escape",
+        b"100644 blob d\t.git/config",
+        b"100644 blob e\t/absolute",
+    ],
+)
+def test_export_rejects_non_regular_and_external_entries(entry, tmp_path, monkeypatch):
+    monkeypatch.setattr(capture, "_git", lambda *_: entry + b"\0")
+    with pytest.raises(ConformanceError, match="unexpected matcher tree"):
+        capture.export_pin(tmp_path, tmp_path)
+
+
+def test_wrong_source_cannot_mint_a_plan(tmp_path, monkeypatch):
+    monkeypatch.setattr(capture, "export_pin", lambda _, root: (root / "wrong").touch())
+    workspace = tmp_path / "workspace"
+    with pytest.raises(ConformanceError, match="snapshot does not match"):
+        capture.prepare(tmp_path, workspace)
+    assert not workspace.exists()
+
+
+@pytest.fixture
+def checkout():
+    if "TRACEBOOK_MATCHER_CHECKOUT" not in os.environ:
+        pytest.skip("set TRACEBOOK_MATCHER_CHECKOUT for the local Git source trial")
+    return Path(os.environ["TRACEBOOK_MATCHER_CHECKOUT"])
+
+
+def test_both_exports_match_the_independent_source_pin(checkout, tmp_path):
+    path = capture.prepare(checkout, tmp_path / "pair")
+    _, plan = load_evidence_plan(path)
+    assert plan["candidate"] == {
+        "name": capture.ENGINE,
+        "revision": capture.REVISION,
+        "snapshot_id": capture.SNAPSHOT,
+    }
+    for run in plan["runs"]:
+        tree = path.parent / run["candidate_root"]
+        assert candidate_snapshot_id(tree) == capture.SNAPSHOT
+        assert not (tree / ".cargo-ok").exists()
