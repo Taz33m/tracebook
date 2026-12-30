@@ -8,7 +8,8 @@ Version 0.6.0 uses two coordinated distributions with no overlapping installed
 files:
 
 1. `tracebook-conformance` owns the `tracebook` Python package, bundled
-   fixtures, `py.typed`, and the `tracebook-conformance` console script. It has
+   fixtures, `py.typed`, and the `tracebook-conformance` console script. On main it also
+   ships the shorter `tracebook` entry point. It has
    no mandatory runtime dependencies, so a normal installation does not resolve
    NumPy or psutil.
 2. `tracebook-sim` is a package-less compatibility facade. It depends on the
@@ -96,8 +97,8 @@ The two artifacts are built from the same source revision and version.
 `tracebook-conformance` must be published first, and `tracebook-sim` only after
 that exact dependency is available. CI and the release workflow prove:
 
-- the conformance wheel contains the `tracebook` package and only the
-  `tracebook-conformance` entry point;
+- the conformance wheel contains the `tracebook` package and both the
+  `tracebook-conformance` and `tracebook` entry points on main;
 - the simulator wheel contains no Python package and only the seven
   compatibility entry points;
 - the two wheel RECORDs have no overlapping paths;

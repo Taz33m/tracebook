@@ -41,6 +41,30 @@ at event 4 to compare the recorded Rust runs.
 [Profiles](#portable-semantic-profiles) · [Qualification](#profile-qualification) · [Adapters](#engine-adapters) ·
 [CI](#continuous-integration) · [Architecture](#architecture) · [Research](#research-and-citation)
 
+## Compare two exports without an adapter
+
+Order 3 should have been removed. The Go engine left four extra units
+on the ask at 100. Try the two files from this repository in a clean
+Python 3.10–3.13 environment. These commands are available on `main`
+ahead of the next package release.
+
+```sh
+python -m pip install .
+d=examples/snapshots
+tracebook diff "$d/expected.json" "$d/native.csv" --actual-map "$d/columns.json"
+```
+
+```text
+X ASK @ 100
+  expected 6, orders 1
+  actual   10, orders 2
+  unexpected order 3
+```
+
+Exit 1 means a difference was found. [Compare your own CSV or JSON
+exports](docs/snapshots.md), generate a baseline from a trace, or add
+ordered fills to catch priority errors when the final books agree.
+
 ## Compare two builds
 
 Two historical Go builds both fail at event six. The earlier one reports
