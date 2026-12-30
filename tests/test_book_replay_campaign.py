@@ -331,3 +331,27 @@ def test_generated_sampling_population_matches_reference_after_each_event():
             for order in orders
         )
         assert [(o.symbol, o.order_id, o.side, o.price, o.quantity) for o in active] == expected
+
+
+def test_coverage_counts_only_concurrent_orders_after_update_or_delete():
+    add = BookReplayEvent("add", "TEST", 1, "BUY", "100", "1")
+    other = BookReplayEvent("add", "TEST", 2, "SELL", "99", "1")
+    join = BookReplayEvent("update", "TEST", 2, "BUY", "100", "1")
+    move = BookReplayEvent("update", "TEST", 2, "BUY", "99", "1")
+    delete = BookReplayEvent("delete", "TEST", 1)
+
+    def covered(*events):
+        return measure_book_replay_coverage([events]).covered
+
+    assert "same-level-fifo" in covered(add, other, join)
+    assert "multi-level-depth" in covered(add, other, move)
+    assert "multi-level-depth" not in covered(other, join, move)
+    assert "same-level-fifo" not in covered(add, other, delete, join)
+    assert "multi-level-depth" not in covered(add, other, delete, move)
+
+
+def test_multiple_symbols_requires_a_shared_replay_session():
+    left = BookReplayEvent("add", "LEFT", 1, "BUY", "100", "1")
+    right = BookReplayEvent("add", "RIGHT", 1, "BUY", "100", "1")
+    assert "multiple-symbols" not in measure_book_replay_coverage([[left], [right]]).covered
+    assert measure_book_replay_coverage([[left, right]]).covered == ("l3-add", "multiple-symbols")

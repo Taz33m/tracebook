@@ -154,6 +154,11 @@ at 18 events or longer it reaches all 11 declared capabilities, then continues
 with state-aware generated adds, updates, deletes, and probes. Candidate
 behavior never feeds back into event generation.
 
+Coverage combines capabilities reached in individual compared prefixes. The
+multiple-symbol test needs two symbols in one replay session. FIFO and
+multi-level depth require orders present together on the same side of one
+symbol, including orders moved by updates. Each trace starts with an empty book.
+
 Run a deterministic campaign:
 
 ```bash
