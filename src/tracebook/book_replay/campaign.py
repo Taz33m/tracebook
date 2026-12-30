@@ -23,6 +23,7 @@ from .model import (
     BookReplayEvent,
     BookReplayState,
     EngineMetadata,
+    _quantity_context,
     trace_sha256,
 )
 from .protocol import BookReplayAdapterFactory
@@ -181,11 +182,11 @@ def _generated_event(
         mode = rng.randbelow(4)
         side = selected.side if mode < 3 else ("SELL" if selected.side == "BUY" else "BUY")
         price = selected.price if mode in {0, 1} else rng.choice(("98", "99", "100", "101", "102"))
-        quantity = (
-            str(Decimal(selected.quantity) + Decimal("1"))
-            if mode == 0
-            else rng.choice(("0.5", "1", "2", "3", "5"))
-        )
+        if mode == 0:
+            previous, increment = Decimal(selected.quantity), Decimal(1)
+            quantity = str(_quantity_context(previous, increment).add(previous, increment))
+        else:
+            quantity = rng.choice(("0.5", "1", "2", "3", "5"))
         return BookReplayEvent(
             "update",
             selected.symbol,
