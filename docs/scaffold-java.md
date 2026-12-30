@@ -95,7 +95,7 @@ sources, build tools and local files.
 ## Results and boundaries
 
 On macOS arm64 with CPython 3.12.10 and OpenJDK 21.0.12.1 targeting release
-17, the translation passed 9 direct checks and 8 doctor checks. Two new
+17, the translation passed 9 direct checks and all 11 doctor checks. Two new
 builds and two `fifo-limit-v1` qualifications took 19.2 seconds together.
 That wall time includes compilation and Python/JVM startup. It excludes
 review, installation, cloning and writing the translation. The line count

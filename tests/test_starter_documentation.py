@@ -13,6 +13,7 @@ def test_every_published_native_size_matches_the_linked_binding():
     published = {name: int(size) for name, size in rows}
     for expected in (
         "cpp/liquibook.hpp",
+        "java/Engine.java",
         "rust/engine.rs",
         "rust/orderbook.rs",
         "go/engine.go",

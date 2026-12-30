@@ -76,7 +76,7 @@ Sampling events 2 and 4 misses it.
 ## Connect your engine
 
 Generate a project in a new directory with `tracebook scaffold rust my-engine`,
-`tracebook scaffold go my-engine`, `tracebook scaffold cpp my-engine` or
+`tracebook scaffold go my-engine`, [`tracebook scaffold java my-engine`](docs/scaffold-java.md), `tracebook scaffold cpp my-engine` or
 `tracebook scaffold python my-engine`.
 The project builds with working protocol framing. Its first test identifies
 the missing engine translation.
