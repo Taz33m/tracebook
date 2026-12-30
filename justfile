@@ -36,3 +36,7 @@ coverage:
 smoke:
     tracebook-sim --duration 1 --throughput 50 --algorithm FIFO --seed 1337 --warmup-seconds 0.01
     tracebook-benchmark --scenario smoke --duration 1 --throughput 50 --seed 1337 --warmup-seconds 0.01 --output benchmark_results/ci-smoke.json
+
+# Check built wheels in a clean disposable environment, preserving editable installs.
+wheel-smoke:
+    bash tools/smoke_wheel_pair.sh
