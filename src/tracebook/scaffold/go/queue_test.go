@@ -57,3 +57,23 @@ func TestSupportQueueRejectsContradictions(t *testing.T) {
 		}
 	}
 }
+
+func TestSupportQueueNeverIndexesRoundedAwayLots(t *testing.T) {
+	var q Queue
+	grid := testGrid(t, "0.01", 3, 1)
+	q.reset("X", grid)
+	if err := q.Add(QueueOrder{1, 11, 0, "BUY", 100, 51}); err != nil {
+		t.Fatal(err)
+	}
+	// A tie of 0.05 rounds to zero at one output place.
+	if err := q.Add(QueueOrder{2, 12, 0, "SELL", 101, 50}); err != ErrOutputPrecision {
+		t.Fatalf("expected a reporting fault, got %v", err)
+	}
+	if q.bids != 51 || q.asks != 0 || len(q.book.Bids) != 1 || len(q.book.Asks) != 0 ||
+		len(q.orders) != 1 || len(q.sources) != 1 || q.sources[11] != 1 || q.orders[1].Remaining != 51 {
+		t.Fatalf("invalid row altered the prior queue: %+v", q)
+	}
+	if err := q.Add(QueueOrder{3, 13, 0, "SELL", 101, 51}); err != ErrOutputPrecision {
+		t.Fatal("a later callback hid the reporting fault")
+	}
+}
