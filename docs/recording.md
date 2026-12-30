@@ -84,7 +84,8 @@ selector such as `--operation-field "/Message Type"`.
 | --- | --- |
 | `Order ID` and `Client ID` both appear | Review the competing paths in `field_candidates`. Map the ID that stays stable across the lifecycle. |
 | Numeric side or action codes | Write string keys such as `"01"` in `value` and `codes`. CSV cells always start as strings. Check `numeric_text` in each variant's field observations for changes in spelling. |
-| A client ID was exported as `1.0E+12` | Re-export the original digits. Padded or scientific ID spellings can hide lost identity. |
+| Client IDs can be UUIDs or contain significant leading zeroes | Review [first-seen numbering](recording-identifiers.md) for exact text IDs across all operations. |
+| A spreadsheet converted an ID to `1.0E+12` | Re-export the original digits. Numbering cannot recover a spelling lost in conversion. |
 | Price is blank on a market order | Keep the column and set `"optional": true` on its binding. Every mapped header must exist. Empty cells count as `empty`, while whitespace and literal `null` are data. |
 | Price uses grouping or a decimal comma | Export ungrouped decimal values with a dot. Specify the exact scale for ticks and lots. |
 | A header contains `/` or `~` | Use a single escaped pointer. The literal column `order/id` is `/order~1id`. Nested JSON pointers do not address flat columns. |
@@ -147,7 +148,7 @@ your protocol only supports limit orders.
 | `clear` | None | Omit or set to null |
 
 A price-only replacement has no quantity mode. `order_id` is the stable,
-positive source ID throughout a replacement. Missing owners use the anonymous
+positive replay ID throughout a replacement. Missing owners use the anonymous
 sentinel `-1`, which disables same-owner prevention for those orders. Check
 `anonymous_new_orders` and `events_without_timestamp` in the summary.
 
@@ -169,12 +170,19 @@ saving transitions. Times before the origin, unknown offsets such as
 input, choose `1970-01-01T00:00:00Z` as the origin. Use only one of
 `elapsed_since`, `scale` or `codes` per field.
 
-Quantities must be positive. Integer strings must be unpadded. Amounts must
+By default, integer strings must be unpadded. For UUIDs, text owners or
+padded client IDs, add a reviewed top-level `identifiers` policy such as
+`{"identifiers":{"order_id":"first_seen"}}`. Each selected field uses one
+sequence across all variants and symbols. See [the worked example and
+limits](recording-identifiers.md) before enabling it.
+
+Quantities must be positive. Amounts must
 round-trip through the replay format's float-to-decimal encoding. Translation
 does no tick snapping or order matching. Calls can still be rejected by an
-engine. The mapper has no expressions, state tracking or implicit filtering.
-Use a purpose-built normalizer for UUID translation, snapshots, fills,
-heartbeats, multi-command arrays or protocols that require accumulating deltas.
+engine. The mapper does no implicit filtering or lifecycle validation.
+Use a purpose-built normalizer for multi-command arrays or protocols that
+require accumulating deltas. Snapshots, fills and heartbeats are outside
+the incoming command format.
 
 ## Local data and limits
 
@@ -195,7 +203,8 @@ heartbeats, multi-command arrays or protocols that require accumulating deltas.
   digits and decimal literals allow 128 characters.
 - For long comparisons, use `.jsonl`, `.ndjson` or `.csv` for the independent
   `--expected` fixture. These formats stream one normalized record at a time.
-  Memory depends on record size. A `.json` fixture still loads a whole
+  Memory depends on record size and any first-seen ID tables. A `.json`
+  fixture still loads a whole
   document. A successful check reads both inputs through the end.
 - A check stops at the first error it encounters. For example, a mismatch at
   event 1 can now surface before a malformed event later in the fixture.
