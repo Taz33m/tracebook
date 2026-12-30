@@ -9,7 +9,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Iterator, Mapping, NoReturn
 
 from .columns import Projection, as_projection, project
-from .model import Row, Snapshot, collect, row, label
+from .model import Row, Snapshot, collect, identifier, row, label
 
 
 def _object(pairs: list[tuple[str, object]]) -> dict:
@@ -46,6 +46,11 @@ def _order(
     item = project(item, spec.fields, loc, nested=symbol is not None)
     if symbol is None:
         symbol, side = item["symbol"], item["side"]
+        if spec.side_values:
+            code = identifier(side, f"{loc}.side")
+            if code not in spec.side_values:
+                raise ValueError(f"{loc}.side: unmapped side code {code!r}")
+            side = spec.side_values[code]
     detail = {field: item[field] for field in ("order_id", "owner") if field in item}
     return row(
         symbol,
@@ -144,7 +149,7 @@ def parse_json(
         return _wrapped(data, spec, symbol)
     if isinstance(data, list):
         return _flat(data, "$", spec, symbol)
-    if spec.fields and {"symbol", "side"}.intersection(spec.fields):
+    if spec.side_values or (spec.fields and {"symbol", "side"}.intersection(spec.fields)):
         raise ValueError("nested bid and ask rows inherit symbol and side, remove those mappings")
     books = [data]
     if isinstance(data, dict) and "books" in data:
