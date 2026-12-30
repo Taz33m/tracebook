@@ -18,3 +18,62 @@ def recording_files(source: Path | BinaryIO, operation_field: str | None) -> dic
     if len(encoded) > MAX_MAPPING:
         raise ValueError("mapping too large, provide a smaller representative recording")
     return {"mapping.json": encoded}
+
+
+def annotate(language: str, filename: str, files: dict[str, bytes]) -> dict[str, bytes]:
+    """Only constant hook names and integer indexes enter source or Markdown."""
+    draft = json.loads(files["mapping.json"])
+    groups: dict[str, list[int]] = {}
+    rows = []
+    for index, variant in enumerate(draft["variants"]):
+        hint = variant["observations"].get("suggested_op")
+        if hint not in {"new", "reduce", "cancel", "replace", "clear"}:
+            rows.append(f"| {index} | {variant['observations']['rows']} | Review required |")
+            continue
+        hook = "submit" if hint == "new" else hint
+        label = hook.title() if language == "go" else hook
+        rows.append(f"| {index} | {variant['observations']['rows']} | Check `{label}` |")
+        groups.setdefault(hook, []).append(index)
+    code = files[filename].decode("utf-8")
+    for hook, indices in groups.items():
+        anchor = {
+            "go": f"\t\t{hook.title()}:",
+            "rust": f"    pub fn {hook}(",
+            "python": f"    def {hook}(",
+        }[language]
+        prefix = {"go": "\t\t//", "rust": "    //", "python": "    #"}[language]
+        if code.count(anchor) != 1:
+            raise ValueError(f"ambiguous {language} hook location for {hook}")
+        comment = (
+            f"{prefix} Review mapping.json variant indexes {', '.join(map(str, indices))} here."
+        )
+        code = code.replace(anchor, comment + "\n" + anchor)
+    guide = (
+        """## Map the recorded operations
+
+Open [mapping.json](mapping.json). Indexes below refer to the zero-based
+`variants` array. Treat each suggestion as a question. Check quantity units,
+side codes and whether a size is an absolute value or a decrement. Fill in
+every operation, then set `reviewed` to `true`. Validate against an independently
+normalized trace where possible. The draft includes field names and operation
+codes. Review them before sharing.
+
+| Index | Events | Suggested hook |
+| ---: | ---: | --- |
+"""
+        + "\n".join(rows)
+        + """
+
+```sh
+tracebook record check /path/to/commands.jsonl --mapping mapping.json
+tracebook record translate /path/to/commands.jsonl --mapping mapping.json --output native.jsonl
+```
+
+Run `native.jsonl` in place of the example trace after binding the engine.
+"""
+    )
+    return {
+        **files,
+        filename: code.encode(),
+        "GETTING_STARTED.md": files["GETTING_STARTED.md"] + b"\n" + guide.encode(),
+    }
