@@ -52,3 +52,64 @@ def test_invalid_arguments_do_not_start_a_series(capsys):
         assert main(args) == 2
         result = capsys.readouterr()
         assert result.err and not result.out
+
+
+def test_one_pass_only_materializes_requested_states_and_validates_the_tail(monkeypatch, capsys):
+    from tracebook.snapshots import reference
+
+    original = reference._iter_market_events
+    reads: list[int] = []
+    applied: list[int] = []
+    snapshots = []
+
+    def events(path):
+        for index, event in enumerate(original(path), 1):
+            assert len(reads) == index - 1
+            assert len(applied) == min(3, index - 1)
+            reads.append(index)
+            yield event
+
+    class Observed(reference.ReferenceEngineAdapter):
+        def execute(self, event, index):
+            applied.append(index)
+            return super().execute(event, index)
+
+        def snapshot(self):
+            snapshots.append(len(applied))
+            return super().snapshot()
+
+    monkeypatch.setattr(reference, "_iter_market_events", events)
+    monkeypatch.setattr(reference, "ReferenceEngineAdapter", Observed)
+    assert main([*BASE, "--every", "2", "--initial", "--at", "3"]) == 0
+    assert reads == [1, 2, 3, 4, 5]
+    assert applied == [1, 2, 3]
+    assert snapshots == [0, 2, 3]
+    assert [json.loads(row)["index"] for row in capsys.readouterr().out.splitlines()] == snapshots
+
+
+def test_bad_suffix_or_out_of_range_cutoff_invalidates_a_streamed_prefix(tmp_path, capsys):
+    trace = tmp_path / "trace.jsonl"
+    trace.write_text(INPUT.read_text() + "{\n")
+    args = ["snapshot", str(trace), "--emit", "frames", "--at", "2"]
+    assert main(args) == 2
+    result = capsys.readouterr()
+    assert "line 6" in result.err
+    assert [json.loads(line)["index"] for line in result.out.splitlines()] == [1, 2]
+
+    assert main([*BASE, "--at", "6", "--every", "2"]) == 2
+    result = capsys.readouterr()
+    assert "--at" in result.err
+    assert [json.loads(line)["index"] for line in result.out.splitlines()] == [2, 4]
+
+
+def test_rejected_event_still_advances_the_frame_index(tmp_path, capsys):
+    trace = tmp_path / "rejection.jsonl"
+    create = INPUT.read_text().splitlines()[0]
+    trace.write_text(create + "\n" + create + "\n")
+    assert main(["snapshot", str(trace), "--emit", "frames"]) == 0
+    first, second = map(json.loads, capsys.readouterr().out.splitlines())
+    assert first["index"] == 1 and second["index"] == 2
+    assert first["state"] == second["state"] and second["state"]["books"]
+    assert main(["snapshot", str(trace), "--emit", "outcomes"]) == 0
+    statuses = json.loads(capsys.readouterr().out)
+    assert [item["status"] for item in statuses] == ["applied", "rejected"]
