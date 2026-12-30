@@ -1,0 +1,80 @@
+"""Bounded JSON reads with physical source locations and no payload echoes."""
+
+from __future__ import annotations
+
+import json
+from contextlib import contextmanager
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+from typing import Any, BinaryIO, Iterator, NoReturn
+
+Source = str | Path | BinaryIO
+MAX_LINE = 1024 * 1024
+
+
+class RecordingError(ValueError):
+    """An unsafe, invalid or unresolved native recording or mapping."""
+
+
+@contextmanager
+def open_source(source: Source) -> Iterator[BinaryIO]:
+    if isinstance(source, (str, Path)):
+        path = Path(source).expanduser()
+        if not path.is_file():
+            raise RecordingError(f"expected a regular file: {path}")
+        with path.open("rb") as handle:
+            yield handle
+    else:
+        yield source
+
+
+def _object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise RecordingError("duplicate JSON key")
+        result[key] = value
+    return result
+
+
+def _invalid_constant(_: str) -> NoReturn:
+    raise RecordingError("non-finite JSON number")
+
+
+def decode_object(data: bytes, location: str) -> dict[str, Any]:
+    if not isinstance(data, bytes):
+        raise RecordingError(f"{location}: expected a binary stream")
+    try:
+        value = json.loads(
+            data.decode("utf-8"),
+            object_pairs_hook=_object,
+            parse_float=Decimal,
+            parse_constant=_invalid_constant,
+        )
+    except RecordingError as exc:
+        raise RecordingError(f"{location}: {exc}") from None
+    except UnicodeError:
+        raise RecordingError(f"{location}: invalid UTF-8") from None
+    except json.JSONDecodeError as exc:
+        raise RecordingError(f"{location}: invalid JSON at column {exc.colno}") from None
+    except (RecursionError, ValueError, InvalidOperation):
+        raise RecordingError(f"{location}: excessive nesting or invalid number") from None
+    if not isinstance(value, dict):
+        raise RecordingError(f"{location}: expected a JSON object")
+    return value
+
+
+def records(source: Source) -> Iterator[tuple[int, dict[str, Any]]]:
+    seen = False
+    with open_source(source) as handle:
+        number = 0
+        while line := handle.readline(MAX_LINE + 1):
+            number += 1
+            if len(line) > MAX_LINE:
+                raise RecordingError(f"line {number}: exceeds {MAX_LINE} bytes")
+            if not line.strip():
+                continue
+            seen = True
+            yield number, decode_object(line, f"line {number}")
+    if not seen:
+        raise RecordingError("recording contains no JSON objects")

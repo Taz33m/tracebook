@@ -1,0 +1,46 @@
+"""Native captures are untrusted data, including ignored fields."""
+
+from decimal import Decimal
+from io import BytesIO, StringIO
+
+import pytest
+
+from tracebook.recording import RecordingError
+from tracebook.recording._input import MAX_LINE, records
+
+
+def test_streaming_input_preserves_positions_and_decimal_text(tmp_path):
+    data = b'\n{"size":0.123456789123456789}\r\n\n{"id":9007199254740993}'
+    stream = BytesIO(data)
+    expected = [(2, {"size": Decimal("0.123456789123456789")}), (4, {"id": 9007199254740993})]
+    assert list(records(stream)) == expected
+    assert not stream.closed
+    path = tmp_path / "capture"
+    path.write_bytes(data)
+    assert list(records(str(path))) == expected
+    with pytest.raises(RecordingError, match="regular file"):
+        list(records(tmp_path))
+
+
+@pytest.mark.parametrize(
+    ("data", "error"),
+    [
+        (b'{"nested":{"private":1,"private":2}}', "duplicate JSON key"),
+        (b'{"private":-Infinity}', "non-finite"),
+        (b'{"private":"\xff"}', "invalid UTF-8"),
+        (b'{"private":', "invalid JSON"),
+        (b'["private"]', "expected a JSON object"),
+        (b" " * (MAX_LINE + 1), "exceeds"),
+    ],
+)
+def test_bad_records_name_the_line_without_echoing_data(data, error):
+    with pytest.raises(RecordingError, match=f"line 3: {error}") as exc:
+        list(records(BytesIO(b"{}\n\n" + data)))
+    assert "private" not in str(exc.value)
+
+
+def test_empty_and_text_streams_are_diagnosed():
+    with pytest.raises(RecordingError, match="no JSON"):
+        list(records(BytesIO(b"  \r\n")))
+    with pytest.raises(RecordingError, match="binary"):
+        list(records(StringIO("{}")))
