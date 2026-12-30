@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 
 import pytest
 
-from integrations.scaffold_go.geseq import build
+from integrations.scaffold_go.geseq import build, study
 from tracebook.conformance import ConformanceConfig
 from tracebook.scaffold.checks import fixtures
 from tracebook.scaffold.go import render
@@ -81,3 +81,24 @@ def test_verified_historical_process_and_source_denominators(historical):
         assert peer.metadata.name == build.MODULE.removeprefix("github.com/")
         assert peer.metadata.version == build.DRAFT
         assert not peer.snapshot().books
+
+
+@pytest.mark.parametrize("candidate", ["starter", "historical"])
+def test_21_checks_against_each_live_translation(candidate, request):
+    result = study.starter_checks(request.getfixturevalue(candidate))
+    assert result["default"] == 11 and result["combined"] == 21
+
+
+@pytest.mark.parametrize("profile", study.PROFILES)
+def test_qualify_identical_campaigns_and_fixed_inputs(starter, profile, request):
+    modern = study.qualification(starter, profile)
+    assert modern["selected_cases"] == ["fifo-lifecycle", "tick-grid", "deep-cancellation"]
+    assert modern["candidate_runs"] == 28
+    assert modern["generated_events"] == 5000 and len(modern["trace_sha256"]) == 25
+    assert modern["covered"] == modern["expected"] == 10
+    if profile == "fifo-limit-v1":
+        assert modern["campaign_id"] == (
+            "sha256:59d70645ff13f12fa4af23af69631714df22ef5f25cd1104b0c1124f98f71f6a"
+        )
+    if os.environ.get("TRACEBOOK_TEST_GESEQ_DRAFT") == "1":
+        assert modern == study.qualification(request.getfixturevalue("historical"), profile)
