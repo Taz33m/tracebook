@@ -5,18 +5,25 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from contextlib import ExitStack
 from pathlib import Path
+from typing import Iterator
 
 from .columns import Projection, projection
-from .read import decode
 from .compare import compare
 from .logs import with_log
 from .model import Snapshot
-from .read import parse_json, parse_csv
+from .read import decode, parse_csv, parse_json
+from .series import compare_frames, read_frames
 
 
 def register(commands) -> None:
     parser = commands.add_parser("diff", help="Compare two order book exports without an adapter.")
+    parser.add_argument(
+        "--frames",
+        action="store_true",
+        help="Compare exactly aligned indexed JSONL books. Explain the first differing checkpoint.",
+    )
     parser.add_argument(
         "--limit",
         type=int,
@@ -29,8 +36,12 @@ def register(commands) -> None:
         metavar="N",
         help="Compare the best N complete prices per symbol and side on each export.",
     )
-    parser.add_argument("expected", type=Path, help="Baseline CSV or JSON, or - for stdin.")
-    parser.add_argument("actual", type=Path, help="Candidate CSV or JSON, or - for stdin.")
+    parser.add_argument(
+        "expected", type=Path, help="Baseline CSV, JSON or --frames JSONL, or - for stdin."
+    )
+    parser.add_argument(
+        "actual", type=Path, help="Candidate CSV, JSON or --frames JSONL, or - for stdin."
+    )
     parser.add_argument(
         "--fills",
         nargs=2,
@@ -86,10 +97,8 @@ def read(
         raise ValueError(f"{path}: {exc}") from exc
 
 
-def describe(report: dict, limit: int | None = None) -> str:
-    status = "Match" if report["matches"] else "Different"
-    unit = "price level" if report["levels"] == 1 else "price levels"
-    lines = [f"{status} across {report['levels']} {unit}"]
+def _projection_lines(report: dict) -> list[str]:
+    lines = []
     for side, spec in report.get("projections", {}).items():
         if not set(spec) - {"fields"}:
             continue
@@ -101,18 +110,22 @@ def describe(report: dict, limit: int | None = None) -> str:
                 parts.append(f"{unit} {spec[unit]}")
         if parts:
             lines.append(f"{side.capitalize()}  " + ", ".join(parts))
-    if checkpoint := report.get("checkpoint"):
-        text = ", ".join(
-            f"{key} {value if value is not None else 'unknown'}"
-            for key, value in checkpoint.items()
-        )
-        lines.append(f"Event checkpoint  {text}")
+    return lines
+
+
+def _scope_lines(report: dict) -> list[str]:
+    lines = []
     if scope := report.get("scope"):
         lines.append(
             f"Best {scope['levels_per_side']} per side and symbol. "
             f"Omitted levels  expected {scope['expected_omitted_levels']}, "
             f"actual {scope['actual_omitted_levels']}"
         )
+    return lines
+
+
+def _difference_lines(report: dict, limit: int | None) -> list[str]:
+    lines = []
     if coverage := report.get("order_coverage"):
         if coverage["expected"] and coverage["actual"] and not coverage["shared_at_level"]:
             lines.append(
@@ -150,6 +163,51 @@ def describe(report: dict, limit: int | None = None) -> str:
                 )
     if limit is not None and len(differences) > limit:
         lines.append(f"{len(differences)-limit} more changed levels. Use --json for all details.")
+    return lines
+
+
+def describe_series(report: dict, limit: int | None = None) -> str:
+    total = report["checkpoints"]
+    unit = "checkpoint" if total == 1 else "checkpoints"
+    changed = report["different_checkpoints"]
+    status = f"Different at {changed} of" if changed else "Match across"
+    lines = [f"{status} {total} {unit}"]
+    lines.extend(_projection_lines(report))
+    lines.extend(_scope_lines(report))
+    if first := report["first_difference"]:
+        matches = []
+        for key in ("previous_match", "next_match"):
+            if first[key] is not None:
+                matches.append(f"{key.replace('_', ' ')} {first[key]}")
+        context = f" ({', '.join(matches)})" if matches else ""
+        lines.append(f"First observed difference at event {first['index']}{context}")
+        lines.extend(_difference_lines(first["report"], limit))
+    result = "matches" if report["last_matches"] else "differs"
+    lines.append(f"Last checkpoint {report['last_index']} {result}")
+    sample = report["sampling"]
+    lines.append(
+        f"Event states through {report['last_index']}  {sample['sampled_events']} sampled, "
+        f"{sample['skipped_events']} skipped (largest skip {sample['largest_skip']})"
+    )
+    counts = report["checked_checkpoints"]
+    lines.append("Checked checkpoints  " + ", ".join(f"{k} {v}" for k, v in counts.items()))
+    lines.append("Unchecked  " + ", ".join(report["unchecked"]))
+    return "\n".join(lines)
+
+
+def describe(report: dict, limit: int | None = None) -> str:
+    status = "Match" if report["matches"] else "Different"
+    unit = "price level" if report["levels"] == 1 else "price levels"
+    lines = [f"{status} across {report['levels']} {unit}"]
+    lines.extend(_projection_lines(report))
+    if checkpoint := report.get("checkpoint"):
+        text = ", ".join(
+            f"{key} {value if value is not None else 'unknown'}"
+            for key, value in checkpoint.items()
+        )
+        lines.append(f"Event checkpoint  {text}")
+    lines.extend(_scope_lines(report))
+    lines.extend(_difference_lines(report, limit))
     for key, title in (("fills", "Fill"), ("outcomes", "Outcome")):
         if key not in report or not (change := report[key]["first_difference"]):
             continue
@@ -163,6 +221,25 @@ def describe(report: dict, limit: int | None = None) -> str:
     return "\n".join(lines)
 
 
+def _compare_series(args, expected_map: Projection | None, actual_map: Projection | None) -> dict:
+    with ExitStack() as files:
+
+        def stream(path: Path, spec: Projection | None) -> Iterator[Snapshot]:
+            source = (
+                getattr(sys.stdin, "buffer", sys.stdin)
+                if path == Path("-")
+                else files.enter_context(path.open("rb"))
+            )
+            return read_frames(source, source=str(path), mapping=spec, symbol=args.symbol)
+
+        return compare_frames(
+            stream(args.expected, expected_map),
+            stream(args.actual, actual_map),
+            depth_only=args.depth_only,
+            levels_per_side=args.levels_per_side,
+        )
+
+
 def run(args: argparse.Namespace) -> int:
     if args.limit is not None and args.limit < 1:
         raise ValueError("--limit must be positive")
@@ -170,13 +247,20 @@ def run(args: argparse.Namespace) -> int:
         raise ValueError("--levels-per-side must be a positive integer")
     if args.expected == args.actual == Path("-"):
         raise ValueError("only one book can come from stdin")
+    if args.frames and (args.fills or args.outcomes):
+        raise ValueError(
+            "--frames compares books only, run --fills or --outcomes with a single book"
+        )
     expected_map, actual_map = _load_map(args.expected_map), _load_map(args.actual_map)
-    report = compare(
-        read(args.expected, expected_map, args.symbol),
-        read(args.actual, actual_map, args.symbol),
-        depth_only=args.depth_only,
-        levels_per_side=args.levels_per_side,
-    )
+    if args.frames:
+        report = _compare_series(args, expected_map, actual_map)
+    else:
+        report = compare(
+            read(args.expected, expected_map, args.symbol),
+            read(args.actual, actual_map, args.symbol),
+            depth_only=args.depth_only,
+            levels_per_side=args.levels_per_side,
+        )
     if expected_map or actual_map:
         report["projections"] = {
             name: spec.to_dict()
@@ -186,5 +270,8 @@ def run(args: argparse.Namespace) -> int:
     for kind in ("fills", "outcomes"):
         if files := getattr(args, kind):
             report = with_log(report, kind, *files, symbol=args.symbol)
-    print(json.dumps(report, indent=2) if args.json else describe(report, args.limit))
+    render = describe_series if args.frames else describe
+    print(
+        json.dumps(report, indent=2, allow_nan=False) if args.json else render(report, args.limit)
+    )
     return int(not report["matches"])
