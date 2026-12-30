@@ -8,6 +8,7 @@ import subprocess  # nosec B404
 
 import pytest
 
+from tracebook import OrderSide
 from tracebook.conformance import (
     AdapterProtocolError,
     ConformanceConfig,
@@ -16,7 +17,7 @@ from tracebook.conformance import (
     run_conformance,
     run_qualification,
 )
-from tracebook.events import load_market_events
+from tracebook.events import MarketEvent, load_market_events
 from tracebook.scaffold.go import render
 
 
@@ -33,6 +34,8 @@ def test_go_project_is_self_contained():
 def _go(root: Path, *args: str, status: int = 0) -> str:
     command = shutil.which("go")
     if command is None:
+        if os.environ.get("TRACEBOOK_TEST_GO_NATIVE") == "1":
+            pytest.fail("Go is required for the native trial")
         pytest.skip("Go is required to run the generated module")
     result = subprocess.run(  # nosec B603
         [command, *args],
@@ -51,7 +54,10 @@ def _project(root: Path, *, minimum: tuple[int, ...] = (1, 21)) -> None:
     version = _go(root, "version")
     match = re.search(r"go(\d+)\.(\d+)(?:\.(\d+))?", version)
     if match and tuple(int(p or "0") for p in match.groups()) < minimum:
-        pytest.skip(f"Go {minimum} required, found {version.strip()}")
+        message = f"Go {'.'.join(map(str, minimum))} required, found {version.strip()}"
+        if os.environ.get("TRACEBOOK_TEST_GO_NATIVE") == "1":
+            pytest.fail(message)
+        pytest.skip(message)
     for name, data in render().items():
         (root / name).write_bytes(data)
 
@@ -127,6 +133,7 @@ def test_go_native_retains_fok_disagreement(native_go):
     events = load_market_events(PINNED / "regressions/fok-rejection-reduced.jsonl")
     report = run_conformance(events, native_go)
     assert not report.conformant and not report.operational_failure
+    assert report.divergence is not None
     assert report.divergence.path == "$.observation.outcome.reason"
     assert report.divergence.reference is None
     assert report.divergence.candidate == "INVALID_ORDER"
@@ -135,3 +142,43 @@ def test_go_native_retains_fok_disagreement(native_go):
 def test_go_native_rejects_unsupported_profiles(native_go):
     with pytest.raises(AdapterProtocolError, match="ADAPTER_ERROR.*requires FIFO"):
         native_go(ConformanceConfig(matching_algorithm="pro_rata"))
+
+
+def test_go_native_retains_exact_source_ids_and_priority_after_invalid_replace(native_go):
+    symbol = "A&<😀>\u2028\\u2029B"
+    source = 2**53 + 1
+    owner = -(2**62) + 1
+    order = MarketEvent(
+        "new", symbol, source, OrderSide.BUY, price=1.015, quantity=1.25, owner=owner
+    )
+    peer = MarketEvent("new", symbol, source + 1, OrderSide.BUY, price=1.01, quantity=1.25)
+    candidate = native_go(ConformanceConfig())
+    try:
+        assert not candidate.snapshot().books
+        candidate.apply(order, 1)
+        observation = candidate.apply(peer, 2)
+        state = candidate.snapshot()
+        assert state.digest() == observation.state_hash
+        assert [item.order_id for item in state.books[0].bids] == [source, source + 1]
+        first = state.books[0].bids[0]
+        assert first.price == "1.01" and first.owner == owner
+        # A seven-place quantity cannot be sent to this six-place candidate.
+        rejected = candidate.apply(MarketEvent("replace", symbol, source, quantity=1.0000001), 3)
+        assert rejected.outcome.reason == "INVALID_REPLACEMENT"
+        assert rejected.state_hash == observation.state_hash
+        assert candidate.snapshot() == state
+        sale = MarketEvent("new", symbol, 1, OrderSide.SELL, price=1, quantity=2)
+        crossing = candidate.apply(sale, 4)
+        assert [fill.buy_order_id for fill in crossing.trades] == [source, source + 1]
+        assert [fill.quantity for fill in crossing.trades] == ["1.25", "0.75"]
+    finally:
+        candidate.close()
+
+
+def test_go_native_reports_rounded_away_quantity_as_an_adapter_fault(native_go):
+    candidate = native_go(ConformanceConfig(quantity_decimal_places=0))
+    try:
+        with pytest.raises(AdapterProtocolError, match="ADAPTER_ERROR.*quantity_decimal_places"):
+            candidate.apply(MarketEvent("new", "X", 1, OrderSide.BUY, price=10, quantity=0.4), 1)
+    finally:
+        candidate.close()
