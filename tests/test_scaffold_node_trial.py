@@ -164,3 +164,46 @@ def test_wrong_but_complete_hooks_are_localized(
     diff = report["checks"][0]["divergence"]
     assert (diff["event_index"], diff["path"]) == (index, path), diff
     assert (diff["reference"], diff["candidate"]) == (expected, observed)
+
+
+@pytest.mark.parametrize(
+    ("profile", "trace", "index", "expected", "observed"),
+    [
+        ("fifo-limit-v1", 1, 171, 9000000001, 9000000002),
+        ("fifo-partial-fill-v1", 2, 43, 9, 11),
+    ],
+)
+def test_seeded_qualifications_reduce_to_the_same_queue_operation(
+    trial, profile, trace, index, expected, observed
+):
+    from tracebook.conformance.model import PinnedCandidateIdentity
+    from tracebook.conformance.qualification import run_qualification
+
+    project, _ = trial
+    identity = PinnedCandidateIdentity(
+        "nodejs-order-book",
+        "npm:nodejs-order-book@11.0.0",
+        "sha256:7f5080880c01272855ef5c75526e5984b998cc0ebe1a5078f66ce85aefc60700",
+    )
+    factory = ExternalProcessAdapterFactory(
+        ["node", "adapter.mjs"], cwd=project, expected_identity=identity
+    )
+    result = run_qualification(
+        factory,
+        profile,
+        suite_version="v2",
+        seed=42,
+        traces=25,
+        events_per_trace=200,
+        max_minimize_runs=20,
+    )
+    assert not result.qualified and result.fixed_cases_passed == 2
+    failure = result.campaign.failure
+    assert failure.trace.index == trace
+    assert failure.original_report.divergence.event_index == index
+    reduced = failure.minimization
+    assert reduced.one_minimal and not reduced.budget_exhausted
+    assert [event.op for event in reduced.events] == ["new", "new", "reduce"]
+    diff = reduced.report.divergence
+    assert (diff.event_index, diff.path) == (3, "$.state.books[0].asks[0].order_id")
+    assert (diff.reference, diff.candidate) == (expected, observed)
