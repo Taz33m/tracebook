@@ -32,3 +32,17 @@ def test_series_reports_measured_counts_and_sampling_limits():
     assert "unsampled states" in result and "input equivalence" in result
     assert "2 with at least two shared orders" in result
     assert "6 at the same price and side" in result
+
+
+def test_digest_agreement_carries_different_limits_with_and_without_trace():
+    declared = dict(
+        mode="declared", checkpoints=1, last_sha256="sha256:" + "b" * 64, hashed_events=0
+    )
+    report = dict(input_digests=declared, unchecked=["input_trace"])
+    page = coverage(report)
+    assert "No trace was supplied" in page and "input equivalence" in page
+    declared.update(mode="rehashed", hashed_events=2, trace_events=3)
+    report["unchecked"] = ["engine_inputs"]
+    page = coverage(report)
+    assert "Rehashed 2 of 3" in page and declared["last_sha256"] in page
+    assert "delivery to each engine" in page and "input equivalence" not in page

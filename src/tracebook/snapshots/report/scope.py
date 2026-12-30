@@ -15,6 +15,7 @@ LABELS = {
     "initial_state": "initial book",
     "intermediate_state": "intermediate books",
     "input_trace": "input equivalence",
+    "engine_inputs": "delivery to each engine",
     "unsampled_events": "unsampled states",
     "after_last_checkpoint": "states after the last checkpoint",
     "deeper_levels": "deeper levels",
@@ -44,9 +45,19 @@ def coverage(report: dict) -> str:
         rows.append(
             _line(
                 "Comparable queues",
-                f"{orders['shared_priority_queues']:,} " "with at least two shared orders",
+                f"{orders['shared_priority_queues']:,} with at least two shared orders",
             )
         )
+    if inputs := report.get("input_digests"):
+        if inputs["mode"] == "rehashed":
+            description = (
+                f"Rehashed {inputs['hashed_events']:,} of {inputs['trace_events']:,} "
+                "supplied events and checked both exports."
+            )
+        else:
+            description = "Both exports declared matching digests. No trace was supplied."
+        rows.append(_line("Input evidence", description))
+        rows.append(_line("Last prefix", inputs["last_sha256"]))
     if scope := report.get("scope"):
         rows.append(
             _line(
