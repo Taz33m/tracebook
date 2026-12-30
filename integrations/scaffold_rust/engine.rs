@@ -63,10 +63,6 @@ impl Book {
         Ok(Execution::Applied(vec![]))
     }
 
-    fn find(&self, id: u64) -> Result<Option<Limit>, String> {
-        Ok(self.snapshot()?.into_iter().find(|o| o.id == id))
-    }
-
     pub fn reduce(&mut self, id: u64, by: u64, at: At) -> Reply {
         lifecycle::reduce_via_amend(self, id, by, at, |book, left| {
             let events = book.native.amend(id, None, Some(Quantity(left)));
@@ -78,22 +74,7 @@ impl Book {
     }
 
     pub fn replace(&mut self, change: Change, at: At) -> Reply {
-        let Some(mut old) = self.find(change.id)? else {
-            return Ok(Execution::inactive());
-        };
-        old.ticks = change.ticks.unwrap_or(old.ticks);
-        old.lots = change.lots.unwrap_or(old.lots);
-        if old.ticks == 0 || old.lots == 0 {
-            return Ok(Execution::Rejected(
-                Reason::InvalidReplacement,
-                "zero ticks or lots".into(),
-            ));
-        }
-        if !self.native.cancel(old.id) {
-            return Err("lost order before replacement".into());
-        }
-        self.owners.remove(&old.id);
-        self.submit(old, at)
+        lifecycle::cancel_and_new(self, change, at)
     }
 
     pub fn clear(&mut self, _at: At) -> Reply {

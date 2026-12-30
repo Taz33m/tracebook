@@ -119,22 +119,7 @@ impl Book {
     }
 
     pub fn replace(&mut self, change: Change, at: At) -> Reply {
-        let Some(order) = self.0.get_order(Id::sequential(change.id)) else {
-            return Ok(Execution::inactive());
-        };
-        let mut old = resting(&order)?;
-        old.ticks = change.ticks.unwrap_or(old.ticks);
-        old.lots = change.lots.unwrap_or(old.lots);
-        if old.ticks == 0 || old.lots == 0 {
-            return Ok(Execution::Rejected(
-                Reason::InvalidReplacement,
-                "zero ticks or lots".into(),
-            ));
-        }
-        match self.cancel(old.id, at)? {
-            Execution::Applied(_) => self.submit(old, at),
-            other => Ok(other),
-        }
+        lifecycle::cancel_and_new(self, change, at)
     }
 
     pub fn clear(&mut self, _at: At) -> Reply {
