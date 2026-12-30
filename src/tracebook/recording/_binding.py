@@ -21,7 +21,9 @@ def _decimal(value: Any) -> Decimal:
         if len(value) > 128 or not re.fullmatch(
             r"-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?", value
         ):
-            raise RecordingError("expected a decimal number")
+            raise RecordingError(
+                "expected a decimal number with a dot and no grouping, currency, or whitespace"
+            )
     elif type(value) not in (int, Decimal):
         raise RecordingError("expected a decimal number")
     try:
@@ -62,7 +64,10 @@ def _normalize(field: str, value: Any) -> Any:
         if isinstance(value, str) and re.fullmatch(r"0|-?[1-9][0-9]{0,63}", value):
             value = int(value)
         if type(value) is not int:
-            raise RecordingError("expected a canonical integer without padding")
+            raise RecordingError(
+                "expected a canonical integer without padding; "
+                "export the original digits without decimal or scientific notation"
+            )
         if field == "order_id" and value <= 0:
             raise RecordingError("expected a positive order ID")
         if field == "timestamp_ns" and value < 0:

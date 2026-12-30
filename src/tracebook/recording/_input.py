@@ -47,7 +47,11 @@ def _integer(text: str) -> int:
 def _decimal(text: str) -> Decimal:
     if len(text) > 128:
         raise RecordingError("decimal exceeds 128 characters")
-    return Decimal(text)
+    number = Decimal(text)
+    # A host application may disable Decimal's InvalidOperation trap.
+    if not number.is_finite():
+        raise RecordingError("invalid JSON decimal")
+    return number
 
 
 def _invalid_constant(_: str) -> NoReturn:

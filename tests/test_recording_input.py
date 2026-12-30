@@ -72,3 +72,12 @@ def test_bom_aware_recording_input_matches_replay_loader(tmp_path):
 def test_concatenated_or_duplicate_boms_are_diagnosed(prefix):
     with pytest.raises(RecordingError, match="unexpected BOM"):
         list(records(BytesIO(prefix + b"\xef\xbb\xbf{}")))
+
+
+def test_invalid_json_exponents_cannot_be_silenced_by_the_callers_decimal_context():
+    from decimal import InvalidOperation, localcontext
+
+    with localcontext() as ctx:
+        ctx.traps[InvalidOperation] = False
+        with pytest.raises(RecordingError, match="line 1: invalid JSON decimal"):
+            list(records(BytesIO(b'{"metadata":1e9999999999999999999999999999999}')))
