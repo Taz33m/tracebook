@@ -1,0 +1,45 @@
+name: Node order book integration
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/node-adapter.yml"
+      - "pyproject.toml"
+      - "justfile"
+      - "MANIFEST.in"
+      - "integrations/scaffold_node/**"
+      - "src/tracebook/__init__.py"
+      - "src/tracebook/_version.py"
+      - "src/tracebook/scaffold/**"
+      - "src/tracebook/core/**"
+      - "src/tracebook/conformance/**"
+      - "src/tracebook/events/**"
+      - "src/tracebook/recording/**"
+      - "tests/test_scaffold_node*.py"
+      - "tests/test_starter*.py"
+      - "tests/test_integration_workflow_coverage.py"
+
+permissions:
+  contents: read
+
+jobs:
+  pinned-node-adapter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: integrations/scaffold_node/package-lock.json
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
+        with:
+          just-version: "1.59.0"
+      - run: python -m pip install -e . pytest
+      - run: just node-check

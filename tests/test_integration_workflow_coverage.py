@@ -9,6 +9,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = {
+    "node-adapter": "scaffold_node",
     "coralme": "scaffold_java",
     "liquibook": "scaffold_cpp",
     "intrepid-orderbook": "intrepid_orderbook",
@@ -146,6 +147,7 @@ def test_integration_workflows_cover_own_source_pins_and_retained_evidence(workf
             if path.suffix in {
                 ".go",
                 ".java",
+                ".mjs",
                 ".cpp",
                 ".hpp",
                 ".rs",
