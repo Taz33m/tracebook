@@ -64,11 +64,18 @@ def qualification_case_names(profile: str | CampaignProfile) -> Tuple[str, ...]:
     if not isinstance(selected, CampaignProfile):
         raise ConformanceError("profile must be a campaign profile or profile name")
     try:
-        return _PROFILE_CASES[selected.name]
+        cases = _PROFILE_CASES[selected.name]
     except KeyError as exc:
         raise ConformanceError(
             f"campaign profile {selected.name!r} has no qualification-v1 contract"
         ) from exc
+    # Campaigns accept custom profiles, but a named qualification binds the
+    # entire versioned workload, including all required capabilities.
+    if selected != get_campaign_profile(selected.name):
+        raise ConformanceError(
+            f"qualification requires the built-in definition of {selected.name!r}"
+        )
+    return cases
 
 
 def _selected_suite(suite: ConformanceSuite, case_names: Tuple[str, ...]) -> ConformanceSuite:

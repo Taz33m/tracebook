@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 import shlex
 import sys
 from pathlib import Path
@@ -12,7 +13,9 @@ from tracebook.conformance import (
     EngineMetadata,
     ExternalProcessAdapterFactory,
     ReferenceEngineAdapter,
+    get_campaign_profile,
     qualification_case_names,
+    run_campaign,
     run_qualification,
     write_qualification_artifacts,
 )
@@ -228,3 +231,31 @@ def test_qualification_cli_rejects_junit_inside_bundle_before_candidate_work(
     assert exit_code == 2
     assert "outside artifact directories" in capsys.readouterr().err
     assert not destination.exists()
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"capabilities": ("limit-orders",)},
+        {"symbols": ("ONLY",)},
+        {"order_types": get_campaign_profile("fifo-full-v1").order_types},
+        {"config": replace(get_campaign_profile("fifo-limit-v1").config, tick_size=1.0)},
+    ],
+)
+def test_qualification_rejects_redefined_builtin_profiles_before_launch(changes):
+    def unexpected_candidate(_config):
+        pytest.fail("candidate started for a redefined qualification contract")
+
+    profile = replace(get_campaign_profile("fifo-limit-v1"), **changes)
+    with pytest.raises(ConformanceError, match="built-in"):
+        run_qualification(unexpected_candidate, profile, traces=1, events_per_trace=1)
+    with pytest.raises(ConformanceError, match="built-in"):
+        qualification_case_names(profile)
+
+
+def test_custom_campaigns_and_equivalent_qualification_profiles_remain_supported():
+    builtin = get_campaign_profile("fifo-limit-v1")
+    custom = replace(builtin, name="my-limit", capabilities=("limit-orders",))
+    result = run_campaign(ReferenceEngineAdapter, custom, traces=1, events_per_trace=1)
+    assert result.semantic_coverage.covered_capabilities == ("limit-orders",)
+    assert qualification_case_names(replace(builtin)) == qualification_case_names(builtin.name)
