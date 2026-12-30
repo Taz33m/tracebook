@@ -96,3 +96,24 @@ def test_trial_refuses_an_edited_engine_or_dependency_before_loading_it(trial, e
     (project / "node_modules" / entry).write_text("throw new Error('stale module ran');\n")
     with pytest.raises(AdapterProtocolError, match="dependency snapshot differs"):
         factory(ConformanceConfig())
+
+
+def test_regenerate_and_replay_native_journal_through_real_hooks(trial):
+    import json
+    import subprocess
+
+    from tracebook.conformance.compare import run_conformance
+    from tracebook.recording import translate_recording
+
+    project, factory = trial
+    result = subprocess.run(
+        ["node", "capture.mjs"], cwd=project, capture_output=True, check=True, timeout=10
+    )
+    folder = EXAMPLE / "recording"
+    assert result.stdout == (folder / "commands.jsonl").read_bytes()
+    mapping = json.loads((folder / "reviewed.json").read_bytes())
+    events = tuple(translate_recording(folder / "commands.jsonl", mapping))
+    assert events[0].order_id == 9007199254740993
+    assert events[0].owner == 9007199254740999
+    report = run_conformance(events, factory)
+    assert report.conformant and report.compared_events == 5, report.divergence
