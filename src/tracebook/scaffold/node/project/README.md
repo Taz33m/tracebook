@@ -25,3 +25,8 @@ A tick is the negotiated price increment. One lot is 10 to the power
 For example, with 6 places a size of 1.5 arrives as `1500000n`. The grid
 rejects positive quantities between lots. Reporting precision affects
 observations only. Prices snap to the nearest tick with ties to even.
+
+To check the editable JS with an existing TypeScript 5.9 installation, run
+`tsc --noEmit --allowJs --checkJs --strict --target ES2022 --module NodeNext engine.mjs integer.mjs`.
+The JSDoc `@import` for `./types.js` resolves to `types.d.ts` at type-check
+time. There is no runtime import or compile step.

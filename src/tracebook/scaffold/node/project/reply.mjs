@@ -1,4 +1,4 @@
-/** @import { Fill, Reply } from './types.d.ts' */
+/** @import { Fill, Reply } from './types.js' */
 
 /** @param {...Fill} fills @returns {Reply} */
 export function applied(...fills) {
