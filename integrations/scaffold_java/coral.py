@@ -7,7 +7,6 @@ import subprocess  # nosec B404
 from dataclasses import dataclass
 from pathlib import Path
 
-
 from tracebook.conformance.evidence import candidate_snapshot_id
 
 
