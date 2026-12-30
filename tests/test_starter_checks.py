@@ -22,6 +22,7 @@ def test_generated_cases_reach_the_promised_independent_semantics(tmp_path):
             frames[-1].outcome.reason,
         )
     assert actual == {
+        "tick-grid": ([1], [], None),
         "limit": ([1], [], None),
         "cancel": ([2], [], None),
         "clear": ([], [], None),
@@ -30,3 +31,12 @@ def test_generated_cases_reach_the_promised_independent_semantics(tmp_path):
         "fifo": ([], [(1, "3"), (2, "2")], None),
         "reject": ([], [], "ORDER_NOT_ACTIVE"),
     }
+
+
+def test_grid_probe_keeps_raw_price_until_the_engine_applies_it():
+    probe = next(c for c in cases() if c.name == "tick-grid")
+    (event,) = probe.events
+    assert event.price == 100.004
+    with closing(ReferenceEngineAdapter(ConformanceConfig())) as ref:
+        ref.apply(event, 1)
+        assert ref.snapshot().books[0].bids[0].price == "100"

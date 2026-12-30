@@ -23,7 +23,7 @@ def test_fresh_engines_and_independent_diagnostics_after_failures(tmp_path):
             return super().execute(event, index)
 
     result = diagnose(publish(tmp_path / "adapter", fixtures()), Fake)
-    assert result["passed"] == 5 and result["errors"] == 1
+    assert result["passed"] == 6 and result["errors"] == 1
     by_name = {item["name"]: item for item in result["checks"]}
     assert by_name["replace"]["status"] == "error"
     assert by_name["reduce"]["status"] == "different"
@@ -42,7 +42,7 @@ def test_doctor_runs_a_real_peer_and_distinguishes_setup_errors(tmp_path, capsys
     args = ["doctor", str(project), "--json", "--candidate"]
     assert main([*args, sys.executable, str(peer)]) == 0
     report = json.loads(capsys.readouterr().out)
-    assert len(report["checks"]) == report["passed"] == 7
+    assert len(report["checks"]) == report["passed"] == 8
     assert main(["doctor", str(project), "--candidate", str(project / "missing")]) == 2
     err = capsys.readouterr().out
-    assert "0/7" in err and "missing" in err
+    assert "0/8" in err and "missing" in err
