@@ -80,6 +80,9 @@ def same_book_replay_failure(original: BookReplayReport, trial: BookReplayReport
             and first.kind == second.kind
             and first.path == second.path
             and first.message == second.message
+            and (first.kind == "adapter_close_error" or first.event == second.event)
+            and first.reference == second.reference
+            and first.candidate == second.candidate
             and first.close_error == second.close_error
             and first.snapshot_error == second.snapshot_error
         )
@@ -100,6 +103,8 @@ def minimize_book_replay_failure(
     max_runs: int = 100,
     trace_name: Optional[str] = None,
     expected_candidate_engine: Optional[EngineMetadata] = None,
+    *,
+    expected_failure: Optional[BookReplayReport] = None,
 ) -> BookReplayMinimizationResult:
     """Delta-debug a failure while preserving its first-divergence category."""
     if isinstance(max_runs, bool) or not isinstance(max_runs, Integral) or max_runs <= 0:
@@ -114,6 +119,12 @@ def minimize_book_replay_failure(
     candidate_engine = expected_candidate_engine or initial.candidate_engine
     if initial.candidate_engine != candidate_engine:
         raise BookReplayError("candidate engine metadata changed during minimization")
+
+    if expected_failure is not None and (
+        initial.compared_events != expected_failure.compared_events
+        or not same_book_replay_failure(expected_failure, initial)
+    ):
+        raise BookReplayError("campaign minimization changed the original divergence on replay")
 
     target = initial.divergence.category
     _reject_operational_failure(initial, target, runs)

@@ -512,6 +512,7 @@ def run_book_replay_campaign(
                 max_runs=max_minimize_runs,
                 trace_name=trace_name,
                 expected_candidate_engine=candidate_engine,
+                expected_failure=original_report,
             )
             if not same_book_replay_failure(original_report, minimization.report):
                 raise BookReplayError("campaign minimization changed the original divergence")
