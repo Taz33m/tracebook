@@ -44,3 +44,12 @@ def walk(row: dict[str, Any], parent: str = "") -> Iterator[tuple[str, Any]]:
         yield path, value
         if isinstance(value, dict):
             yield from walk(value, path)
+
+
+def label(value: object) -> str | int:
+    """Bounded exact codes. Never merge a numeric code with its spelling."""
+    if isinstance(value, str) and value.strip() and value.isprintable() and len(value) <= 64:
+        return value
+    if isinstance(value, int) and not isinstance(value, bool) and abs(value) < 10**32:
+        return value
+    raise RecordingError("expected a short printable string or integer code")

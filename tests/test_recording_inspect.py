@@ -5,8 +5,8 @@ from io import BytesIO
 
 import pytest
 
-from tracebook.recording import RecordingError
-from tracebook.recording._inspect import MAX_FIELDS, inspect_shapes
+from tracebook.recording import RecordingError, propose_mapping
+from tracebook.recording._inspect import MAX_FIELDS, MAX_VARIANTS
 
 
 def test_shape_reports_missing_nullable_and_changing_types_without_values():
@@ -15,7 +15,7 @@ def test_shape_reports_missing_nullable_and_changing_types_without_values():
         b'{"order":{"qty":1.2,"flags":false},"account":null}\n'
         b'{"order":{"qty":"1"}}'
     )
-    profile = inspect_shapes(capture)
+    profile = propose_mapping(capture)["observations"]
     assert profile["rows"] == 3
     fields = profile["fields"]
     assert fields["/order/qty"] == {
@@ -30,4 +30,42 @@ def test_shape_reports_missing_nullable_and_changing_types_without_values():
 def test_field_budget_applies_across_rows():
     stream = BytesIO(b"".join(b'{"key%d":1}\n' % i for i in range(MAX_FIELDS + 1)))
     with pytest.raises(RecordingError, match=f"line {MAX_FIELDS + 1}: more than"):
-        inspect_shapes(stream)
+        propose_mapping(stream)
+
+
+def test_operation_variants_retain_exact_types_order_and_shapes():
+    draft = propose_mapping(
+        BytesIO(b'{"msgType":"1", "id":12}\n{"msgType":1, "q":4}\n{"msgType":"1","id":13}')
+    )
+    assert draft["operation_field"] == "/msgType"
+    assert draft["schema_version"] == 1
+    assert draft["reviewed"] is False
+    first, second = draft["variants"]
+    assert [first["value"], second["value"]] == ["1", 1]
+    assert first["observations"]["rows"] == 2
+    assert "/q" not in first["observations"]["fields"]
+    assert second["observations"]["fields"]["/q"]["missing"] == 0
+    assert json.loads(json.dumps(draft)) == draft
+
+
+def test_late_ambiguity_does_not_select_an_arbitrary_operation():
+    capture = b'{"op":"submit"}\n{"op":"cancel","nested":{"type":"extra"}}'
+    draft = propose_mapping(BytesIO(capture))
+    assert draft["operation_field"] is None
+    assert draft["variants"] == []
+    assert draft["observations"]["operation_candidates"] == ["/nested/type", "/op"]
+    override = propose_mapping(BytesIO(capture), operation_field="/op")
+    assert [v["value"] for v in override["variants"]] == ["submit", "cancel"]
+
+
+def test_automatic_missing_label_requires_review_and_explicit_selection_fails():
+    capture = b'{"event":"add"}\n{"event":false}'
+    assert propose_mapping(BytesIO(capture))["operation_field"] is None
+    with pytest.raises(RecordingError, match="line 2: operation field /event"):
+        propose_mapping(BytesIO(capture), operation_field="/event")
+
+
+def test_unbounded_operation_vocabulary_is_rejected():
+    stream = BytesIO(b"".join(b'{"op":%d}\n' % i for i in range(MAX_VARIANTS + 1)))
+    with pytest.raises(RecordingError, match="operation codes"):
+        propose_mapping(stream)

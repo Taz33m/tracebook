@@ -6,7 +6,7 @@ from collections import Counter
 from decimal import Decimal
 from typing import Any, Iterable
 
-from ._fields import walk
+from ._fields import label, lookup, split_path, walk
 from ._input import RecordingError, Source, records
 
 MAX_FIELDS = 512
@@ -48,11 +48,64 @@ class _Profile:
         }
 
 
-def inspect_shapes(source: Source) -> dict[str, Any]:
+MAX_VARIANTS = 128
+_SELECTORS = {"action", "event", "eventtype", "kind", "msgtype", "op", "operation", "type"}
+
+
+def _name(path: str) -> str:
+    return split_path(path)[-1].lower().replace("_", "").replace("-", "")
+
+
+def propose_mapping(source: Source, *, operation_field: str | None = None) -> dict[str, Any]:
+    """Return an unreviewed JSON-ready draft in one pass, even for stdin."""
+    if operation_field is not None:
+        split_path(operation_field)
     profile = _Profile()
+    groups: dict[str | int, _Profile] = {}
+    candidates: set[str] = set()
+    selector = operation_field
     for number, row in records(source):
         try:
             profile.add(walk(row))
+            if operation_field is None:
+                candidates.update(path for path in profile.fields if _name(path) in _SELECTORS)
+                if profile.rows == 1 and len(candidates) == 1:
+                    selector = next(iter(candidates))
+                if len(candidates) != 1:
+                    selector = None
+            if selector is None:
+                continue
+            try:
+                code = label(lookup(row, selector))
+            except RecordingError as exc:
+                if operation_field is not None:
+                    raise RecordingError(f"operation field {selector}: {exc}") from None
+                selector = None
+                continue
+            if code not in groups:
+                if len(groups) >= MAX_VARIANTS:
+                    raise RecordingError(
+                        f"more than {MAX_VARIANTS} operation codes; check --operation-field"
+                    )
+                groups[code] = _Profile()
+            groups[code].add(walk(row))
         except RecordingError as exc:
             raise RecordingError(f"line {number}: {exc}") from None
-    return profile.observations()
+
+    return {
+        "schema_version": 1,
+        "reviewed": False,
+        "operation_field": selector,
+        "variants": [
+            {
+                "value": code,
+                "op": None,
+                "quantity_mode": None,
+                "fields": {},
+                "observations": group.observations(),
+            }
+            for code, group in groups.items()
+            if selector is not None
+        ],
+        "observations": {**profile.observations(), "operation_candidates": sorted(candidates)},
+    }
