@@ -36,3 +36,19 @@ cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 ```
+
+## Source-bound binaries
+
+Existing adapters using `EngineIdentity { name, version }` and `run` keep their
+original v1 ready frame. An evidence adapter can opt into source metadata
+with `run_with_source(identity, source, factory)`. Set `source` from
+`SourceIdentity::from_options` using two `option_env!` calls in the adapter
+binary. See the [generated main](../../src/tracebook/scaffold/rust/project/src/main.rs).
+Keep both values absent for ordinary builds. A pinned build requires a
+nonempty revision and a canonical `sha256:` snapshot ID with 64 lowercase
+hex digits. Treat an invalid pair as a startup error.
+
+The existing host validates all three pins, including the engine name, on
+`ready` before the first event. Build the candidate from the captured
+directory and check its contents separately. An adapter can report any string,
+so identity metadata alone cannot establish which source the compiler read.
