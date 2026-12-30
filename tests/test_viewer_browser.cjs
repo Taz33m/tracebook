@@ -827,3 +827,58 @@ test("empty pairs preserve both terminal outcomes without inventing an event", a
     await page.click("#only-b");
     assert.match(await page.innerText("#note"), /Empty trace/);
 });
+
+test("the built-in comparison uses the two genuine examples and preserves their single-run narrative", async (t) => {
+    const page = await viewer(t, 375);
+    await page.getByRole("button", { name: "Compare examples" }).click();
+    assert.equal(
+        await page.getAttribute("#example-pair", "aria-pressed"),
+        "true",
+    );
+    assert.match(await page.textContent("#case"), /#88/);
+    const { builds } = JSON.parse(await page.textContent("#raw"));
+    assert.deepEqual(builds.A.frame, affected().frames.at(-1));
+    assert.deepEqual(builds.B.frame, fixed().frames.at(-1));
+    await page.click("#prev");
+    await page.click("#swap");
+    await page.click("#only-a");
+    assert.equal(await page.getAttribute("#fixed", "aria-pressed"), "true");
+    assert.match(await page.innerText("#note"), /13 of 68/);
+    assert.ok(await page.isHidden("#add"));
+    assert.ok(
+        await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+    );
+});
+
+test("paired sweeps retain build B ranks under alignment and preserve raw execution order", async (t) => {
+    const page = await viewer(t, 375);
+    const a = sweep(50),
+        b = sweep(50);
+    const last = b.frames.at(-1);
+    last.candidate.trades.reverse();
+    last.reordered = true;
+    b.failure = {
+        category: "trades",
+        operational: false,
+        path: "$.observation.trades[0].buy_order_id",
+        index: 4,
+    };
+    await openComparison(page, a, b);
+    assert.match(
+        await page.innerText("#chart"),
+        /original fill number in build B/,
+    );
+    await page.getByRole("button", { name: "Align matching fills" }).click();
+    assert.deepEqual(
+        await page.locator(".pair").first().locator("strong").allTextContents(),
+        ["#1", "#1"],
+    );
+    assert.equal(await page.locator(".rank").first().innerText(), "→ #50");
+    assert.deepEqual(
+        JSON.parse(await page.textContent("#raw")).builds.B.frame,
+        last,
+    );
+    assert.ok(
+        await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+    );
+});
