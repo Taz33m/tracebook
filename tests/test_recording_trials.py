@@ -246,3 +246,23 @@ def test_negative_controls_require_the_correct_failure_and_event(monkeypatch):
     monkeypatch.setattr(trial, "check_recording", lambda *a, **kw: {})
     with pytest.raises(ValueError, match="incorrect mapping passed"):
         trial.negative_controls(SESSIONS[0], data, expected)
+
+
+def test_export_reviewed_mapping_requires_one_pinned_input(tmp_path, monkeypatch, capsys):
+    import json
+    from integrations.recording_trials import __main__ as cli
+    from tracebook.recording import validate_mapping
+    from integrations.recording_trials.sessions import DIALECT
+
+    args = [str(tmp_path), "--mode", "mapping"]
+    assert cli.main(args) == 2
+    assert "one --session" in capsys.readouterr().err
+    args += ["--session", "ana"]
+    assert cli.main(args) == 2
+    out, err = capsys.readouterr()
+    assert "orders-ana-" in err and not out
+    monkeypatch.setattr(Session, "read", lambda *_: b"verified")
+    assert cli.main(args) == 0
+    draft = json.loads(capsys.readouterr().out)
+    validate_mapping(draft, input_format=DIALECT)
+    assert all(v["fields"]["symbol"] == {"constant": "ANA"} for v in draft["variants"])
