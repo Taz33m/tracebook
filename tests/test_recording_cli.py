@@ -98,3 +98,24 @@ def test_check_stdin_reports_only_counts_and_trace_identity(tmp_path, monkeypatc
     assert not err
     assert "PRIVATE" not in out
     assert json.loads(out)["operations"] == {"clear": 1}
+
+
+def test_check_uses_normalized_fixture_parser_and_redacts_broken_expected_data(tmp_path, capsys):
+    from pathlib import Path
+
+    example = Path(__file__).parents[1] / "examples" / "recording"
+    args = [
+        "check",
+        example / "commands.jsonl",
+        "--mapping",
+        example / "reviewed.json",
+        "--expected",
+    ]
+    assert record(*args, example / "expected.jsonl") == 0
+    assert json.loads(capsys.readouterr().out)["expected_trace_checked"] is True
+    bad = tmp_path / "bad.jsonl"
+    bad.write_text('{"op":"private"}')
+    with pytest.raises(RecordingError, match="cannot load --expected") as exc:
+        record(*args, bad)
+    assert "private" not in str(exc.value)
+    assert not capsys.readouterr().out

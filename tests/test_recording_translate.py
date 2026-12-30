@@ -113,6 +113,7 @@ def test_check_hashes_canonical_bytes_and_surfaces_missing_time_and_ownership():
     assert summary == {
         "schema_version": 1,
         "kind": "recording_translation",
+        "expected_trace_checked": False,
         "events": 5,
         "operations": {"new": 1, "cancel": 1, "replace": 1, "reduce": 1, "clear": 1},
         "order_types": {"LIMIT": 1},

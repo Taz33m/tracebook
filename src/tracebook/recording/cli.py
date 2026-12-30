@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from ..conformance.model import canonical_event_jsonl_line
+from ..events import MarketReplayError, load_market_events
 from ._check import check_recording
 from ._input import RecordingError, decode_object, open_source
 from ._inspect import propose_mapping
@@ -56,6 +57,13 @@ def add_commands(commands: argparse._SubParsersAction) -> None:
             "--mapping", required=True, type=Path, help="Reviewed local mapping JSON file."
         )
 
+        if name == "check":
+            action.add_argument(
+                "--expected",
+                type=Path,
+                help="Compare with an independently normalized replay fixture in source order.",
+            )
+
 
 def run(args: argparse.Namespace) -> int:
     """Dispatch a record subcommand inside the shared CLI error handler."""
@@ -80,7 +88,11 @@ def run(args: argparse.Namespace) -> int:
             )
         return 0
     if args.record_action == "check":
-        summary = check_recording(source, _read_mapping(args.mapping))
+        try:
+            expected = load_market_events(args.expected) if args.expected is not None else None
+        except MarketReplayError:
+            raise RecordingError("cannot load --expected as a normalized replay fixture") from None
+        summary = check_recording(source, _read_mapping(args.mapping), expected=expected)
         publish([(json.dumps(summary, indent=2, sort_keys=True) + "\n").encode()], args.output)
         return 0
     if args.record_action == "translate":
