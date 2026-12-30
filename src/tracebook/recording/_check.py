@@ -12,7 +12,7 @@ from ..core.order import NO_OWNER
 from ..events import MarketEvent
 from ._files import open_expected
 from ._input import RecordingError, Source
-from ._translate import located_events
+from ._translate import prepare_translation
 
 
 def check_recording(
@@ -23,11 +23,13 @@ def check_recording(
     expected: Iterable[MarketEvent] | None = None,
 ) -> dict[str, Any]:
     """Return translation coverage and the canonical trace hash, without running an engine."""
-    with (
-        open_expected(expected) as reference,
-        closing(located_events(source, mapping, input_format)) as events,
-    ):
-        return _summarize(events, reference)
+    with open_expected(expected) as reference:
+        events, tables = prepare_translation(source, mapping, input_format)
+        with closing(events):
+            report = _summarize(events, reference)
+    if tables:
+        report["identifiers"] = {field: table.summary() for field, table in tables.items()}
+    return report
 
 
 def _summarize(

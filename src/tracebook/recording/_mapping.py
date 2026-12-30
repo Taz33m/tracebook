@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from ._binding import Binding, bind
 from ._fields import FieldPath, csv_column, label
+from ._identifiers import identifier_fields
 from ._input import RecordingError
 from ._inspect import MAX_VARIANTS
 from ._operations import OPERATIONS
@@ -73,6 +74,7 @@ class Plan:
     variants: dict[str | int, Variant]
     input_format: str
     columns: tuple[str, ...]
+    identifiers: tuple[str, ...]
 
 
 def _csv_columns(code: str | int, variant: Variant) -> set[str]:
@@ -91,7 +93,15 @@ def compile_mapping(mapping: object, input_format: str) -> Plan:
     if input_format not in INPUT_FORMATS:
         raise RecordingError("input_format must be jsonl, csv or csv-semicolon")
     data = _object(
-        mapping, {"schema_version", "reviewed", "operation_field", "variants", "observations"}
+        mapping,
+        {
+            "schema_version",
+            "reviewed",
+            "operation_field",
+            "variants",
+            "observations",
+            "identifiers",
+        },
     )
     version = data.get("schema_version")
     if type(version) is not int or version != 1:
@@ -103,6 +113,8 @@ def compile_mapping(mapping: object, input_format: str) -> Plan:
         raise RecordingError("select operation_field; inspect again with --operation-field")
     selector = FieldPath(operation_field)
     columns = {csv_column(selector)} if input_format in CSV_DELIMITERS else set()
+    identifiers = identifier_fields(data["identifiers"]) if "identifiers" in data else ()
+    unused = set(identifiers)
     items = data.get("variants")
     if not isinstance(items, list) or not 1 <= len(items) <= MAX_VARIANTS:
         raise RecordingError(f"expected 1 to {MAX_VARIANTS} variants")
@@ -114,11 +126,22 @@ def compile_mapping(mapping: object, input_format: str) -> Plan:
             if code in variants:
                 raise RecordingError("duplicate operation code")
             variants[code] = _variant(item)
+            for field in identifiers:
+                link = variants[code].fields.get(field)
+                if link is None:
+                    continue
+                if link.path is None:
+                    raise RecordingError(f"fields.{field}: first_seen cannot use a constant")
+                if link.path == selector:
+                    raise RecordingError(f"fields.{field}: first_seen cannot use operation_field")
+                unused.discard(field)
             if input_format in CSV_DELIMITERS:
                 columns.update(_csv_columns(code, variants[code]))
         except RecordingError as exc:
             raise RecordingError(f"variants[{i}]: {exc}") from None
-    return Plan(selector, variants, input_format, tuple(sorted(columns)))
+    if unused:
+        raise RecordingError(f"identifiers.{min(unused)} has no mapped field in any variant")
+    return Plan(selector, variants, input_format, tuple(sorted(columns)), identifiers)
 
 
 def validate_mapping(mapping: object, *, input_format: str = "jsonl") -> None:

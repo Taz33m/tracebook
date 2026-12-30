@@ -6,16 +6,19 @@ from typing import Any, Generator, Iterator
 
 from ..events import MarketEvent, MarketReplayError
 from ._fields import MISSING, label, lookup
+from ._identifiers import IdentifierTable
 from ._input import RecordingError, Source
 from ._mapping import Plan, Variant, compile_mapping
 from ._source import commands
 
 
-def _event(row: dict[str, Any], variant: Variant) -> MarketEvent:
+def _event(
+    row: dict[str, Any], variant: Variant, identifiers: dict[str, IdentifierTable]
+) -> MarketEvent:
     data: dict[str, Any] = {"op": variant.op}
     for field, binding in variant.fields.items():
         try:
-            value = binding.read(row)
+            value = binding.read(row, identifiers)
             if value is not MISSING:
                 data[field] = value
         except RecordingError as exc:
@@ -26,7 +29,9 @@ def _event(row: dict[str, Any], variant: Variant) -> MarketEvent:
         raise RecordingError(f"{variant.op}: {exc}") from None
 
 
-def _translate(source: Source, plan: Plan) -> Generator[tuple[int, MarketEvent], None, None]:
+def _translate(
+    source: Source, plan: Plan, identifiers: dict[str, IdentifierTable]
+) -> Generator[tuple[int, MarketEvent], None, None]:
     selector, variants = plan.selector, plan.variants
     for number, row in commands(source, plan.input_format, csv_columns=plan.columns):
         try:
@@ -38,20 +43,24 @@ def _translate(source: Source, plan: Plan) -> Generator[tuple[int, MarketEvent],
                 raise RecordingError(
                     f"unmapped operation at {selector}; inspect and review the new variant"
                 )
-            event = _event(row, variants[code])
+            event = _event(row, variants[code], identifiers)
         except RecordingError as exc:
             raise RecordingError(f"line {number}: {exc}") from None
         yield number, event
 
 
-def located_events(
+def prepare_translation(
     source: Source, mapping: object, input_format: str
-) -> Generator[tuple[int, MarketEvent], None, None]:
-    return _translate(source, compile_mapping(mapping, input_format))
+) -> tuple[Generator[tuple[int, MarketEvent], None, None], dict[str, IdentifierTable]]:
+    """Keep fresh identifier tables with a single invocation, separate from reusable rules."""
+    plan = compile_mapping(mapping, input_format)
+    tables = {field: IdentifierTable() for field in plan.identifiers}
+    return _translate(source, plan, tables), tables
 
 
 def translate_recording(
     source: Source, mapping: object, *, input_format: str = "jsonl"
 ) -> Iterator[MarketEvent]:
     """Check the entire mapping first, then lazily translate one event per command."""
-    return (event for _, event in located_events(source, mapping, input_format))
+    events, _ = prepare_translation(source, mapping, input_format)
+    return (event for _, event in events)

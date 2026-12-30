@@ -8,6 +8,16 @@ MAX_TOKEN_BYTES = 256
 MAX_IDENTIFIERS = 500_000
 
 
+def identifier_fields(value: object) -> tuple[str, ...]:
+    """A policy selects a whole field across all variants, never individual links."""
+    if not isinstance(value, dict) or not value or value.keys() - {"order_id", "owner"}:
+        raise RecordingError("identifiers must specify order_id, owner or both")
+    for field, mode in value.items():
+        if mode != "first_seen":
+            raise RecordingError(f"identifiers.{field} must be 'first_seen'")
+    return tuple(sorted(value))
+
+
 class IdentifierTable:
     """Number exact text in encounter order. Only aggregate counts leave the translator."""
 

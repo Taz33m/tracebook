@@ -10,6 +10,7 @@ from typing import Any
 
 from ..core.order import OrderSide, OrderType
 from ._fields import MISSING, FieldPath, label, lookup
+from ._identifiers import IdentifierTable
 from ._input import RecordingError
 from ._time import Clock
 
@@ -119,12 +120,16 @@ class Binding:
     optional: bool = False
     origin: Clock | None = None
 
-    def read(self, row: dict[str, Any]) -> Any:
+    def read(
+        self, row: dict[str, Any], identifiers: dict[str, IdentifierTable] | None = None
+    ) -> Any:
         if self.path is None:
             return self.constant
         value = lookup(row, self.path, optional=self.optional)
         if value is MISSING:
             return MISSING
+        if identifiers and self.field in identifiers:
+            return identifiers[self.field].number(value)
         if self.codes is not None:
             code = label(value)
             if code not in self.codes:
