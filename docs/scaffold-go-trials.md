@@ -181,15 +181,15 @@ rows ran in the order shown. Timing can vary with local load.
 
 | Binding | Orders | Prices | µs/op | Allocated bytes/op | Allocations/op |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Earlier Intrepid | 32 | 1 | 28.94 | 39,021 | 332 |
-| Earlier Intrepid | 512 | 1 | 459.99 | 611,391 | 4,195 |
-| Earlier Intrepid | 512 | 512 | 420.64 | 611,342 | 4,195 |
-| Current Intrepid | 32 | 1 | 22.49 | 15,707 | 134 |
-| Current Intrepid | 512 | 1 | 272.52 | 231,589 | 1,107 |
-| Current Intrepid | 512 | 512 | 309.82 | 264,317 | 3,151 |
-| Crypton | 32 | 1 | 22.25 | 15,452 | 165 |
-| Crypton | 512 | 1 | 291.66 | 230,623 | 1,618 |
-| Crypton | 512 | 512 | 638.69 | 309,092 | 3,679 |
+| Earlier Intrepid | 32 | 1 | 36.20 | 39,021 | 332 |
+| Earlier Intrepid | 512 | 1 | 548.74 | 611,410 | 4,195 |
+| Earlier Intrepid | 512 | 512 | 512.60 | 611,405 | 4,195 |
+| Current Intrepid | 32 | 1 | 22.82 | 15,707 | 134 |
+| Current Intrepid | 512 | 1 | 307.51 | 231,613 | 1,107 |
+| Current Intrepid | 512 | 512 | 381.11 | 264,357 | 3,151 |
+| Crypton | 32 | 1 | 23.86 | 15,452 | 165 |
+| Crypton | 512 | 1 | 332.02 | 230,641 | 1,619 |
+| Crypton | 512 | 512 | 670.99 | 309,095 | 3,679 |
 
 Intrepid formerly copied all active orders before each instruction
 and again during the observation. It now reuses indexes from the
