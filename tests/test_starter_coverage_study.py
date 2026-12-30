@@ -4,6 +4,7 @@ import pytest
 
 from integrations.starter_coverage.controls import BINDING, CLEAN, EXCLUDED, RUNTIME
 from integrations.starter_coverage.study import measure
+from tracebook.conformance import run_conformance
 from tracebook.conformance.reference import ReferenceEngineAdapter
 from tracebook.scaffold.checks import cases
 
@@ -91,7 +92,11 @@ def test_score_extended_checks_without_granting_credit_for_independent_challenge
     assert extended["cases"][:11] == standard["cases"]
     assert set(held_out["cases"]).isdisjoint(extended["cases"])
     assert len(report["canonical_trace_sha256"]) == 27
-    assert all(len(v) == 64 for v in report["canonical_trace_sha256"].values())
+    from integrations.starter_coverage.holdout import challenges
+
+    for case in (*cases(extended=True), *challenges()):
+        result = run_conformance(case.events, ReferenceEngineAdapter)
+        assert report["canonical_trace_sha256"][case.name] == result.trace_hash
     assert len(standard["binding"]["detected"]) == 7
     assert extended["binding"]["escaped"] == ["three-level-cap"]
     assert held_out["binding"]["escaped"] == []
