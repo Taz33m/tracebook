@@ -18,6 +18,7 @@ from .external import (
     ExternalBookReplayAdapter,
     ExternalBookReplayAdapterFactory,
 )
+from .inspection import inspect_book_replay
 from .model import (
     ARTIFACT_SCHEMA_VERSION,
     PROFILE_NAME,
@@ -69,6 +70,7 @@ __all__ = [
     "ReferenceBookReplayAdapter",
     "RestingBookOrder",
     "SimulatedFill",
+    "inspect_book_replay",
     "load_book_replay_events",
     "book_replay_trace_seed",
     "generate_book_replay_trace",

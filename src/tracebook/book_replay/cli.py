@@ -19,6 +19,7 @@ from .campaign import (
 )
 from .compare import run_book_replay
 from .external import ExternalBookReplayAdapterFactory
+from .inspection import inspect_book_replay
 from .minimize import minimize_book_replay_failure
 from .model import (
     PROFILE_NAME,
@@ -65,6 +66,13 @@ def _build_parser() -> argparse.ArgumentParser:
     generate.add_argument("--events", type=int, required=True, help="Number of events to generate.")
     generate.add_argument("--output", required=True, help="New JSONL file.")
     generate.add_argument("--expect-sha256", help="Publish only if this trace digest matches.")
+
+    inspect = commands.add_parser("inspect", help="Inspect reference queues and fills offline.")
+    inspect.add_argument("events", help="L3 JSONL trace.")
+    inspect.add_argument(
+        "--at-event", type=int, help="Apply this many events (default all, 0 for the initial book)."
+    )
+    inspect.add_argument("--output", help="New inspection JSON file (default stdout).")
 
     run = commands.add_parser("run", help="Compare one L3 delta/probe JSONL trace.")
     run.add_argument("events")
@@ -246,6 +254,14 @@ def main(argv: Optional[List[str]] = None) -> int:
         events_output = args.events_output if args.command == "minimize" else None
         _require_distinct_paths(str(events_path), args.output, events_output)
         with reserve_outputs(args.output, events_output) as outputs:
+            if args.command == "inspect":
+                inspection = inspect_book_replay(
+                    load_book_replay_events(str(events_path)),
+                    at_event=args.at_event,
+                    trace_name=str(events_path),
+                )
+                _emit(inspection, args.output, outputs)
+                return 0
             if args.command == "minimize":
                 minimization = minimize_book_replay_failure(
                     load_book_replay_events(str(events_path)),
