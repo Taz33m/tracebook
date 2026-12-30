@@ -16,7 +16,7 @@ import re
 from dataclasses import asdict, dataclass, field
 from numbers import Integral, Real
 from pathlib import Path
-from typing import Any, Dict, Iterable, Iterator, List, Mapping, Optional, TextIO, cast
+from typing import Any, Dict, Generator, Iterable, Iterator, List, Mapping, Optional, TextIO, cast
 
 from ..core.order import NO_OWNER, OrderSide, OrderType, SelfTradePolicy, Trade, normalize_symbol
 from ..core.orderbook import OrderBook, OrderBookManager
@@ -373,7 +373,13 @@ def _load_market_events_bytes(data: bytes, suffix: str) -> List[MarketEvent]:
         return list(_read_events(handle, suffix))
 
 
-def _iter_market_events(path: str | Path) -> Iterator[MarketEvent]:
+def iter_market_events(path: str | Path) -> Generator[MarketEvent, None, None]:
+    """Validate events in source order as consumed, opening the file on first use.
+
+    JSONL, NDJSON and CSV stream by record. JSON arrays and objects require a
+    complete document in memory. Exhaust the generator to validate every event.
+    Use contextlib.closing when stopping early to release the input file.
+    """
     source = Path(path).expanduser()
     if not source.is_file():
         raise MarketReplayError(f"Event file not found: {source}")
@@ -381,9 +387,13 @@ def _iter_market_events(path: str | Path) -> Iterator[MarketEvent]:
         yield from _read_events(handle, source.suffix.lower())
 
 
+# Existing snapshot tools import the original internal name.
+_iter_market_events = iter_market_events
+
+
 def load_market_events(path: str | Path) -> List[MarketEvent]:
     """Load normalized events from JSON, JSONL/NDJSON, or CSV."""
-    return list(_iter_market_events(path))
+    return list(iter_market_events(path))
 
 
 def replay_market_events(
@@ -629,7 +639,7 @@ def replay_market_event_file(
 ) -> MarketReplayResult:
     """Load and replay one normalized event file."""
     return replay_market_events(
-        _iter_market_events(path),
+        iter_market_events(path),
         matching_algorithm=matching_algorithm,
         tick_size=tick_size,
         strict=strict,
