@@ -275,7 +275,10 @@ def test_pinned_coralme_passes_native_and_process_checks(coralme):
 
     assert report["engine"]["snapshot_id"] == ENGINE.snapshot
     assert report["engine"]["revision"] == ENGINE.revision
-    assert report["passed"] == len(report["checks"]), report
+    assert report["passed"] == len(report["checks"]) == 11, report
+    extra = diagnose(coralme, trial.factory(coralme), extended=True)
+    assert extra["engine"] == report["engine"]
+    assert extra["passed"] == len(extra["checks"]) == 21, extra
 
 
 @pytest.mark.parametrize("change", ["edit", "remove", "add", "corrupt"])
