@@ -80,7 +80,7 @@ function start(data) {
         const available = new Map(frames.map((frame) => [frame.index, frame]));
         const status = byId("verdict");
         status.textContent = different
-            ? "1 of " + frames.length + " checkpoints differs"
+            ? different + " of " + frames.length + " checkpoints " + (different === 1 ? "differs" : "differ")
             : "All " + frames.length + " sampled checkpoints agree";
         status.classList.toggle("diff", different > 0);
         buttons.forEach((button, i) => {
@@ -98,9 +98,23 @@ function start(data) {
 }
 
 try {
+    byId("verdict").hidden = false;
     const response = await fetch("checkpoints.json");
     if (!response.ok) throw new Error("Missing capture");
-    start(await response.json());
+    const data = await response.json();
+    if (data.events.length !== 4) throw new Error("Incomplete capture");
+    for (const [sample, indexes] of [["all", [1, 2, 3, 4]], ["even", [2, 4]]]) {
+        for (const fields of ["orders", "depth"]) {
+            const { frames, different } = data.cases[sample + "-" + fields];
+            if (frames.length !== indexes.length ||
+                frames.some((frame, i) => frame.index !== indexes[i] || typeof frame.matches !== "boolean") ||
+                frames.filter(frame => !frame.matches).length !== different) {
+                throw new Error("Incomplete sample");
+            }
+        }
+    }
+    start(data);
+    settings.hidden = false;
 } catch {
     byId("verdict").textContent = "The recorded books could not be loaded. Reload or use the reproduction guide.";
     for (const group of settings.querySelectorAll("fieldset")) group.disabled = true;

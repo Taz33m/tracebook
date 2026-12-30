@@ -12,7 +12,7 @@
     font: 16px/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif;
 }
 body { width: min(1060px, 92%); margin: auto }
-header, nav, footer, form { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap }
+header, nav, footer, form:not([hidden]) { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap }
 header, footer { justify-content: space-between; padding: 1.25rem 0; font-size: .9rem }
 header { border-bottom: 1px solid var(--ink) }
 footer { border-top: 1px solid var(--rule); margin-top: 3rem; color: var(--muted) }

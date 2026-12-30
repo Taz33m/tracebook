@@ -28,7 +28,11 @@
                 <a href="pro-rata.html">View printable report ↗</a>
             </div>
         </div>
-        <form id="settings" aria-label="Comparison settings">
+        <noscript>
+            The interactive comparison needs JavaScript.
+            <a href="pro-rata.html">Read the four recorded checkpoints</a>
+        </noscript>
+        <form id="settings" aria-label="Comparison settings" hidden>
             <fieldset>
                 <legend>Compare</legend>
                 <label><input type="radio" name="fields" value="orders" checked><span>Orders</span></label>
@@ -40,7 +44,7 @@
                 <label><input type="radio" name="sample" value="even"><span>Every 2nd event</span></label>
             </fieldset>
         </form>
-        <p role="status" id="verdict">Loading the recorded books…</p>
+        <p role="status" id="verdict" hidden>Loading the recorded books…</p>
         <div class="compare" id="compare" hidden>
             <div>
                 <h2>Incoming orders <span>@ 100</span></h2>
