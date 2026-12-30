@@ -554,3 +554,31 @@ test("compare the actual build executions and pivot to either shared reference",
         assert.match(await page.textContent("#step"), /Event 03/);
     }
 });
+
+test("report both independent verdicts without guessing roles from the names", async (t) => {
+    const page = await viewer(t, 375);
+    const show = async (a, b) => {
+        await page.setInputFiles("#file", [
+            localFile(a, "control.json"),
+            localFile(b, "candidate.json"),
+        ]);
+    };
+    await show(affected(), fixed());
+    await page.waitForSelector(".failed");
+    const cards = page.locator(".run");
+    assert.match(
+        await cards.first().innerText(),
+        /control.json.*\s+Differs · Event 4/,
+    );
+    assert.match(
+        await cards.last().innerText(),
+        /candidate.json.*\s+Conformant/,
+    );
+    await show(fixed(), fixed());
+    await page.waitForSelector("#title:text('Both builds conform')");
+    assert.equal(await page.locator(".passed").count(), 2);
+    await show(affected(), affected());
+    await page.waitForSelector(".failed");
+    assert.equal(await page.locator(".failed").count(), 2);
+    assert.doesNotMatch(await page.innerText("#title"), /fixed|conform/i);
+});
