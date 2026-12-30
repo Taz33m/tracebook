@@ -53,15 +53,36 @@ def diagnose(root: Path, factory: AdapterFactory, *, only: tuple[str, ...] = ())
     )
 
 
+def _error_key(row: dict) -> tuple:
+    if "error" in row:
+        return ("launch", row["error"])
+    diff = row["divergence"]
+    return tuple(
+        diff.get(key) for key in ("event_index", "path", "message", "snapshot_error", "close_error")
+    )
+
+
 def render(report: dict) -> str:
     lines = []
     if engine := report.get("engine"):
         lines.append(f"{engine['name']!r}  {engine['version']!r}  {engine['language']!r}")
+    groups: dict[tuple, list[str]] = {}
     for row in report["checks"]:
-        lines.append(f"{row['status'].upper():9}  {row['name']}")
+        if row["status"] == "error":
+            groups.setdefault(_error_key(row), []).append(row["name"])
+    for row in report["checks"]:
+        names = [row["name"]]
+        if row["status"] == "error":
+            names = groups[_error_key(row)]
+            if names[0] != row["name"]:
+                continue
+        lines.append(f"{row['status'].upper():9}  " + ", ".join(names))
         if row["status"] == "pass":
             continue
-        lines.append("  " + row["expectation"])
+        if len(names) == 1:
+            lines.append("  " + row["expectation"])
+        else:
+            lines.append(f"  {len(names)} checks stopped with the same error.")
         if "error" in row:
             lines.append(f"  {row['error']}")
         elif diff := row.get("divergence"):
