@@ -71,6 +71,12 @@ def register(commands) -> None:
             help=f"Describe {name} export columns and native units in JSON.",
         )
     parser.add_argument(
+        "--html",
+        type=Path,
+        metavar="FILE",
+        help="Save a portable report in a new file, keeping text or JSON on stdout.",
+    )
+    parser.add_argument(
         "--depth-only", action="store_true", help="Compare only price-level totals."
     )
     parser.add_argument(
@@ -255,6 +261,8 @@ def _compare_series(args, expected_map: Projection | None, actual_map: Projectio
 
 
 def run(args: argparse.Namespace) -> int:
+    if args.html == Path("-"):
+        raise ValueError("--html requires a file path, stdout is reserved for text or JSON")
     if args.limit is not None and args.limit < 1:
         raise ValueError("--limit must be positive")
     if args.levels_per_side is not None and args.levels_per_side < 1:
@@ -288,6 +296,11 @@ def run(args: argparse.Namespace) -> int:
     for kind in ("fills", "outcomes"):
         if files := getattr(args, kind):
             report = with_log(report, kind, *files, symbol=args.symbol)
+    if args.html is not None:
+        from .._file_output import publish_new
+        from .report.document import document
+
+        publish_new(args.html.expanduser(), [document(report).encode("utf-8")])
     render = describe_series if args.frames else describe
     print(
         json.dumps(report, indent=2, allow_nan=False) if args.json else render(report, args.limit)
