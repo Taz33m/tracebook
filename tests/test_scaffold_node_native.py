@@ -394,3 +394,64 @@ def test_typescript_strict_hooks_survive_recording_annotations(project):
         timeout=30,
         check=True,
     )
+
+
+def test_typescript_async_engine_roundtrips_bigints_and_reports_cleanup(project):
+    from tracebook.conformance.external import AdapterProtocolError, ExternalProcessAdapter
+    from tracebook.conformance.model import ConformanceConfig, PinnedCandidateIdentity
+    from tracebook.events import MarketEvent
+
+    (project / "engine.mjs").write_text("export * from './book.mts';\n")
+    (project / "book.mts").write_text(
+        """
+        import type { At, Limit } from './types.d.ts';
+        import { applied } from './reply.mjs';
+        import { writeFile } from 'node:fs/promises';
+        console.log('engine startup diagnostic');
+        export const identity = {
+          name: 'test', version: '1', language: 'TypeScript', revision: 'abc', snapshot_id: 'xyz'
+        };
+        export const lotPlaces = 6;
+        export class Book {
+          orders: Limit[] = [];
+          async submit(order: Limit, at: At) {
+            if (at.timestampNs !== 1700000000000000007n) throw new Error('timestamp changed');
+            this.orders.push(order);
+            return applied();
+          }
+          async snapshot() { return this.orders; }
+          async close() { await writeFile('closed.txt', 'ok'); }
+        }
+        """
+    )
+    command = ["node", "adapter.mjs"]
+    expected = PinnedCandidateIdentity("test", "abc", "xyz")
+    adapter = ExternalProcessAdapter(
+        command, ConformanceConfig(), cwd=project, expected_identity=expected
+    )
+    try:
+        order_id = 9007199254740993
+        order = MarketEvent.from_mapping(
+            dict(
+                op="new",
+                symbol="ABC",
+                side="SELL",
+                order_id=order_id,
+                owner=-order_id,
+                timestamp_ns=1700000000000000007,
+                price=25.05,
+                quantity=0.000125,
+            )
+        )
+        outcome = adapter.apply(order, 1)
+        state = adapter.snapshot()
+        assert outcome.state_hash == state.digest()
+        ask = state.books[0].asks[0]
+        assert (ask.order_id, ask.owner) == (order_id, -order_id)
+        assert (ask.price, ask.remaining_quantity) == ("25.05", "0.000125")
+    finally:
+        adapter.close()
+    assert (project / "closed.txt").read_text() == "ok"
+    stale = PinnedCandidateIdentity("test", "abc", "old")
+    with pytest.raises(AdapterProtocolError, match="snapshot_id"):
+        ExternalProcessAdapter(command, ConformanceConfig(), cwd=project, expected_identity=stale)
