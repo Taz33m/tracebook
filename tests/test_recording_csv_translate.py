@@ -73,3 +73,28 @@ def test_csv_check_reports_first_different_event_and_physical_line():
     summary = check_recording(BytesIO(NATIVE), reviewed(), input_format="csv", expected=expected)
     assert summary["expected_trace_checked"] is True
     assert summary["operations"] == {"new": 2, "cancel": 1}
+
+
+@pytest.mark.parametrize("kind", ["operation", "side"])
+def test_csv_codes_must_be_reviewed_as_strings_even_when_all_digits(kind):
+    from tracebook.recording import validate_mapping
+
+    mapping = reviewed()
+    if kind == "operation":
+        mapping["variants"][-1]["value"] = 10
+    else:
+        mapping["variants"][0]["fields"]["side"] = {"path": "/side", "codes": [[1, "BUY"]]}
+    validate_mapping(mapping)  # Integer JSON operation codes remain valid.
+    with pytest.raises(RecordingError, match="CSV .*codes must be strings"):
+        validate_mapping(mapping, input_format="csv")
+    stream = BytesIO(NATIVE)
+    with pytest.raises(RecordingError, match="CSV .*codes must be strings"):
+        translate_recording(stream, mapping, input_format="csv")
+    assert stream.tell() == 0
+
+
+def test_invalid_input_format_fails_even_before_stream_iteration():
+    stream = BytesIO(NATIVE)
+    with pytest.raises(RecordingError, match="input_format"):
+        translate_recording(stream, reviewed(), input_format="guess")
+    assert stream.tell() == 0

@@ -9,6 +9,7 @@ from ._fields import label, split_path
 from ._input import RecordingError
 from ._inspect import MAX_VARIANTS
 from ._operations import OPERATIONS
+from ._source import INPUT_FORMATS
 
 
 @dataclass(frozen=True)
@@ -58,7 +59,36 @@ def _variant(item: dict) -> Variant:
     return Variant(op, bindings)
 
 
-def compile_mapping(mapping: object) -> tuple[str, dict[str | int, Variant]]:
+@dataclass(frozen=True)
+class Plan:
+    selector: str
+    variants: dict[str | int, Variant]
+    input_format: str
+    columns: tuple[str, ...]
+
+
+def csv_column(path: str) -> str:
+    keys = split_path(path)
+    if len(keys) != 1 or not keys[0] or keys[0].strip() != keys[0]:
+        raise RecordingError(f"CSV needs a single column at {path}; escape literal / as ~1")
+    return keys[0]
+
+
+def _csv_columns(code: str | int, variant: Variant) -> set[str]:
+    if not isinstance(code, str):
+        raise RecordingError("CSV operation codes must be strings, including numeric spellings")
+    columns: set[str] = set()
+    for field, link in variant.fields.items():
+        if link.codes and any(not isinstance(key, str) for key in link.codes):
+            raise RecordingError(f"fields.{field}: CSV lookup codes must be strings")
+        if link.path is not None:
+            columns.add(csv_column(link.path))
+    return columns
+
+
+def compile_mapping(mapping: object, input_format: str) -> Plan:
+    if input_format not in INPUT_FORMATS:
+        raise RecordingError("input_format must be jsonl or csv")
     data = _object(
         mapping, {"schema_version", "reviewed", "operation_field", "variants", "observations"}
     )
@@ -71,6 +101,7 @@ def compile_mapping(mapping: object) -> tuple[str, dict[str | int, Variant]]:
     if not isinstance(selector, str):
         raise RecordingError("select operation_field; inspect again with --operation-field")
     split_path(selector)
+    columns = {csv_column(selector)} if input_format == "csv" else set()
     items = data.get("variants")
     if not isinstance(items, list) or not 1 <= len(items) <= MAX_VARIANTS:
         raise RecordingError(f"expected 1 to {MAX_VARIANTS} variants")
@@ -82,11 +113,13 @@ def compile_mapping(mapping: object) -> tuple[str, dict[str | int, Variant]]:
             if code in variants:
                 raise RecordingError("duplicate operation code")
             variants[code] = _variant(item)
+            if input_format == "csv":
+                columns.update(_csv_columns(code, variants[code]))
         except RecordingError as exc:
             raise RecordingError(f"variants[{i}]: {exc}") from None
-    return selector, variants
+    return Plan(selector, variants, input_format, tuple(sorted(columns)))
 
 
-def validate_mapping(mapping: object) -> None:
+def validate_mapping(mapping: object, *, input_format: str = "jsonl") -> None:
     """Raise RecordingError unless all variants have explicit supported semantics."""
-    compile_mapping(mapping)
+    compile_mapping(mapping, input_format)
