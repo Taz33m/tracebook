@@ -1,0 +1,24 @@
+{
+  "Symbol": "TEST",
+  "Seq": 0,
+  "TradeSeq": 0,
+  "EventSeq": 0,
+  "WALSeq": 0,
+  "semantics": 3,
+  "LastTradePrice": 0,
+  "MarkPrice": 0,
+  "State": 0,
+  "PausedUntil": "0001-01-01T00:00:00Z",
+  "Orders": null,
+  "Stops": null,
+  "DedupKeys": null,
+  "Icebergs": null,
+  "OCOs": null,
+  "Trailing": null,
+  "Guard": {
+    "Start": "0001-01-01T00:00:00Z",
+    "Trades": 0,
+    "Notional": 0
+  },
+  "Busted": null
+}

@@ -1,0 +1,22 @@
+{
+  "symbol": "TEST",
+  "bids": [
+    {
+      "price": 10025,
+      "quantity": 4500000
+    },
+    {
+      "price": 10000,
+      "quantity": 1000000
+    }
+  ],
+  "asks": [
+    {
+      "price": 10150,
+      "quantity": 125000
+    }
+  ],
+  "last_trade_price": 10025,
+  "sequence_num": 4,
+  "timestamp": "1970-01-01T00:00:00Z"
+}
