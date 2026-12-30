@@ -36,3 +36,22 @@ def test_pinned_go_reproduces_raw_dumps(tmp_path):
     for mode in ("empty", "orders", "checkpoint", "depth", "top", "l3"):
         data = subprocess.check_output([binary, mode], env=env, timeout=10)  # nosec B603
         assert data == (GO / f"{mode}.json").read_bytes()
+
+
+def test_do_not_compare_native_submitted_size_after_partial_fills(tmp_path, capsys):
+    from tracebook.conformance.cli import main
+
+    order_file = GO / "orders.json"
+    # The submitted size is identical before and after this fill.
+    prior = json.loads(order_file.read_text())
+    prior[0]["remaining_qty"] = prior[0]["quantity"]
+    before = tmp_path / "before.json"
+    before.write_text(json.dumps(prior))
+    args = ["diff", str(before), str(order_file)]
+    assert main(args) == 2
+    assert "map quantity explicitly" in capsys.readouterr().err
+    fields = tmp_path / "map.json"
+    fields.write_text('{"quantity":"remaining_qty"}')
+    assert main([*args, "--expected-map", str(fields), "--actual-map", str(fields)]) == 1
+    changed = capsys.readouterr().out
+    assert "5750000" in changed and "4500000" in changed

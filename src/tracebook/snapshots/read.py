@@ -8,7 +8,7 @@ import json
 from decimal import Decimal, InvalidOperation
 from typing import Iterator, NoReturn
 
-from .columns import project
+from .columns import project, quantity_column
 from .model import Row, Snapshot, collect, row, label
 
 
@@ -48,7 +48,7 @@ def _order(item: object, loc: str, *, symbol: object = None, side: object = None
         side = _required(item, "side", loc)
     elif "symbol" in item or "side" in item:
         raise ValueError(f"{loc}: nested orders inherit symbol and side from their book")
-    qty = "remaining_quantity" if "remaining_quantity" in item else "quantity"
+    qty = quantity_column(item, {}, loc)
     detail = {field: item[field] for field in ("order_id", "owner") if field in item}
     return row(
         symbol, side, _required(item, "price", loc), _required(item, qty, loc), loc, **detail

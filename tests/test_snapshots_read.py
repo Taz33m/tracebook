@@ -73,3 +73,15 @@ def test_owner_change_and_absence_have_separate_meanings():
     assert "owners" in diff["checked"]
     assert compare(a, c)["matches"] and "owners" in compare(a, c)["unchecked"]
     assert compare(a, b, depth_only=True)["matches"]
+
+
+def test_unrelated_mapping_cannot_mask_ambiguous_quantity():
+    from tracebook.snapshots.read import parse_csv
+
+    rows = "symbol,side,px,quantity,remaining_qty\nX,bid,1,3,2"
+    with pytest.raises(ValueError, match="map quantity"):
+        parse_csv(rows, {"price": "px"})
+    with pytest.raises(ValueError, match="map quantity"):
+        parse_json(
+            '{"symbol":"X","asks":[],"bids":[{"price":1,"quantity":3,"remaining_qty":2}]}'
+        )
