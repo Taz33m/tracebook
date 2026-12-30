@@ -10,6 +10,7 @@ import shutil
 import stat
 import tempfile
 from copy import deepcopy
+from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Dict, Iterable, Mapping, Optional, Tuple
@@ -654,10 +655,41 @@ def _bundle_record(bundle: Path) -> Tuple[dict, Dict[str, bytes]]:
 def verify_evidence_plan(path: str | Path, *, expected_revision: Optional[str] = None) -> dict:
     """Verify two captured qualification bundles and return a grading manifest."""
     plan_path, plan = load_evidence_plan(path)
-    return _verify_loaded_plan(plan_path, plan, expected_revision)
+    return _verify_loaded_plan(plan_path, plan, expected_revision).manifest
 
 
-def _verify_loaded_plan(plan_path: Path, plan: dict, expected_revision: Optional[str]) -> dict:
+@dataclass(frozen=True)
+class _VerifiedEvidence:
+    manifest: dict
+    qualification: dict
+
+
+def verify_evidence_manifest(path: str | Path, *, expected_revision: Optional[str] = None) -> dict:
+    """Recompute the paired result and compare it to an existing manifest, read only."""
+    saved = Path(path).expanduser()
+    plan_path, plan = load_evidence_plan(saved.parent / PLAN_FILENAME)
+    verified = _verify_loaded_plan(plan_path, plan, expected_revision)
+    _check_saved_manifest(saved, verified.manifest)
+    return verified.manifest
+
+
+def _check_saved_manifest(path: Path, manifest: dict) -> None:
+    if path.is_symlink() or not path.is_file():
+        raise ConformanceError(f"expected a real evidence manifest file at {path}")
+    saved = path.read_bytes()
+    actual = _load_json_object(path, "evidence manifest", contents=saved)
+    difference = first_difference(manifest, actual)
+    if difference is not None:
+        raise ConformanceError(
+            f"saved manifest differs from fresh verification at {difference['path']}"
+        )
+    if saved != _json_bytes(manifest):
+        raise ConformanceError("saved manifest bytes are not canonical")
+
+
+def _verify_loaded_plan(
+    plan_path: Path, plan: dict, expected_revision: Optional[str]
+) -> _VerifiedEvidence:
     root = plan_path.parent.resolve()
     expected = PinnedCandidateIdentity.from_dict(plan["candidate"])
     observed_revision = expected.revision
@@ -755,7 +787,9 @@ def _verify_loaded_plan(plan_path: Path, plan: dict, expected_revision: Optional
         },
         "runs": run_records,
     }
-    return {**unsigned, "manifest_id": _content_id(unsigned)}
+    # Both runs have byte-identical, canonical reports. Keep the parsed report
+    # from this verification so downstream consumers never reopen a checked file.
+    return _VerifiedEvidence({**unsigned, "manifest_id": _content_id(unsigned)}, qualification)
 
 
 def _publish_evidence_file(destination: Path, data: bytes) -> None:
@@ -792,7 +826,7 @@ def write_evidence_manifest(
         raise ConformanceError("evidence manifest must be written at workspace root")
     if destination == resolved_plan:
         raise ConformanceError("evidence manifest must not overwrite the evidence plan")
-    manifest = _verify_loaded_plan(resolved_plan, plan, expected_revision)
+    manifest = _verify_loaded_plan(resolved_plan, plan, expected_revision).manifest
     try:
         _publish_evidence_file(destination, _json_bytes(manifest))
     except FileExistsError as exc:
