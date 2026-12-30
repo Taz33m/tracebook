@@ -9,6 +9,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = {
+    "liquibook": "scaffold_cpp",
     "intrepid-orderbook": "intrepid_orderbook",
     "nautilus-trader-book-replay": "nautilus_trader",
     "orderbook-rs": "orderbook_rs",
@@ -137,7 +138,7 @@ def test_integration_workflows_cover_own_source_pins_and_retained_evidence(workf
         directories[:] = [name for name in directories if name not in {"target", "__pycache__"}]
         for name in filenames:
             path = Path(directory) / name
-            if path.suffix in {".go", ".rs", ".py", ".json", ".jsonl"} or name in {
+            if path.suffix in {".go", ".cpp", ".hpp", ".rs", ".py", ".json", ".jsonl"} or name in {
                 "go.mod",
                 "go.sum",
                 "Cargo.toml",

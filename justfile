@@ -141,3 +141,13 @@ compare baseline candidate *args:
     baseline=$1 candidate=$2
     shift 2
     tracebook-conformance compare --baseline-cmd "$baseline" --candidate-cmd "$candidate" "$@"
+
+# Build the optional C++ bridge and independently reproduce the pinned queue change.
+[positional-arguments]
+cpp-check checkout:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    test -d "$1/src/book"
+    export TRACEBOOK_TEST_SCAFFOLD_CPP=1
+    export TRACEBOOK_LIQUIBOOK_CHECKOUT="$(cd "$1" && pwd)"
+    python -m pytest tests/test_scaffold_cpp*.py
