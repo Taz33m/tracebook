@@ -77,6 +77,34 @@ $("both").onclick = () => chooseSide(2);
 $("left").onclick = () => chooseSide(0);
 $("right").onclick = () => chooseSide(1);
 
+function showMetadata(run, pair) {
+    const { config } = run;
+    $("metadata").hidden = false;
+    $("settings").textContent =
+        config.matching_algorithm.toUpperCase() +
+        " · " +
+        config.self_trade_policy;
+    $("identity").replaceChildren();
+    function field(name, value) {
+        if (value != null)
+            $("identity").append(el("dt", name), el("dd", value));
+    }
+    field("Trace", run.trace);
+    field("Tick size", config.tick_size);
+    field("Quantity decimals", config.quantity_decimal_places);
+    field("Self-trade policy", config.self_trade_policy);
+    const engines = pair
+        ? pair.files.map((file) => file.run.engine)
+        : [run.engine];
+    engines.forEach((engine, i) => {
+        const label = pair ? (i ? "B" : "A") : "Candidate";
+        field(label + " engine", engine.name + " · " + engine.language);
+        field(label + " version", engine.version);
+        field(label + " revision", engine.revision);
+        field(label + " snapshot", engine.snapshot_id);
+    });
+}
+
 function displayRuns(pair) {
     $("runs").replaceChildren();
     for (const [side, { run, name }] of pair.files.entries()) {
@@ -153,6 +181,7 @@ function load(d, key, filename, pair = null, target) {
     $("shared").checked = Boolean(pair?.filtered);
     $("comparison").hidden = !pair;
     $("intro").hidden = Boolean(pair);
+    showMetadata(d, pair);
     $("runs").replaceChildren();
     const previous = mode;
     data = d;
@@ -571,7 +600,18 @@ function show(i) {
             ? {
                   trace: data.trace,
                   config: data.config,
-                  frames: timeline[i]?.sides ?? [],
+                  builds: Object.fromEntries(
+                      comparison.files.map(({ run }, side) => [
+                          side ? "B" : "A",
+                          {
+                              engine: run.engine,
+                              compared: run.compared,
+                              total: run.total,
+                              failure: run.failure,
+                              frame: timeline[i]?.sides[side] ?? null,
+                          },
+                      ]),
+                  ),
               }
             : {
                   trace: data.trace,
@@ -583,6 +623,8 @@ function show(i) {
         null,
         2,
     );
+    $("raw").scrollTop = 0;
+    $("raw").scrollLeft = 0;
     if (comparison && timeline[i]) {
         const row = timeline[i];
         $("step").textContent =

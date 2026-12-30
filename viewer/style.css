@@ -573,3 +573,20 @@ footer {
 .resting small:last-child {
     margin-top: 3px;
 }
+#settings {
+    margin-left: 1em;
+    color: var(--muted);
+}
+#identity {
+    display: grid;
+    grid-template-columns: minmax(0, 26%) minmax(0, 1fr);
+    gap: 10px;
+    overflow-wrap: anywhere;
+}
+#identity dd {
+    margin: 0;
+    user-select: all;
+}
+#identity dt {
+    color: var(--muted);
+}
