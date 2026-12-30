@@ -109,3 +109,45 @@ def test_row_index_cannot_bypass_checkpoint_validation(numbering):
     data = "index,symbol,side,order_id,price,quantity\n1,ABC,bid,resting,10,5\n"
     with pytest.raises(RecordingError, match="CSV index is ambiguous"):
         _observed(data, numbering, Projection(), csv=True)
+
+
+def test_canonical_projection_retains_queues_empty_markets_and_exact_values(numbering):
+    from tracebook.recording._reconcile import _document
+    from tracebook.snapshots.read import parse_document
+
+    def row(token, price):
+        return dict(order_id=token, price=price, quantity="0.00000000000000001", owner=12)
+
+    data = {
+        "books": [
+            dict(symbol="Y", bids=[], asks=[]),
+            dict(
+                symbol="X",
+                bids=[row("resting", 3), row("private-b", 4), row("private-a", 4)],
+                asks=[row("filled", "9007199254740993.125")],
+            ),
+        ]
+    }
+    source = _observed(json.dumps(data), numbering, Projection())
+    result = _document(source)
+    assert "private" not in json.dumps(result)
+    book, empty = result["books"]
+    assert empty == dict(symbol="Y", bids=[], asks=[])
+    assert [r["order_id"] for r in book["bids"]] == [4, 3, 2]
+    assert book["asks"] == [
+        dict(
+            order_id=1,
+            owner=12,
+            price="9007199254740993.125",
+            remaining_quantity="0.00000000000000001",
+        )
+    ]
+    assert parse_document(result, Projection()) == source
+
+
+def test_unknown_ownership_stays_unchecked_in_diffs(numbering):
+    from tracebook.recording._reconcile import _document
+
+    data = '[{"symbol":"X","side":"bid","price":5,"quantity":2,"order_id":"resting"}]'
+    result = _document(_observed(data, numbering, Projection()))
+    assert result["books"][0]["bids"] == [dict(order_id=2, price="5", remaining_quantity="2")]

@@ -8,7 +8,9 @@ from dataclasses import dataclass
 from ..conformance.model import canonical_event_jsonl_line
 from ..core.order import NO_OWNER
 from ..snapshots.columns import Projection
+from ..snapshots.compare import _priority
 from ..snapshots.model import Snapshot
+from ..snapshots.numbers import display
 from ..snapshots.read import _NativeOrders, decode, parse_csv, parse_document
 from ._binding import _normalize
 from ._identifiers import IdentifierTable
@@ -148,3 +150,25 @@ def _observed(
     if not snapshot.symbols:
         raise RecordingError("empty export without a market. Supply --symbol or named empty books")
     return snapshot
+
+
+def _document(snapshot: Snapshot) -> dict:
+    """Render an observed diff input, retaining every queue and named empty market."""
+    books: dict[str, dict] = {
+        symbol: {"symbol": symbol, "bids": [], "asks": []} for symbol in sorted(snapshot.symbols)
+    }
+    for key in sorted(snapshot.levels, key=_priority):
+        symbol, side, price = key
+        orders = books[symbol][side + "s"]
+        for row in snapshot.levels[key]:
+            if row.order_id is None:
+                raise RecordingError("reconcile requires order_id on every resting order")
+            details = {
+                "order_id": int(row.order_id),
+                "price": display(price),
+                "remaining_quantity": display(row.quantity),
+            }
+            if row.owner is not None:
+                details["owner"] = int(row.owner)
+            orders.append(details)
+    return {"books": list(books.values())}
