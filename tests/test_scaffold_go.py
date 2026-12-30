@@ -317,3 +317,39 @@ def test_native_partial_reduction_and_price_only_replacement_follow_exact_live_l
         assert len(remaining) == 1 and remaining[0].remaining_quantity == "1.01"
     finally:
         candidate.close()
+
+
+def test_crypton_checks_numeric_envelope_before_native_replacement(crypton_go):
+    candidate = crypton_go(ConformanceConfig())
+    try:
+        original = MarketEvent(
+            "new", "X", 7, OrderSide.BUY, price=10_000_000_000, quantity=1_000_000, owner=5
+        )
+        initial = candidate.apply(original, 1)
+        assert initial.outcome.status == "applied"
+        for index, change in enumerate(
+            [
+                MarketEvent("replace", "X", 7, price=10_000_000_001),
+                MarketEvent("replace", "X", 7, quantity=1_000_001),
+            ],
+            2,
+        ):
+            refusal = candidate.apply(change, index)
+            assert refusal.outcome.reason == "INVALID_REPLACEMENT"
+            assert refusal.state_hash == initial.state_hash
+        sale = MarketEvent("new", "X", 8, OrderSide.SELL, price=10_000_000_000, quantity=1_000_000)
+        (fill,) = candidate.apply(sale, 4).trades
+        assert fill.price == "10000000000" and fill.quantity == "1000000"
+        assert not candidate.snapshot().books[0].bids
+    finally:
+        candidate.close()
+
+
+def test_unsupported_fok_is_a_binding_fault_in_the_limit_only_trial(crypton_go):
+    event = load_market_events(PINNED / "regressions/fok-rejection-reduced.jsonl")[0]
+    candidate = crypton_go(ConformanceConfig())
+    try:
+        with pytest.raises(AdapterProtocolError, match="ADAPTER_ERROR.*supports LIMIT only"):
+            candidate.apply(event, 1)
+    finally:
+        candidate.close()
