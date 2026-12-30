@@ -216,6 +216,12 @@ and checks both digests, the trigger, engine metadata, snapshot policy
 and saved control results. This checks internal consistency. It cannot
 authenticate the author or prove that a historical session took place.
 
+For a failed v1 campaign, omit `--events`. The runner regenerates the
+failing prefix from the campaign seed and trace index, checks both IDs and
+the embedded reduction, then replays the reduced trace. This checks the
+failure evidence only. Earlier traces and the unexamined suffix stay outside
+the recheck.
+
 ## Generated Campaigns And Reduction
 
 The v1 generator uses a specified SplitMix64 stream rather than Python's

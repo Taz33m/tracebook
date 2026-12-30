@@ -8,11 +8,19 @@ from decimal import Decimal
 from typing import Any, Iterable
 
 from ..conformance.model import first_difference
+from .campaign import (
+    BOOK_REPLAY_GENERATOR_VERSION,
+    _campaign_id,
+    _failure_id,
+    book_replay_trace_seed,
+    generate_book_replay_trace,
+)
 from .compare import BookReplayDivergence, BookReplayReport
 from .inspection import inspect_book_replay
 from .minimize import same_book_replay_failure
 from .model import (
     ARTIFACT_SCHEMA_VERSION,
+    PROFILE_NAME,
     BookReplayConfig,
     BookReplayError,
     BookReplayEvent,
@@ -204,12 +212,118 @@ def _reduction(payload: dict, trace: tuple[BookReplayEvent, ...]) -> SavedBookRe
     return SavedBookReplay(reduced, report, tuple(indexes), control)
 
 
+def _campaign(payload: dict) -> SavedBookReplay:
+    """Regenerate only the embedded failing prefix, independent of untrusted run counts."""
+    _header(payload, "campaign")
+    _expect(payload.get("generator_version"), BOOK_REPLAY_GENERATOR_VERSION, "generator version")
+    _expect(payload.get("profile"), PROFILE_NAME, "profile")
+    _expect(payload.get("config"), BookReplayConfig().to_dict(), "config")
+    _expect(payload.get("conformant"), False, "campaign verdict")
+    failure = _object(payload.get("failure"), "campaign failure")
+    index = _positive_int(failure.get("trace_index"), "trace index")
+    requested = _positive_int(payload.get("requested_traces"), "requested_traces")
+    count = _positive_int(payload.get("events_per_trace"), "events_per_trace")
+    rows = payload.get("traces")
+    if not isinstance(rows, list) or len(rows) != index or index > requested:
+        raise BookReplayError("inconsistent failed campaign trace index")
+    _expect(payload.get("completed_traces"), index, "completed traces")
+    _expect(payload.get("generated_events"), index * count, "generated events")
+    row = _object(rows[-1], "failed trace")
+    seed = book_replay_trace_seed(payload.get("seed", -1), index)
+    identifier = _campaign_id(payload["seed"], requested, count)
+    _expect(payload.get("campaign_id"), identifier, "campaign ID")
+    _expect(row.get("index"), index, "trace index")
+    _expect(row.get("seed"), seed, "trace seed")
+    _expect(row.get("event_count"), count, "generated trace length")
+    _expect(row.get("conformant"), False, "trace verdict")
+    original = failure.get("original_events")
+    if not isinstance(original, list) or not 0 < len(original) <= count:
+        raise BookReplayError("invalid saved campaign prefix")
+    prefix = generate_book_replay_trace(seed, len(original))
+    _expect(original, [event.to_dict() for event in prefix], "generated prefix")
+    reduced = _object(failure.get("minimization"), "minimization")
+    saved = _reduction(reduced, prefix)
+    _expect(reduced["original_report"]["compared_events"], len(prefix), "prefix length")
+    _expect(payload.get("candidate_runs"), index + reduced["runs"], "candidate run count")
+    budget = _positive_int(payload.get("max_minimize_runs"), "campaign reduction budget")
+    if budget < reduced["runs"] or (reduced["budget_exhausted"] and reduced["runs"] != budget):
+        raise BookReplayError("inconsistent campaign reduction budget")
+    if saved.control is None:
+        if "control_runs" in payload or "control_report" in row:
+            raise BookReplayError("missing paired campaign reduction")
+    else:
+        _expect(
+            payload.get("control_runs"), index + reduced["control_runs"], "campaign control runs"
+        )
+        full_control = _object(row.get("control_report"), "campaign control report")
+        _header(full_control, "report")
+        _expect(
+            full_control.get("candidate_engine"),
+            saved.control.candidate_engine.to_dict(),
+            "campaign control engine",
+        )
+        _expect(full_control.get("conformant"), True, "campaign control verdict")
+        _expect(full_control.get("divergence"), None, "campaign control difference")
+        _expect(full_control.get("compared_events"), count, "campaign control length")
+        _expect(
+            full_control.get("verify_snapshots", False),
+            saved.control.verify_snapshots,
+            "campaign control snapshot policy",
+        )
+        full_trace = _object(full_control.get("trace"), "campaign control trace")
+        _expect(full_trace.get("sha256"), row.get("trace_sha256"), "campaign control trace hash")
+        _expect(full_trace.get("event_count"), count, "campaign control trace length")
+    _expect(
+        payload.get("candidate_engine"), saved.report.candidate_engine.to_dict(), "campaign engine"
+    )
+    _expect(
+        payload.get("verify_snapshots", False), saved.report.verify_snapshots, "snapshot policy"
+    )
+    _expect(failure.get("original_report"), reduced["original_report"], "campaign replay")
+    divergence = reduced["original_report"]["divergence"]
+    _expect(
+        failure.get("failure_class"),
+        f"{divergence['category']}:{divergence['kind']}",
+        "failure class",
+    )
+    _expect(row.get("compared_events"), len(prefix), "compared events")
+    _expect(row.get("divergence"), divergence, "trace failure")
+    _expect(failure.get("original_divergence_event"), len(prefix), "trigger index")
+    _expect(failure.get("original_trace_sha256"), trace_sha256(prefix), "prefix digest")
+    _expect(
+        failure.get("minimized_events"),
+        [event.to_dict() for event in saved.events],
+        "reduced events",
+    )
+    for field in (
+        "original_event_count",
+        "minimized_trace_sha256",
+        "minimized_event_count",
+        "one_minimal",
+        "budget_exhausted",
+    ):
+        _expect(failure.get(field), reduced[field], field)
+    expected_id = _failure_id(
+        identifier,
+        index,
+        trace_sha256(prefix),
+        saved.report.trace_hash,
+        reduced["book_replay_report"]["divergence"],
+    )
+    _expect(failure.get("failure_id"), expected_id, "failure ID")
+    return saved
+
+
 def read_book_replay_evidence(
     payload: dict,
     events: Iterable[BookReplayEvent] | None = None,
 ) -> SavedBookReplay:
     """Validate saved failure evidence against explicit local input."""
     _object(payload, "evidence")
+    if payload.get("artifact_type") == "tracebook.book-replay.campaign":
+        if events is not None:
+            raise BookReplayError("campaign evidence already contains its own trace")
+        return _campaign(payload)
     if events is None:
         raise BookReplayError("supply --events with the original trace")
     trace = tuple(events)

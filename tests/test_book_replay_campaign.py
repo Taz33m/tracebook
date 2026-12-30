@@ -463,3 +463,27 @@ def test_cli_file_reports_surface_the_original_divergence(command, tmp_path, mon
     assert "Reference 1, candidate 2" in messages
     if command != "run":
         assert "Reduced to 3 events (one-minimal)" in messages
+
+
+@pytest.mark.parametrize("mutation", ["metadata", "run_count", "unpaired", "full_hash"])
+def test_saved_campaign_control_cannot_disagree_with_reduced_evidence(mutation):
+    from tracebook.book_replay import read_book_replay_evidence
+
+    payload = run_book_replay_campaign(
+        _ReorderingAdapter,
+        traces=1,
+        events_per_trace=18,
+        control_factory=ReferenceBookReplayAdapter,
+    ).to_dict()
+    control = payload["traces"][0]["control_report"]
+    if mutation == "metadata":
+        control["candidate_engine"]["revision"] = "swapped"
+    elif mutation == "run_count":
+        payload["control_runs"] += 1
+    elif mutation == "full_hash":
+        control["trace"]["sha256"] = "0" * 64
+    else:
+        for key in ("control_report", "original_control_report", "control_runs"):
+            del payload["failure"]["minimization"][key]
+    with pytest.raises(BookReplayError):
+        read_book_replay_evidence(payload)
