@@ -119,3 +119,13 @@ def test_mislabeled_liquibook_source_cannot_build_a_trial(tmp_path, monkeypatch)
     with pytest.raises(ValueError, match="snapshot"):
         trial.compile_trial(tmp_path, destination)
     assert not destination.exists()
+
+
+def test_cpp_guide_references_the_actual_hook_names_and_local_commands():
+    files = render()
+    readme = files["README.md"].decode()
+    for hook in ("submit", "cancel", "reduce", "replace", "clear", "snapshot"):
+        assert f"`{hook}`" in readme
+        assert f" {hook}(".encode() in files["engine.hpp"]
+    assert "python test_engine.py Hooks.test_cancel" in readme
+    assert "tracebook doctor . --candidate python adapter.py" in readme
