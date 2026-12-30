@@ -1,0 +1,18 @@
+{
+  "ana": {
+    "commands": 27056,
+    "operations": {"new": 13604, "reduce": 2019, "cancel": 11433},
+    "trace_sha256": "sha256:b8013cafbd32d84b85e4a51fcf26d79507968a2516eba825607498a65a803f68",
+    "fills": 996,
+    "fills_sha256": "sha256:7043e23ba317f22d557fabb897dc5cdeb7e1943702843b193415bea74ab6925e",
+    "active": 0
+  },
+  "san": {
+    "commands": 275120,
+    "operations": {"new": 145021, "reduce": 7889, "cancel": 122210},
+    "trace_sha256": "sha256:f416c8955e771fccb75e5fa5a5fd86fe47a14e1d5aee1bc313547a51c703b7fa",
+    "fills": 12812,
+    "fills_sha256": "sha256:af825bd24cd0213d76d16a3e29ebb98a06d31f36e6fe6f9ef8ab80af5c439026",
+    "active": 0
+  }
+}
