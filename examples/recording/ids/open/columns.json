@@ -1,0 +1,10 @@
+{
+  "fields": {
+    "order_id": "client_ref",
+    "owner": "desk",
+    "price": "ticks",
+    "quantity": "leaves"
+  },
+  "price_unit": "0.01",
+  "quantity_unit": "0.1"
+}
