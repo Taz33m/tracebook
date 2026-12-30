@@ -1,0 +1,56 @@
+"""Profile command exports without treating resting snapshots as command logs."""
+
+import json
+from io import BytesIO
+
+import pytest
+
+from tracebook.recording import RecordingError, propose_mapping
+
+
+def inspect(table, **kwargs):
+    return propose_mapping(BytesIO(table.encode()), input_format="csv", **kwargs)
+
+
+def test_csv_variant_profiler_filters_always_empty_columns_without_type_coercion():
+    draft = inspect(
+        "action,sym,oid,qty,delta,price,private\n"
+        "01,X,77,10,,25,secret-data\n"
+        "1,X,77,,2,,secret-data\n"
+    )
+    first, second = draft["variants"]
+    assert draft["operation_field"] == "/action"
+    assert draft["observations"]["input_format"] == "csv"
+    assert [first["value"], second["value"]] == ["01", "1"]
+    assert first["fields"]["quantity"] == "/qty"
+    assert second["fields"]["quantity"] == "/delta"
+    assert "price" not in second["fields"]
+    assert draft["observations"]["fields"]["/price"] == {
+        "types": {"empty": 1, "string": 1},
+        "missing": 0,
+    }
+    assert "secret-data" not in json.dumps(draft)
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        "market,direction,px,open,client_id\nX,sell,100,6,2",
+        "symbol,side,price,quantity\nX,buy,5,6",
+        "action,type,sym\nADD,L,X",
+    ],
+)
+def test_book_rows_and_competing_operation_columns_require_explicit_resolution(rows):
+    with pytest.raises(RecordingError, match="CSV operation column.*--operation-field"):
+        inspect(rows)
+
+
+def test_explicit_selector_supports_literal_csv_names_with_path_separators():
+    draft = inspect("msg/verb~,Symbol\nC,ABC", operation_field="/msg~1verb~0")
+    assert draft["variants"][0]["value"] == "C"
+    assert draft["variants"][0]["fields"]["symbol"] == "/Symbol"
+
+
+def test_blank_command_codes_report_physical_row():
+    with pytest.raises(RecordingError, match="line 3: operation field /op: empty CSV cell"):
+        inspect("op,sym\nADD,x\n,y")

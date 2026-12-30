@@ -7,9 +7,10 @@ from decimal import Decimal
 from itertools import islice
 from typing import Any
 
-from ._fields import MAX_FIELDS, label, lookup, split_path, walk
-from ._input import RecordingError, Source, records
+from ._fields import CSVCell, MAX_FIELDS, label, lookup, split_path, walk
+from ._input import RecordingError, Source
 from ._operations import OPERATIONS
+from ._source import commands
 
 MAX_VARIANTS = 128
 MAX_VARIANT_FIELDS = 4096
@@ -22,6 +23,7 @@ _TYPES = {
     list: "array",
     dict: "object",
     type(None): "null",
+    CSVCell: "empty",
 }
 
 
@@ -87,7 +89,12 @@ def _variant(code: str | int, group: _Profile, selector: str) -> dict[str, Any]:
     operation = OPERATIONS.get(suggestion) if suggestion else None
     candidates: dict[str, list[str]] = {}
     for path, types in sorted(group.fields.items()):
-        if path == selector or "array" in types or "object" in types:
+        if (
+            path == selector
+            or "array" in types
+            or "object" in types
+            or types["empty"] == group.rows
+        ):
             continue
         name = _name(path)
         for field, aliases in _NAMES.items():
@@ -120,7 +127,9 @@ def _variant(code: str | int, group: _Profile, selector: str) -> dict[str, Any]:
     }
 
 
-def propose_mapping(source: Source, *, operation_field: str | None = None) -> dict[str, Any]:
+def propose_mapping(
+    source: Source, *, operation_field: str | None = None, input_format: str = "jsonl"
+) -> dict[str, Any]:
     """Return an unreviewed JSON-ready draft in one pass, even for stdin."""
     if operation_field is not None:
         split_path(operation_field)
@@ -129,11 +138,18 @@ def propose_mapping(source: Source, *, operation_field: str | None = None) -> di
     candidates: set[str] = set()
     selector = operation_field
     variant_fields = 0
-    for number, row in records(source):
+    for number, row in commands(source, input_format):
         try:
             # Walk a row once and stop before a wide object can exhaust the field budget.
             items = dict(islice(walk(row), MAX_FIELDS + 1))
             profile.add(items, candidates)
+            if input_format == "csv" and profile.rows == 1:
+                candidates.update(path for path in items if _name(path) in _SELECTORS)
+                if operation_field is None and len(candidates) != 1:
+                    raise RecordingError(
+                        "expected one CSV operation column; select --operation-field "
+                        "for native commands or use snapshot comparison for book rows"
+                    )
             if operation_field is None:
                 if profile.rows == 1 and len(candidates) == 1:
                     selector = next(iter(candidates))
@@ -144,7 +160,7 @@ def propose_mapping(source: Source, *, operation_field: str | None = None) -> di
             try:
                 code = label(lookup(row, selector))
             except RecordingError as exc:
-                if operation_field is not None:
+                if operation_field is not None or input_format == "csv":
                     raise RecordingError(f"operation field {selector}: {exc}") from None
                 selector = None
                 continue
@@ -172,5 +188,9 @@ def propose_mapping(source: Source, *, operation_field: str | None = None) -> di
             if selector is not None
             else []
         ),
-        "observations": {**profile.observations(), "operation_candidates": sorted(candidates)},
+        "observations": {
+            **profile.observations(),
+            "operation_candidates": sorted(candidates),
+            **({"input_format": "csv"} if input_format == "csv" else {}),
+        },
     }
