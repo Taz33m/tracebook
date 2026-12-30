@@ -106,3 +106,36 @@ def test_oracle_requires_one_native_command_per_record():
     observer.cancel(uid=2)
     with pytest.raises(ValueError, match="multiple"):
         observer.modif(uid=2, qty_down=1)
+
+
+def test_fill_oracle_preserves_execution_order_direction_and_source_command():
+    from types import SimpleNamespace
+    from integrations.recording_trials.oracle import NativeRun
+    from integrations.recording_trials.evidence import Fill, compare_fills, fill_digest
+
+    native = NativeRun.__new__(NativeRun)
+    native.fills = []
+    native.book = SimpleNamespace(
+        ntrds=2,
+        trades={
+            "buy_init": [True, True, False],
+            "agg_ord": [8, 8, 9],
+            "pas_ord": [5, 6, 8],
+            "price": [1.0, 1.0, 2.0],
+            "vol": [3.0, 4.0, 1.0],
+        },
+    )
+    native._record_fills(3)
+    native.book.ntrds = 3
+    native._record_fills(7)
+    assert native.fills == [
+        Fill(3, 8, 5, 1.0, 3.0),
+        Fill(3, 8, 6, 1.0, 4.0),
+        Fill(7, 8, 9, 2.0, 1.0),
+    ]
+    swapped = [native.fills[1], native.fills[0], native.fills[2]]
+    assert fill_digest(swapped) != fill_digest(native.fills)
+    with pytest.raises(ValueError, match="fill 1 differs in sell_id, quantity"):
+        compare_fills(native.fills, swapped)
+    with pytest.raises(ValueError, match="expected 3 fills, got 2"):
+        compare_fills(native.fills, native.fills[:2])
