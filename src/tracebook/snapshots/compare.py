@@ -139,10 +139,10 @@ def compare(
         schema_version=1,
         checked=["depth"]
         + (["orders"] if ids else [])
-        + (["priority"] if shared_orders else [])
+        + (["priority"] if priority_queues else [])
         + (["owners"] if ownership_compared else []),
         unchecked=([] if ids else ["orders"])
-        + ([] if shared_orders else ["priority"])
+        + ([] if priority_queues else ["priority"])
         + ([] if ownership_compared else ["owners"])
         + ["fills", "outcomes", "intermediate_state"],
         levels=len(keys),

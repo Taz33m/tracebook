@@ -28,8 +28,8 @@ X ASK @ 100
   expected 6, orders 1
   actual   10, orders 2
   unexpected order 3
-Checked  depth, orders, priority
-Unchecked  owners, fills, outcomes, intermediate_state
+Checked  depth, orders
+Unchecked  priority, owners, fills, outcomes, intermediate_state
 ```
 
 This example exits **1**. A match on the checked fields exits **0**.
