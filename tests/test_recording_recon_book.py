@@ -84,3 +84,28 @@ def test_ambiguous_and_malformed_books_fail_without_echoing_private_values(
     with pytest.raises(RecordingError, match=message) as exc:
         _observed(book, numbering, Projection())
     assert "private" not in str(exc.value)
+
+
+def test_only_one_final_native_checkpoint_is_accepted(numbering):
+    book = dict(symbol="X", bids=[], asks=[])
+    observed = _observed(json.dumps({"index": 8, "book": book}), numbering, Projection())
+    assert observed == _observed(json.dumps(book), numbering, Projection())
+    for index in (0, 7, 9, True, 8.0, "8", None, -1):
+        with pytest.raises(RecordingError, match="final event count 8"):
+            _observed(json.dumps({"index": index, "book": book}), numbering, Projection())
+    for data in [
+        {**book, "index": 8},
+        {"books": [{**book, "index": 8}]},
+        {"index": 8, "book": {"index": 8, "book": book}},
+        {"index": 8, "book": book, "extra": "private"},
+        {"type": "snapshot", "index": 8, "state": {"books": [book]}},
+    ]:
+        with pytest.raises(RecordingError, match="index") as exc:
+            _observed(json.dumps(data), numbering, Projection())
+        assert "private" not in str(exc.value)
+
+
+def test_row_index_cannot_bypass_checkpoint_validation(numbering):
+    data = "index,symbol,side,order_id,price,quantity\n1,ABC,bid,resting,10,5\n"
+    with pytest.raises(RecordingError, match="CSV index is ambiguous"):
+        _observed(data, numbering, Projection(), csv=True)

@@ -50,6 +50,10 @@ def _projection(
     fields = spec.fields or {}
 
     def resolve(item: dict, location: str) -> dict:
+        if csv and "index" in item:
+            raise RecordingError(
+                "CSV index is ambiguous. Use a single JSON index and book envelope"
+            )
         order = item.copy()
         for field in ("order_id", "owner"):
             column = fields.get(field, field)
@@ -80,6 +84,32 @@ def _projection(
     return _NativeOrders(**vars(spec), resolve=resolve)
 
 
+def _reject_index(value: object) -> None:
+    if isinstance(value, dict):
+        if "index" in value:
+            raise RecordingError("use index only in an outer JSON object with index and book")
+        for item in value.values():
+            _reject_index(item)
+    elif isinstance(value, list):
+        for item in value:
+            _reject_index(item)
+
+
+def _final_book(data: object, events: int) -> object:
+    """Only an explicit native checkpoint may supply an event index."""
+    if isinstance(data, dict) and "index" in data:
+        if set(data) != {"index", "book"}:
+            raise RecordingError("expected exactly index and book for a native checkpoint")
+        if type(data["index"]) is not int or data["index"] != events:
+            raise RecordingError(f"observed index must equal the final event count {events}")
+        data = data["book"]
+    try:
+        _reject_index(data)
+    except RecursionError:
+        raise RecordingError("excessive observed book nesting") from None
+    return data
+
+
 def _observed(
     text: str,
     numbering: _Numbering,
@@ -99,7 +129,7 @@ def _observed(
         if csv:
             snapshot = parse_csv(text, transform, symbol)
         else:
-            document = decode(text)
+            document = _final_book(decode(text), numbering.events)
             snapshot = parse_document(document, transform, symbol)
     except RecordingError:
         raise
