@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import pytest
 
 from integrations.starter_coverage.controls import BINDING, CLEAN, EXCLUDED, RUNTIME
@@ -53,7 +55,7 @@ def test_prevent_unrelated_failures_from_improving_control_counts():
 
 
 def test_no_empty_or_duplicated_case_results():
-    for bad in ((), cases()[:1] * 2):
+    for bad in ((), cases()[:1] * 2, (replace(cases()[0], events=()),)):
         with pytest.raises(ValueError, match="distinct cases"):
             measure(bad, ReferenceEngineAdapter)
 
@@ -71,7 +73,7 @@ def test_independent_workloads_activate_every_semantic_control():
         "time",
     }
     assert not {e.symbol for c in held_out for e in c.events} & {
-        e.symbol for c in cases() for e in c.events
+        e.symbol for c in cases(extended=True) for e in c.events
     }
     report = measure(held_out, ReferenceEngineAdapter)
     assert not report["binding"]["escaped"]
@@ -136,3 +138,12 @@ def test_do_not_credit_expected_runtime_error_if_shutdown_also_failed(monkeypatc
     monkeypatch.setattr(Control, "close", fails_on_duplicate)
     with pytest.raises(ValueError, match="unexpected runtime result.*shutdown broke"):
         measure(cases()[:1], ReferenceEngineAdapter)
+
+
+def test_incomplete_checkout_cannot_silently_reduce_the_challenge_set(tmp_path, monkeypatch):
+    from integrations.starter_coverage import holdout
+
+    (tmp_path / "unrelated.jsonl").write_bytes(cases()[0].encode())
+    monkeypatch.setattr(holdout, "_ROOT", tmp_path)
+    with pytest.raises(ValueError, match="Event file not found.*amend.jsonl"):
+        holdout.challenges()

@@ -27,7 +27,11 @@ def _score(controls: tuple[str, ...], detected: dict) -> dict:
 
 def measure(checks: tuple[Check, ...], factory: AdapterFactory) -> dict:
     """Start a new session per case and mutation. Abort on uncontrolled errors."""
-    if not checks or len({c.name for c in checks}) != len(checks):
+    if (
+        not checks
+        or any(not c.events for c in checks)
+        or len({c.name for c in checks}) != len(checks)
+    ):
         raise ValueError("supply nonempty, distinct cases")
     identity: EngineMetadata | None = None
 
