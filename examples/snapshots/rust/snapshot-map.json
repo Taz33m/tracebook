@@ -1,0 +1,4 @@
+{
+  "book": "snapshot",
+  "fields": {"quantity": "visible_quantity"}
+}

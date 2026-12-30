@@ -10,6 +10,7 @@ from .numbers import UNIT, units
 
 FIELDS = {"symbol", "side", "price", "quantity", "order_id", "owner"}
 OPTIONS = {
+    "book",
     "fields",
     "price_unit",
     "quantity_unit",
@@ -76,6 +77,7 @@ class Projection:
     fields: dict[str, str] | None = None
     price_unit: int = UNIT
     quantity_unit: int = UNIT
+    book: str | None = None
     rows: str | None = None
     symbol_field: str | None = None
     null_rows_empty: bool = False
@@ -105,7 +107,12 @@ def projection(value: object) -> Projection:
     unknown = set(value) - OPTIONS
     if unknown:
         raise ValueError(f"unknown mapping options {sorted(unknown)!r}")
+    book = label(value["book"], "book") if "book" in value else None
     rows = label(value["rows"], "rows") if "rows" in value else None
+    if book and rows:
+        raise ValueError("choose either book or rows in a mapping")
+    if book and book in {"bids", "asks", "books", "orders", "Orders", "symbol", "Symbol"}:
+        raise ValueError("book must select a separate bid and ask object")
     market = label(value["symbol_field"], "symbol_field") if "symbol_field" in value else None
     nullable = value.get("null_rows_empty", False)
     if not isinstance(nullable, bool) or ("null_rows_empty" in value and not market):
@@ -116,6 +123,7 @@ def projection(value: object) -> Projection:
         raise ValueError("rows must name a distinct array of flat orders")
     return Projection(
         side_values=_side_values(value["side_values"]) if "side_values" in value else None,
+        book=book,
         rows=rows,
         null_rows_empty=nullable,
         symbol_field=market,
