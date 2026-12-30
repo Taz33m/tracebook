@@ -98,6 +98,23 @@ to withhold the entire replay if the translated bytes change. An unchanged
 digest says nothing about changes in ignored columns or engine behavior.
 Without `--expected`, only the mapping and translation are checked.
 
+### Try the historical sessions
+
+The [recording trial](recording-trials.md) verifies the input bytes
+before exporting a mapping. Run the following from the Tracebook checkout
+with `upstream` set to that pinned PythonMatchingEngine checkout.
+
+```sh
+work=$(mktemp -d)
+python -m integrations.recording_trials "$upstream" --mode mapping --session ana > "$work/ana.json"
+tracebook scaffold python "$work/ana" \
+  --from-recording "$upstream/data/historic_orders/orders-ana-2019-5-23.csv" \
+  --recording-format csv-semicolon --reviewed-map "$work/ana.json"
+```
+
+The receipt should count 27,056 commands. It covers incoming orders only.
+Use the trial's live mode to compare the native executions.
+
 ## Read the diagnosis
 
 Each case starts a fresh process. The eight checks cover a limit order,
