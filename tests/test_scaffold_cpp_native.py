@@ -143,3 +143,72 @@ def test_stubs_cannot_emit_successful_observations(starter, request_frame, hook)
     _, error = session(starter, HELLO, request_frame)
     assert error["code"] == "ADAPTER_ERROR"
     assert f"engine.hpp: implement Book::{hook}" in error["message"]
+
+
+@pytest.fixture(scope="module")
+def rejecting(tmp_path_factory):
+    root = project(tmp_path_factory.mktemp("cpp rejects"))
+    path = root / "engine.hpp"
+    text = path.read_text().replace("public:", "    Queue orders;\npublic:")
+    hooks = {
+        "submit": "return Reject::InvalidOrder;",
+        "cancel": """
+        if (id == 99) orders.push_back({id, Side::Buy, 1, 1, -1});
+        return Reject::Inactive;""",
+        "reduce": "return Reject::Inactive;",
+        "replace": "return Reject::Inactive;",
+        "clear": "orders.clear(); return Fills{};",
+        "snapshot": "return orders;",
+    }
+    for hook, body in hooks.items():
+        text = text.replace(f'throw std::logic_error("engine.hpp: implement Book::{hook}");', body)
+    path.write_text(text)
+    build(root)
+    return root
+
+
+@pytest.mark.parametrize(
+    "frame",
+    [
+        event("cancel", order_id=2),
+        event("reduce", order_id=2, quantity=1),
+        event("replace", order_id=2, price=4),
+    ],
+)
+def test_unknown_lifecycle_lookup_has_no_empty_book(rejecting, frame):
+    _, observed, snapshot, _ = session(
+        rejecting,
+        HELLO,
+        frame,
+        {"type": "snapshot", "index": 1},
+        {"type": "finish", "event_count": 1},
+        status=0,
+    )
+    assert observed["outcome"]["reason"] == "ORDER_NOT_ACTIVE"
+    assert snapshot["state"]["books"] == []
+
+
+def test_rejected_native_mutations_and_empty_symbols_remain_visible(rejecting):
+    frames = [
+        event("cancel", order_id=99),
+        event("new", order_id=9, price=-1, side="SELL", quantity=1),
+        event("clear"),
+    ]
+    for index, symbol in enumerate(("ZZZ", "BBB", "AAA"), 1):
+        frames[index - 1]["index"] = index
+        frames[index - 1]["event"]["symbol"] = symbol
+    _, cancel, submit, clear, snapshot, _ = session(
+        rejecting,
+        HELLO,
+        *frames,
+        {"type": "snapshot", "index": 3},
+        {"type": "finish", "event_count": 3},
+        status=0,
+    )
+    assert cancel["outcome"]["reason"] == "ORDER_NOT_ACTIVE"
+    assert submit["outcome"]["reason"] == "INVALID_ORDER"
+    assert clear["outcome"]["status"] == "applied"
+    assert cancel["resting_order_count"] == clear["resting_order_count"] == 1
+    books = snapshot["state"]["books"]
+    assert [book["symbol"] for book in books] == ["AAA", "BBB", "ZZZ"]
+    assert books[-1]["bids"][0]["order_id"] == 99
