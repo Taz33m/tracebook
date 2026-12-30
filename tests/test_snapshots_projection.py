@@ -73,3 +73,34 @@ def test_nested_fields_must_be_applicable_and_cannot_override_the_book(row, fiel
 def test_mixed_representations_cannot_hide_a_second_book_or_queue(data):
     with pytest.raises(ValueError):
         parse_json(data)
+
+
+def test_select_wrapped_rows_and_verify_market_at_both_levels():
+    spec = {"rows": "Orders", "symbol_field": "Symbol"}
+    rows = '{"Symbol":"X","Orders":[{"price":1,"quantity":2,"side":"BUY"}]}'
+    assert parse_json(rows, spec) == parse_json('{"symbol":"X","bids":[[1,2]],"asks":[]}')
+    with pytest.raises(ValueError, match="symbol"):
+        parse_json(rows, spec, "Y")
+    with pytest.raises(ValueError, match=r"Orders\[0\].*symbol"):
+        parse_json(rows.replace('"price"', '"symbol":"Z","price"'), spec)
+    with pytest.raises(ValueError, match="JSON object"):
+        parse_csv("symbol,side,price,quantity\nX,bid,1,2", spec)
+
+
+@pytest.mark.parametrize(
+    "data, options",
+    [
+        ('{"Symbol":"X","Orders":[]}', {"rows": "Orders"}),
+        ('{"Symbol":"X","Orders":[]}', {"rows": "Orders", "symbol_field": "Orders"}),
+        ('{"Orders":[]}', {"rows": "Orders", "symbol_field": "Symbol"}),
+        ('{"Orders":null}', {"rows": "Orders"}),
+        ('{"orders":[],"Orders":[]}', {"rows": "Orders"}),
+        ('{"books":[],"Orders":[]}', {"rows": "Orders"}),
+        ('{"bids":[],"asks":[]}', {"rows": "bids"}),
+        ("[]", {"rows": "Orders"}),
+        ("[]", {"symbol_field": "Symbol"}),
+    ],
+)
+def test_invalid_or_ambiguous_wrapper_never_becomes_an_empty_book(data, options):
+    with pytest.raises(ValueError):
+        parse_json(data, options)

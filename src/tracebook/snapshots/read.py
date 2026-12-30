@@ -100,6 +100,37 @@ def _market(
     return {**item, name: symbol}
 
 
+def _flat(rows: list, path: str, spec: Projection, symbol: str | None) -> Snapshot:
+    def entries() -> Iterator[Row]:
+        for idx, item in enumerate(rows):
+            loc = f"{path}[{idx}]"
+            yield _order(_market(item, symbol, loc, spec.fields), loc, spec)
+
+    return collect(entries(), [symbol] if symbol else [])
+
+
+def _wrapped(data: object, spec: Projection, symbol: str | None) -> Snapshot:
+    field = spec.rows
+    if field is None or not isinstance(data, dict):
+        raise ValueError("rows requires a JSON object containing the selected array")
+    if {"bids", "asks", "books", "price", "side"}.intersection(data):
+        raise ValueError("rows cannot be combined with a second book or row shape")
+    if {"orders", "Orders"}.intersection(data) - {field}:
+        raise ValueError("multiple order collections in the same wrapper")
+    market = spec.symbol_field
+    if {"symbol", "Symbol"}.intersection(data) - {market}:
+        raise ValueError("specify the wrapper market using symbol_field")
+    if market:
+        name = label(_required(data, market, "$"), f"$.{market}")
+        if symbol is not None and name != symbol:
+            raise ValueError(f"$.{market}: symbol does not agree with --symbol {symbol!r}")
+        symbol = name
+    rows = _required(data, field, "$")
+    if not isinstance(rows, list):
+        raise ValueError(f"$.{field}: expected an array of orders")
+    return _flat(rows, f"$.{field}", spec, symbol)
+
+
 def parse_json(
     text: str, mapping: Mapping[str, object] | Projection | None = None, symbol: str | None = None
 ) -> Snapshot:
@@ -107,14 +138,10 @@ def parse_json(
         label(symbol, "--symbol")
     spec = as_projection(mapping)
     data = decode(text)
+    if spec.rows:
+        return _wrapped(data, spec, symbol)
     if isinstance(data, list):
-        return collect(
-            (
-                _order(_market(item, symbol, f"$[{idx}]", spec.fields), f"$[{idx}]", spec)
-                for idx, item in enumerate(data)
-            ),
-            [symbol] if symbol else [],
-        )
+        return _flat(data, "$", spec, symbol)
     if spec.fields and {"symbol", "side"}.intersection(spec.fields):
         raise ValueError("nested bid and ask rows inherit symbol and side, remove those mappings")
     books = [data]
@@ -147,6 +174,8 @@ def parse_csv(
     if symbol is not None:
         label(symbol, "--symbol")
     spec = as_projection(mapping)
+    if spec.rows:
+        raise ValueError("rows requires a JSON object, received CSV")
     reader = csv.reader(io.StringIO(text, newline=""), strict=True)
     try:
         header = next(reader, [])

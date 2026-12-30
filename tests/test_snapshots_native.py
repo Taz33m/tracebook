@@ -96,3 +96,19 @@ def test_native_l3_uses_engine_ids_and_observes_owners(capsys):
     assert queue["unexpected"] == ["1", "2"]
     assert main([*args, "--depth-only"]) == 0
     assert json.loads(capsys.readouterr().out)["checked"] == ["depth"]
+
+
+def test_native_checkpoint_and_raw_order_export_preserve_the_same_queue(capsys):
+    from tracebook.conformance.cli import main
+
+    args = [
+        "diff",
+        str(GO / "orders.json"),
+        str(GO / "checkpoint.json"),
+        "--expected-map",
+        str(GO / "order-map.json"),
+        "--actual-map",
+        str(GO / "checkpoint-map.json"),
+    ]
+    assert main(args) == 0
+    assert "Checked  depth, orders, priority, owners" in capsys.readouterr().out
