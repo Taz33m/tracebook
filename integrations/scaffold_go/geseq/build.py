@@ -22,7 +22,13 @@ def _go(root: Path, *args: str) -> str:
     result = subprocess.run(  # nosec B603 B607
         ["go", *args],
         cwd=root,
-        env={**os.environ, "GOPROXY": "off", "GOWORK": "off", "GOTOOLCHAIN": "local"},
+        env={
+            **os.environ,
+            "GOPROXY": "off",
+            "GONOPROXY": "none",
+            "GOWORK": "off",
+            "GOTOOLCHAIN": "local",
+        },
         stdout=subprocess.PIPE,
         text=True,
         check=False,
@@ -116,10 +122,15 @@ def historical(destination: Path) -> Candidate:
     root = publish(destination, {**_pins(), **fixtures(extended=True)})
     _go(root, "mod", "verify")
     current = Path(_go(root, "list", "-mod=readonly", "-m", "-f", "{{.Dir}}", MODULE))
+    # go list can succeed with an empty Dir if only module metadata is cached.
+    if not current.is_absolute() or not current.is_dir():
+        raise ValueError("missing geseq source directory in the Go module cache")
     info = json.loads(_go(root, "mod", "download", "-json", DRAFT_MODULE))
     if info["Sum"] != DRAFT_SUM:
         raise ValueError("unexpected draft module checksum")
-    draft = Path(info["Dir"])
+    draft = Path(info.get("Dir", ""))
+    if not draft.is_absolute() or not draft.is_dir():
+        raise ValueError("missing archived source directory in the Go module cache")
     compare_sources(current, draft)
 
     files = {}

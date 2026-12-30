@@ -185,3 +185,18 @@ def test_untranslated_matching_policies_fail_at_open(starter, config):
 
     with pytest.raises(AdapterProtocolError, match="requires FIFO and self-trade policy NONE"):
         starter.factory(config)
+
+
+def test_historical_check_never_treats_missing_cached_sources_as_the_working_directory(
+    tmp_path, monkeypatch
+):
+    def metadata_only(root, *args):
+        if args == ("mod", "verify"):
+            return "all modules verified"
+        if args[0] == "list":
+            return ""
+        pytest.fail("loader proceeded without the merged engine")
+
+    monkeypatch.setattr(build, "_go", metadata_only)
+    with pytest.raises(ValueError, match="missing geseq source directory"):
+        build.historical(tmp_path / "draft")
