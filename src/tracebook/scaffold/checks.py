@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from typing import Callable
 
 from ..conformance.model import canonical_event_jsonl_line
 from ..events import MarketEvent
@@ -13,10 +14,12 @@ class Check:
     name: str
     expectation: str
     events: tuple[MarketEvent, ...]
+    extended: bool = False
 
     @property
     def path(self) -> str:
-        return f"checks/{self.name}.jsonl"
+        folder = "checks/extended" if self.extended else "checks"
+        return f"{folder}/{self.name}.jsonl"
 
     def encode(self) -> bytes:
         return b"".join(canonical_event_jsonl_line(e) for e in self.events)
@@ -38,12 +41,12 @@ def _limit(order: int, quantity: int = 4, side: str = "BUY", *, price: int = 100
     )
 
 
-def cases() -> tuple[Check, ...]:
+def cases(*, extended: bool = False) -> tuple[Check, ...]:
     first = _limit(1)
     second = _limit(2, 2)
     sell = _limit(3, 5, "SELL")
     cancel = _event("cancel", order_id=1)
-    return (
+    standard = (
         Check("limit", "Order 1 rests with four units at 100.", (first,)),
         Check("cancel", "Only order 2 survives cancellation.", (first, second, cancel)),
         Check(
@@ -92,7 +95,43 @@ def cases() -> tuple[Check, ...]:
             ),
         ),
     )
+    return standard + extended_cases() if extended else standard
 
 
-def fixtures() -> dict[str, bytes]:
-    return {case.path: case.encode() for case in cases()}
+# Listing --only choices must not parse extra events on ordinary CLI calls.
+_EXTENDED: dict[str, tuple[str, Callable[[], tuple[MarketEvent, ...]]]] = {
+    "exact-id": (
+        "Keep order 9007199254740993 and owner 37 distinct through a decimal partial fill.",
+        lambda: (
+            _event("new", order_id=2**53 + 1, owner=37, side="BUY", price=37.75, quantity=1.25),
+            _event("new", order_id=6, owner=8, side="SELL", price=37.75, quantity=0.25),
+        ),
+    ),
+    "file-priority": (
+        "Order 41 precedes order 7 at the same price despite its later timestamp.",
+        lambda: (
+            replace(_limit(41, 2, "SELL"), timestamp_ns=5000),
+            replace(_limit(7, 3, "SELL"), timestamp_ns=1000),
+            replace(_limit(9, 3), timestamp_ns=7000),
+        ),
+    ),
+    "level-sweep": (
+        "Show both bid levels. A sell trades one at 101 before two at 99.",
+        lambda: (_limit(1, 4, price=99), _limit(2, 1, price=101), _limit(3, 3, "SELL", price=99)),
+    ),
+}
+
+
+def extended_names() -> tuple[str, ...]:
+    return tuple(_EXTENDED)
+
+
+def extended_cases() -> tuple[Check, ...]:
+    return tuple(
+        Check(name, expectation, build(), extended=True)
+        for name, (expectation, build) in _EXTENDED.items()
+    )
+
+
+def fixtures(*, extended: bool = False) -> dict[str, bytes]:
+    return {case.path: case.encode() for case in cases(extended=extended)}
