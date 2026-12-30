@@ -124,34 +124,41 @@ def _codes(field: str, pairs: object) -> dict[str | int, str]:
     return table
 
 
+def _multiplier(field: str, raw: object) -> Decimal:
+    if field not in {"quantity", "price", "timestamp_ns"}:
+        raise RecordingError("scaling only applies to quantity, price, and timestamp_ns")
+    if not isinstance(raw, str):
+        raise RecordingError("scale must be a decimal string")
+    scale = _decimal(raw)
+    if scale <= 0 or abs(scale.adjusted()) > 400:
+        raise RecordingError("scale must be positive with an adjusted exponent within ±400")
+    return scale
+
+
 def bind(field: str, spec: object) -> Binding:
-    if isinstance(spec, dict) and spec.keys() == {"constant"}:
+    if isinstance(spec, str):
+        split_path(spec)
+        return Binding(field, spec)
+    if not isinstance(spec, dict):
+        raise RecordingError("expected a native field path or a supported binding object")
+    if spec.keys() == {"constant"}:
         if field not in _CONSTANTS:
             raise RecordingError("this field must come from the recording")
         return Binding(field, None, _normalize(field, spec["constant"]))
-    optional = False
-    if isinstance(spec, dict) and "path" in spec and "optional" in spec:
-        spec = spec.copy()
-        optional = spec.pop("optional")
-        if type(optional) is not bool:
-            raise RecordingError("optional must be a boolean")
-        if spec.keys() == {"path"}:
-            spec = spec["path"]
-    scale = None
-    codes = None
-    if isinstance(spec, dict) and spec.keys() == {"path", "scale"}:
-        if field not in {"quantity", "price", "timestamp_ns"}:
-            raise RecordingError("scaling only applies to quantity, price, and timestamp_ns")
-        if not isinstance(spec["scale"], str):
-            raise RecordingError("scale must be a decimal string")
-        scale = _decimal(spec["scale"])
-        if scale <= 0 or abs(scale.adjusted()) > 400:
-            raise RecordingError("scale must be positive with an adjusted exponent within ±400")
-        spec = spec["path"]
-    if isinstance(spec, dict) and spec.keys() == {"path", "codes"}:
-        codes = _codes(field, spec["codes"])
-        spec = spec["path"]
-    if not isinstance(spec, str):
-        raise RecordingError("expected a native field path or a supported binding object")
-    split_path(spec)
-    return Binding(field, spec, scale=scale, codes=codes, optional=optional)
+
+    path = spec.get("path")
+    if not isinstance(path, str) or spec.keys() - {"path", "optional", "scale", "codes"}:
+        raise RecordingError("expected a path with optional, scale or codes")
+    split_path(path)
+    if "scale" in spec and "codes" in spec:
+        raise RecordingError("choose either scale or codes")
+    optional = spec.get("optional", False)
+    if type(optional) is not bool:
+        raise RecordingError("optional must be a boolean")
+    return Binding(
+        field,
+        path,
+        optional=optional,
+        scale=_multiplier(field, spec["scale"]) if "scale" in spec else None,
+        codes=_codes(field, spec["codes"]) if "codes" in spec else None,
+    )

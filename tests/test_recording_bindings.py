@@ -113,3 +113,16 @@ def test_invalid_scales_fail_at_review_time(scale):
 def test_scaling_never_applies_to_order_identity():
     with pytest.raises(RecordingError, match="scaling only"):
         bind("order_id", {"path": "/id", "scale": "10"})
+
+
+def test_binding_object_accepts_a_plain_path_without_accepting_expressions():
+    assert bind("quantity", {"path": "/quantity"}).read({"quantity": "3"}) == 3.0
+    for invalid in [
+        {"path": "/q", "optional": "true"},
+        {"path": "/q", "script": "convert()"},
+        {"path": "/q", "scale": "1", "codes": [["A", "BUY"]]},
+        {"path": {"path": "/q", "scale": "2"}, "optional": True},
+        {"path": "/q", "constant": 4},
+    ]:
+        with pytest.raises(RecordingError):
+            bind("quantity", invalid)
