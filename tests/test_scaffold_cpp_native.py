@@ -379,3 +379,37 @@ def test_host_rejects_a_different_pin_before_the_first_event(liquibook, field):
             ConformanceConfig(),
             expected_identity=identity,
         )
+
+
+def test_out_of_line_hook_can_link_a_native_translation_unit(tmp_path):
+    from tracebook.conformance.evidence import candidate_snapshot_id
+
+    include = tmp_path / "native code"
+    include.mkdir()
+    (include / "market.hpp").write_text("inline bool cancel(unsigned long long) { return false; }")
+    root = project(tmp_path)
+    header = root / "engine.hpp"
+    code = header.read_text()
+    start = code.index("    Reply cancel(")
+    end = code.index("    Reply reduce(")
+    header.write_text(code[:start] + "    Reply cancel(Units id, At at);\n" + code[end:])
+    implementation = root / "engine.cpp"
+    implementation.write_text("""
+#include "engine.hpp"
+#include <market.hpp>
+namespace tracebook {
+Reply Book::cancel(Units id, At) {
+    if (!::cancel(id)) return Reject::Inactive;
+    return Fills{};
+}
+}
+""")
+    build(
+        root, "--pin-headers", include, "market.hpp", trial.REVISION, candidate_snapshot_id(include)
+    )
+    local = native_checks(root, "Hooks.test_cancel")
+    assert "implement Book::snapshot" in local.stderr
+    assert "implement Book::cancel" not in local.stderr
+    implementation.unlink()
+    (error,) = session(root, HELLO)
+    assert "sources changed" in error["message"]

@@ -35,12 +35,15 @@ class Headers:
             f'-DTRACEBOOK_SNAPSHOT="{self.snapshot}"',
         ]
 
-    def check_build(self, depfile):
+    def check_build(self, *depfiles):
         self.check_source()
         # GCC and Clang escape spaces and continue long Makefile lines.
-        dependencies = depfile.read_bytes().replace(b"\\\n", b" ").replace(b"\\ ", b"\0")
+
         expected = (
             os.fsencode(self.header).replace(b" ", b"\0").replace(b"$", b"$$").replace(b"#", b"\\#")
         )
-        if expected not in dependencies.split()[1:]:
-            raise ValueError(f"compiler did not include pinned header {self.header}")
+        for path in depfiles:
+            dependencies = path.read_bytes().replace(b"\\\n", b" ").replace(b"\\ ", b"\0")
+            if expected in dependencies.split()[1:]:
+                return
+        raise ValueError(f"compiler did not include pinned header {self.header}")
