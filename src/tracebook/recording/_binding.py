@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ..core.order import OrderSide, OrderType
-from ._fields import lookup, split_path
+from ._fields import label, lookup, split_path
 from ._input import RecordingError
 
 _ENUMS = {"side": tuple(OrderSide.__members__), "order_type": tuple(OrderType.__members__)}
@@ -45,10 +45,34 @@ class Binding:
     path: str | None
     constant: str | int | None = None
 
+    codes: dict[str | int, str] | None = None
+
     def read(self, row: dict[str, Any]) -> Any:
         if self.path is None:
             return self.constant
-        return _normalize(self.field, lookup(row, self.path))
+        value = lookup(row, self.path)
+        if self.codes is not None:
+            code = label(value)
+            if code not in self.codes:
+                raise RecordingError("unmapped native code; review codes for this field")
+            return self.codes[code]
+        return _normalize(self.field, value)
+
+
+def _codes(field: str, pairs: object) -> dict[str | int, str]:
+    if field not in _ENUMS:
+        raise RecordingError("codes are only valid for side and order_type")
+    if not isinstance(pairs, list) or not 1 <= len(pairs) <= 128:
+        raise RecordingError("expected 1 to 128 [native code, normalized name] pairs")
+    table: dict[str | int, str] = {}
+    for pair in pairs:
+        if not isinstance(pair, list) or len(pair) != 2:
+            raise RecordingError("expected [native code, normalized name]")
+        source = label(pair[0])
+        if source in table:
+            raise RecordingError("duplicate native code")
+        table[source] = _normalize(field, pair[1])
+    return table
 
 
 def bind(field: str, spec: object) -> Binding:
@@ -56,7 +80,11 @@ def bind(field: str, spec: object) -> Binding:
         if field not in _CONSTANTS:
             raise RecordingError("this field must come from the recording")
         return Binding(field, None, _normalize(field, spec["constant"]))
+    codes = None
+    if isinstance(spec, dict) and spec.keys() == {"path", "codes"}:
+        codes = _codes(field, spec["codes"])
+        spec = spec["path"]
     if not isinstance(spec, str):
         raise RecordingError("expected a native field path or a supported binding object")
     split_path(spec)
-    return Binding(field, spec)
+    return Binding(field, spec, codes=codes)
