@@ -1,5 +1,7 @@
 """Behavioral controls are local experiments, never a profile qualification."""
 
+from dataclasses import replace
+
 import pytest
 
 from integrations.starter_coverage.controls import CLEAN, Control
@@ -73,8 +75,12 @@ def test_partial_fill_control_does_not_mistake_an_earlier_reduction_for_a_fill()
         return Control(cfg, ReferenceEngineAdapter, "partial-reduce-as-replace")
 
     assert run_conformance((buy, peer, reduce, reduce), candidate).conformant
-    report = run_conformance((buy, peer, sell), candidate)
-    assert report.conformant
+    partial = replace(sell, quantity=1.0)
+    assert run_conformance((buy, peer, partial), candidate).conformant
+    report = run_conformance((buy, peer, partial, reduce), candidate)
+    assert report.divergence is not None and not report.operational_failure
+    assert report.divergence.event_index == 4
+    assert report.divergence.path == "$.state.books[0].bids[0].order_id"
 
 
 def test_stale_id_control_refuses_reuse_without_changing_the_underlying_book():
