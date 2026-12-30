@@ -10,6 +10,7 @@ from tracebook.conformance.evidence import (
     prepare_evidence_workspace,
     write_evidence_manifest,
 )
+from tracebook.conformance.evidence_diff import load_capture
 from tracebook.conformance.model import ConformanceError
 from tests.test_conformance_evidence import _candidate, _qualification, _write_pair
 
@@ -78,3 +79,31 @@ def test_saved_manifest_cannot_override_fresh_verification_with_rehashed_claims(
     saved.write_bytes(_json_bytes(forged))
     with pytest.raises(ConformanceError, match="equality.artifact_bytes"):
         verify_evidence_manifest(saved)
+
+
+def test_explicit_inputs_and_independent_capture_pins(tmp_path):
+    path = _capture(tmp_path / "baseline")
+    snapshot = json.loads(path.read_bytes())["candidate"]["snapshot_id"]
+    fresh = load_capture(path.parent, revision="before", snapshot=snapshot)
+    assert not fresh.saved
+    assert not (path.parent / MANIFEST_FILENAME).exists()
+    custom = write_evidence_manifest(path, "receipt.json")
+    checked = load_capture(custom, revision="before", manifest_id=fresh.manifest["manifest_id"])
+    assert checked.saved and checked.qualification == fresh.qualification
+    for pins in (
+        {"revision": "wrong"},
+        {"snapshot": "sha256:" + "0" * 64},
+        {"manifest_id": "sha256:" + "1" * 64},
+    ):
+        with pytest.raises(ConformanceError, match="requested"):
+            load_capture(path, **{"revision": "before", **pins})
+
+
+def test_workspace_and_plan_never_ignore_a_stale_default_receipt(tmp_path):
+    path = _capture(tmp_path / "baseline")
+    (path.parent / MANIFEST_FILENAME).write_text("{}")
+    for source in (path.parent, path):
+        with pytest.raises(ConformanceError, match="saved manifest differs"):
+            load_capture(source, revision="before")
+    with pytest.raises(ConformanceError, match="real evidence manifest"):
+        load_capture(path.parent / "missing.json", revision="before")
