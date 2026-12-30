@@ -7,6 +7,7 @@ from marketsimulator.orderbook import Orderbook
 from tracebook.conformance.model import BookSnapshot, EngineMetadata
 from tracebook.conformance.protocol import serve_stdio
 from tracebook.core.order import OrderSide, OrderType, SelfTradePolicy
+from tracebook.core.quantity import FIFO_DUST
 from tracebook.scaffold.runtime import Binding, applied, rejected
 
 
@@ -40,9 +41,9 @@ class Engine(Binding):
             raise ValueError("only FIFO limit orders are supported")
         if not 0 < event.order_id <= 2**53 - 1:
             raise ValueError("native trade arrays require exact binary64 IDs")
-        if event.price <= 0 or event.quantity <= 0:
-            return rejected("INVALID_ORDER")
         book = self._book(event.symbol)
+        if event.price <= 0 or event.quantity <= FIFO_DUST:
+            return rejected("INVALID_ORDER")
         self.owners[event.symbol][event.order_id] = event.owner
         return self._send(book, event, event.side == OrderSide.BUY, event.price, event.quantity)
 
@@ -76,7 +77,7 @@ class Engine(Binding):
             return rejected("ORDER_NOT_ACTIVE")
         price = old["price"] if event.price is None else event.price
         qty = old["leavesqty"] if event.quantity is None else event.quantity
-        if price <= 0 or qty <= 0:
+        if price <= 0 or qty <= FIFO_DUST:
             return rejected("INVALID_REPLACEMENT")
         book = self.markets[event.symbol]
         book.cancel(event.order_id)

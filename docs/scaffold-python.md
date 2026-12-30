@@ -2,8 +2,12 @@
 
 A limit order at 100.004 stays at that price in PythonMatchingEngine.
 Tracebook's default 0.01 tick puts it at 100. The
-[109-line binding](../integrations/scaffold_python/engine.py) exposes this
+[110-line binding](../integrations/scaffold_python/engine.py) exposes this
 difference on the first event of `tick-grid`.
+
+The binding covers FIFO limit orders only. IOC, FOK and market instructions
+are outside this trial. They stop the comparison as unsupported so a missing
+adapter feature cannot count as a matching native rejection.
 
 ## Start an adapter
 
