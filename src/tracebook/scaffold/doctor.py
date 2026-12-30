@@ -26,8 +26,8 @@ def _verify(root: Path, checks: tuple[Check, ...]) -> None:
     if edited:
         parts.append("Edited  " + ", ".join(edited))
     parts.append(
-        "Generate a scaffold in a fresh directory. Preserve custom traces separately "
-        "and copy the listed original checks into this project. Keep your engine binding."
+        "Generate a scaffold in a fresh directory. Run doctor on that directory "
+        "with your existing --candidate command. This keeps your binding and edited traces intact."
     )
     raise ValueError("\n".join(parts))
 
