@@ -196,3 +196,27 @@ def test_unbound_hooks_always_return_actionable_errors(starter, request_frame, h
     _, error = session(starter, HELLO, request_frame)
     assert error["code"] == "ADAPTER_ERROR"
     assert f"Engine.java: implement {hook}" in error["message"]
+
+
+def local_checks(root, *cases):
+    return subprocess.run(
+        ["java", "-cp", "adapter.jar", "starter.Checks", *cases],
+        cwd=root,
+        text=True,
+        capture_output=True,
+        timeout=20,
+    )
+
+
+def test_generated_native_checks_identify_all_stubs_independently(starter):
+    result = local_checks(starter)
+    assert result.returncode == 1
+    assert "set NAME and VERSION" in result.stderr
+    for name in ("snapshot", "submit", "cancel", "reduce", "replace", "clear"):
+        assert f"FAIL {name} " in result.stderr
+        assert f"Engine.java: implement {name}" in result.stderr
+    single = local_checks(starter, "reduce")
+    assert single.returncode == 1 and "FAIL reduce" in single.stderr
+    assert "FAIL submit" not in single.stderr
+    unknown = local_checks(starter, "misspelled")
+    assert unknown.returncode == 2 and "Unknown check" in unknown.stderr

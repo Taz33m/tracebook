@@ -9,6 +9,7 @@ def render() -> dict[str, bytes]:
         name.removesuffix(".in"): source.joinpath(name).read_bytes()
         for name in (
             "Book.java",
+            "Checks.java",
             "Engine.java",
             "Grid.java",
             "build.py.in",
