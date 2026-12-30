@@ -1,0 +1,10 @@
+{"op":"new","order_id":1,"order_type":"LIMIT","owner":1,"price":100.0,"quantity":5.0,"side":"BUY","symbol":"AAA","timestamp_ns":null}
+{"op":"new","order_id":1,"order_type":"LIMIT","owner":2,"price":50.0,"quantity":2.0,"side":"SELL","symbol":"BBB","timestamp_ns":null}
+{"op":"new","order_id":2,"order_type":"LIMIT","owner":1,"price":100.0,"quantity":3.0,"side":"BUY","symbol":"AAA","timestamp_ns":null}
+{"op":"reduce","order_id":1,"order_type":"LIMIT","owner":-1,"price":null,"quantity":2.0,"side":null,"symbol":"AAA","timestamp_ns":null}
+{"op":"replace","order_id":2,"order_type":"LIMIT","owner":-1,"price":null,"quantity":4.0,"side":null,"symbol":"AAA","timestamp_ns":null}
+{"op":"new","order_id":3,"order_type":"LIMIT","owner":2,"price":100.0,"quantity":5.0,"side":"SELL","symbol":"AAA","timestamp_ns":null}
+{"op":"cancel","order_id":1,"order_type":"LIMIT","owner":-1,"price":null,"quantity":null,"side":null,"symbol":"BBB","timestamp_ns":null}
+{"op":"clear","order_id":null,"order_type":"LIMIT","owner":-1,"price":null,"quantity":null,"side":null,"symbol":"AAA","timestamp_ns":null}
+{"op":"new","order_id":2,"order_type":"LIMIT","owner":-1,"price":101.0,"quantity":1.0,"side":"BUY","symbol":"AAA","timestamp_ns":null}
+{"op":"cancel","order_id":2,"order_type":"LIMIT","owner":-1,"price":null,"quantity":null,"side":null,"symbol":"AAA","timestamp_ns":null}

@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "reviewed": true,
+  "operation_field": "/action",
+  "identifiers": {
+    "order_id": "first_seen",
+    "owner": "first_seen"
+  },
+  "variants": [
+    {
+      "value": "ADD",
+      "op": "new",
+      "quantity_mode": "initial",
+      "fields": {
+        "symbol": "/market",
+        "order_id": "/clientOrderId",
+        "owner": {"path": "/participantId", "optional": true},
+        "side": "/side",
+        "order_type": {"constant": "LIMIT"},
+        "price": "/price",
+        "quantity": "/qty"
+      }
+    },
+    {
+      "value": "SHRINK",
+      "op": "reduce",
+      "quantity_mode": "removed",
+      "fields": {"symbol": "/market", "order_id": "/target", "quantity": "/removed"}
+    },
+    {
+      "value": "AMEND",
+      "op": "replace",
+      "quantity_mode": "remaining",
+      "fields": {"symbol": "/market", "order_id": "/target", "quantity": "/remaining"}
+    },
+    {
+      "value": "DELETE",
+      "op": "cancel",
+      "fields": {"symbol": "/market", "order_id": "/target"}
+    },
+    {
+      "value": "RESET",
+      "op": "clear",
+      "fields": {"symbol": "/market"}
+    }
+  ]
+}
