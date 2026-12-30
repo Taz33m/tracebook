@@ -17,6 +17,7 @@ on:
       - "tests/test_paired_minimize.py"
       - "pyproject.toml"
       - "justfile"
+      - "MANIFEST.in"
 
 permissions:
   contents: read
@@ -38,7 +39,13 @@ jobs:
         with:
           just-version: "1.59.0"
       - run: |
-          python -m pip install -e .
+          python -m pip install build
+          python -m build --sdist --outdir "$RUNNER_TEMP/sdist"
+          python -m pip install "$RUNNER_TEMP"/sdist/*.tar.gz
           rustup toolchain install 1.100.0 --profile minimal
       - name: Rebuild pinned engines, check all deletions and compare the paired proof
-        run: just regressions
+        run: |
+          cd "$RUNNER_TEMP/sdist"
+          tar xzf tracebook_conformance-*.tar.gz
+          cd tracebook_conformance-*/
+          just regressions

@@ -19,6 +19,13 @@ include packaging/tracebook-sim/pyproject.toml
 include packaging/tracebook-sim/LICENSE
 recursive-include tools *.py
 recursive-include integrations *.py *.md *.json *.jsonl
+include integrations/regression_pairs/Cargo.toml.in
+include integrations/regression_pairs/build.sh
+include integrations/regression_pairs/main.rs
+include integrations/regression_pairs/legacy.lock
+include integrations/regression_pairs/modern.lock
+include integrations/regression_pairs/revisions.txt
+include integrations/regression_pairs/results.csv
 recursive-include integrations/intrepid_orderbook *.go
 include integrations/intrepid_orderbook/build
 include integrations/intrepid_orderbook/go.mod
