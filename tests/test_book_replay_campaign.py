@@ -400,5 +400,25 @@ def test_minimizer_can_still_reduce_unconditional_shutdown_failure_to_empty_trac
 
     result = minimize_book_replay_failure(generate_book_replay_trace(5, 4), BadClose)
     assert result.events == ()
+    assert result.to_dict()["retained_event_indexes"] == []
     assert result.report.divergence.kind == "adapter_close_error"
     assert result.one_minimal
+
+
+@pytest.mark.parametrize("max_runs,kept", [(1, [1, 2, 3, 4, 5]), (100, [3, 4, 5])])
+def test_reduced_trace_tracks_original_positions_even_for_repeated_events(max_runs, kept):
+    first, second, update = generate_book_replay_trace(123, 3)
+    source = (first, BookReplayEvent("delete", "TEST", 1), first, second, update, second)
+    result = minimize_book_replay_failure(
+        iter(source), _ReorderingAdapter, trace_name="captured.jsonl", max_runs=max_runs
+    )
+    payload = result.to_dict()
+    assert payload["original_report"]["trace"] == {
+        "name": "captured.jsonl",
+        "sha256": trace_sha256(source),
+        "event_count": 6,
+    }
+    assert payload["original_report"]["divergence"]["event_index"] == 5
+    assert payload["retained_event_indexes"] == kept
+    assert tuple(source[i - 1] for i in kept) == result.events
+    assert payload["book_replay_report"]["trace"]["sha256"] == trace_sha256(result.events)

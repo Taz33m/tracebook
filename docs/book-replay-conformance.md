@@ -201,6 +201,10 @@ python -m tracebook.book_replay minimize trace.jsonl \
 `campaign` artifacts use `artifact_type = "tracebook.book-replay.campaign"`;
 standalone reductions use
 `artifact_type = "tracebook.book-replay.minimization"`.
+The reduction's `original_report` preserves the input digest, event count
+and first divergence. Read `retained_event_indexes` in order to map each
+reduced event to its one-based position in the source trace. Blank lines do
+not count. In a campaign the source is the compared prefix.
 
 Python adapters can use the server helper:
 
