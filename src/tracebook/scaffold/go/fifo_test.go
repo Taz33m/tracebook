@@ -1,0 +1,98 @@
+package main
+
+import (
+	"errors"
+	"testing"
+)
+
+type probeBook struct {
+	reads, commands, closes int
+	err                     error
+	live                    []QueueOrder
+}
+
+func (p *probeBook) Read(q *Queue) error {
+	p.reads++
+	for _, o := range p.live {
+		if err := q.Add(o); err != nil {
+			return err
+		}
+	}
+	return p.err
+}
+
+func (p *probeBook) Execute(Command) (Result, error) {
+	p.commands++
+	return Applied(), nil // intentionally no mutation
+}
+
+func (p *probeBook) Close() error {
+	p.closes++
+	return p.err
+}
+
+func TestSupportBindFIFOObservesNativeStateAndDoesNotPredictSuccess(t *testing.T) {
+	id := Identity{Name: "probe", Version: "1", Language: "Go"}
+	p := &probeBook{}
+	h := BindFIFO(defaultConfig(), id, 0, func(string) (FIFOMarket, error) { return p, nil })
+	if err := h.open(); err != nil {
+		t.Fatal(err)
+	}
+	e := Event{Op: "new", Symbol: "X", OrderID: 1, Side: "BUY", Price: "1", Quantity: "2"}
+	for i := 0; i < 3; i++ {
+		if r, err := h.apply(e); err != nil || r.Outcome.Status != "applied" {
+			t.Fatalf("unexpected result %+v %v", r, err)
+		}
+		if s, err := h.state(); err != nil || s.count != 0 {
+			t.Fatalf("predicted order despite missing native mutation: %+v %v", s, err)
+		}
+	}
+	if p.reads != 4 || p.commands != 3 {
+		t.Fatalf("want one initial read plus one per event, got %+v", p)
+	}
+	p.live = []QueueOrder{{1, 2, 3, "BUY", 100, 7}}
+	if s, err := h.state(); err != nil || s.Books[0].Bids[0] != Limit(1, 3, "1", "7") {
+		t.Fatalf("stale native observation %+v %v", s, err)
+	}
+	if r, err := h.apply(e); err != nil || *r.Outcome.Reason != DuplicateID || p.commands != 3 {
+		t.Fatal("duplicate entered the engine")
+	}
+	p.err = errors.New("lost native queue")
+	if _, err := h.state(); !errors.Is(err, p.err) {
+		t.Fatal("hidden native read fault")
+	}
+	if _, err := h.apply(e); !errors.Is(err, p.err) {
+		t.Fatal("partial ID index reused after failed observation")
+	}
+}
+
+func TestSupportBindFIFOScopesClearCloseAndMissingIDsToOneMarket(t *testing.T) {
+	var books []*probeBook
+	h := BindFIFO(defaultConfig(), Identity{Name: "probe", Version: "1", Language: "Go"}, 0,
+		func(string) (FIFOMarket, error) {
+			p := &probeBook{}
+			books = append(books, p)
+			return p, nil
+		})
+	if err := h.open(); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := h.apply(Event{Op: "cancel", Symbol: "X", OrderID: 9}); err != nil || *r.Outcome.Reason != NotActive || len(books) != 0 {
+		t.Fatal("unknown cancel created a book")
+	}
+	for _, symbol := range []string{"X", "Y", "X"} {
+		if _, err := h.apply(Event{Op: "clear", Symbol: symbol}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if books[0].closes != 1 || books[1].closes != 0 || books[2].closes != 0 {
+		t.Fatal("wrong book closed")
+	}
+	if s, err := h.state(); err != nil || len(s.Books) != 2 || s.count != 0 {
+		t.Fatal("missing empty market")
+	}
+	books[1].err = errors.New("failed shutdown")
+	if err := h.Close(); !errors.Is(err, books[1].err) || books[1].closes != 1 || books[2].closes != 1 {
+		t.Fatal("failed close must surface and still release both markets")
+	}
+}
