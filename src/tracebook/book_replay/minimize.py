@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, replace
+from functools import partial
 from numbers import Integral
 from typing import Iterable, Optional, Tuple
 
@@ -113,6 +114,7 @@ def minimize_book_replay_failure(
     expected_candidate_engine: Optional[EngineMetadata] = None,
     *,
     expected_failure: Optional[BookReplayReport] = None,
+    verify_snapshots: bool = False,
 ) -> BookReplayMinimizationResult:
     """Delta-debug a failure while preserving its first-divergence category."""
     if isinstance(max_runs, bool) or not isinstance(max_runs, Integral) or max_runs <= 0:
@@ -120,7 +122,13 @@ def minimize_book_replay_failure(
     max_runs = int(max_runs)
     config = config or BookReplayConfig()
     original = tuple(events)
-    initial = run_book_replay(original, candidate_factory, config, trace_name=trace_name)
+    compare = partial(
+        run_book_replay,
+        candidate_factory=candidate_factory,
+        config=config,
+        verify_snapshots=verify_snapshots,
+    )
+    initial = compare(original, trace_name=trace_name)
     runs = 1
     if initial.conformant or initial.divergence is None:
         raise BookReplayError("trace is conformant and cannot be minimized")
@@ -165,7 +173,7 @@ def minimize_book_replay_failure(
             trial = current[:start] + current[start + chunk_size :]
             if not trial:
                 continue
-            report = run_book_replay(trial, candidate_factory, config)
+            report = compare(trial)
             runs += 1
             if report.candidate_engine != candidate_engine:
                 raise BookReplayError("candidate engine metadata changed during minimization")
@@ -191,7 +199,7 @@ def minimize_book_replay_failure(
         granularity = min(len(current), granularity * 2)
 
     if len(current) == 1 and not one_minimal and runs < max_runs:
-        empty_report = run_book_replay((), candidate_factory, config)
+        empty_report = compare(())
         runs += 1
         if empty_report.candidate_engine != candidate_engine:
             raise BookReplayError("candidate engine metadata changed during minimization")

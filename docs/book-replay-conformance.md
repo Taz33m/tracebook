@@ -72,7 +72,16 @@ After every event, an adapter returns:
 Snapshots contain symbols in lexical order, bids in descending price order,
 asks in ascending price order, and orders FIFO within each level. The runner
 requests the full snapshot when a state hash differs so the report localizes
-the first order or queue-position mismatch.
+the first order or queue-position mismatch. It also checks the final
+snapshot after a matching trace, including an empty one.
+
+For a full snapshot check at each matching event, add `--verify-snapshots`
+to `run`, `campaign` or `minimize`. This catches transient inconsistencies between
+reported hashes and snapshots, with one extra round trip per intermediate
+event. A hash or count that disagrees with the adapter's own snapshot is a
+protocol failure. The option also applies to every reduction trial.
+Reports record `verify_snapshots: true` when enabled. The equivalent Python
+keyword is `verify_snapshots=True`.
 
 Reports use `artifact_type = "tracebook.book-replay.report"`. The wire handshake
 uses `protocol = "tracebook.book-replay"`, version `1`. Neither identity is an
@@ -87,14 +96,13 @@ protocol check even if the adapter never finishes the line.
 
 ## Run It
 
-The 0.8.0 conformance wheel includes the book-replay command and bundled
-trace. Record the wheel hash and adapter revision with each report.
-
-In a fresh Python 3.10–3.13 environment, install the package and copy the
-bundled trace:
+For the commands and snapshot options in this guide, install the current
+checkout in a fresh Python 3.10–3.13 environment. Run these commands from
+the repository root and record the checkout and adapter revisions with each
+report. For a wheel installation, also record the wheel hash.
 
 ```bash
-python -m pip install "tracebook-conformance==0.8.0"
+python -m pip install .
 python -m tracebook.book_replay sample /tmp/tracebook-book-replay
 ```
 
@@ -201,11 +209,16 @@ compared prefix. For a semantic divergence, each accepted reduction keeps the
 triggering operation, field, and observed values. A different failure when the
 campaign reruns the prefix aborts the reduction before deletion trials.
 Protocol failures must preserve the reported evidence and triggering event.
-An unconditional shutdown failure can reduce to an empty trace. The report records the number
-of candidate runs and whether every single deletion loses the original failure. Campaign artifacts
-include the generator version, campaign ID, per-trace seeds and hashes,
-capability coverage, original evidence, minimized evidence, and a stable
-failure ID.
+An unconditional shutdown failure can reduce to an empty trace.
+
+For a semantic failure, `one_minimal` means that no single deletion that
+keeps the final triggering event reproduces the same failure. The minimizer
+leaves that event in place when considering reductions. If the run budget
+expires before this check finishes, `one_minimal` remains false.
+
+Campaign artifacts include the candidate run count, generator version,
+campaign ID, per-trace seeds and hashes, capability coverage, original
+evidence, minimized evidence, and a stable failure ID.
 
 To recreate the second trace from the example campaign, use the one-based
 index and original event count. The expected digest is optional. A mismatch
