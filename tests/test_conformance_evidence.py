@@ -2,6 +2,7 @@ from copy import deepcopy
 from functools import lru_cache
 import hashlib
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -454,3 +455,62 @@ def test_replaced_valid_plan_cannot_complete_original_qualification(tmp_path):
     with pytest.raises(ConformanceError, match="plan changed during qualification"):
         write_evidence_manifest(path, expected_plan_id=old_id)
     assert not (path.parent / MANIFEST_FILENAME).exists()
+
+
+def test_snapshot_streams_large_files_without_changing_the_published_encoding(
+    tmp_path, monkeypatch
+):
+    source = _candidate(tmp_path)
+    (source / "large.bin").write_bytes(b"abc" * (2**20) + b"eof")
+    launch = source / "launch"
+    launch.write_bytes(b"#!/usr/bin/env sh\n")
+    launch.chmod(0o755)
+    (source / "src" / "link").symlink_to("../large.bin")
+
+    def no_whole_file_read(path):
+        pytest.fail(f"snapshot loaded the whole file at once: {path}")
+
+    monkeypatch.setattr(Path, "read_bytes", no_whole_file_read)
+    assert candidate_snapshot_id(source) == (
+        "sha256:b8119378e878de734022490eff008c9410b540837106151b1b9eac3fb97271a0"
+    )
+
+
+def test_snapshot_does_not_silently_drop_unreadable_directories(tmp_path, monkeypatch):
+    source = _candidate(tmp_path)
+    scandir = os.scandir
+
+    def unreadable(path):
+        if path == str(source / "src"):
+            raise PermissionError("unable to enumerate src")
+        return scandir(path)
+
+    monkeypatch.setattr(os, "scandir", unreadable)
+    with pytest.raises(ConformanceError, match="unable to enumerate src"):
+        candidate_snapshot_id(source)
+
+
+def test_snapshot_refuses_a_file_replaced_between_enumeration_and_hashing(tmp_path, monkeypatch):
+    import tracebook.conformance.evidence as evidence
+
+    source = _candidate(tmp_path)
+    entries = evidence._iter_snapshot_entries
+
+    def swapping_entries(root):
+        for relative, path, metadata in entries(root):
+            if relative == "README.md":
+                other = root / "replacement"
+                other.write_bytes(b"changed!!\n")
+                other.replace(path)
+            yield relative, path, metadata
+
+    monkeypatch.setattr(evidence, "_iter_snapshot_entries", swapping_entries)
+    with pytest.raises(ConformanceError, match="changed.*README.md"):
+        candidate_snapshot_id(source)
+
+
+def test_snapshot_reports_a_symlink_cycle_as_a_capture_error(tmp_path):
+    source = _candidate(tmp_path)
+    (source / "loop").symlink_to("loop")
+    with pytest.raises(ConformanceError, match="symlink is broken: loop"):
+        candidate_snapshot_id(source)
