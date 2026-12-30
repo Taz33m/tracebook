@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from decimal import Decimal
 from typing import Iterable
 
 from tracebook.conformance.model import (
@@ -39,6 +40,16 @@ BINDING = (
     "fill-id-as-float",
     "cancel-missing-applied",
     "duplicate-applied",
+    "cancel-before-validation",
+    "reduce-as-replace",
+    "partial-reduce-as-replace",
+    "downsize-in-place",
+    "replace-missing-price-zero",
+    "replace-from-submitted",
+    "retired-id-blocked",
+    "global-id",
+    "clear-all",
+    "unknown-creates-book",
 )
 RUNTIME = ("duplicate-resting-row", "rejection-with-fill")
 EXCLUDED = ("discard-timestamp", "rewrite-rejection-message")
@@ -105,14 +116,56 @@ class Control(Binding):
         self.engine = factory(config)
         self.native = BookState()
         self.index = 0
+        self.submitted: dict[tuple[str, int], float] = {}
+        self.last: MarketEvent | None = None
         self.times: dict[tuple[str, int], int] = {}
 
     def close(self) -> None:
         self.engine.close()
 
+    def _translate(self, event: MarketEvent) -> tuple[MarketEvent, Outcome | None]:
+        live = {(b.symbol, o.order_id): o for b in self.native.books for o in (*b.bids, *b.asks)}
+        fault = self.fault
+        if event.order_id is None:
+            return event, None
+        key = (event.symbol, event.order_id)
+        if event.op == "new":
+            if fault == "global-id":
+                for symbol, order_id in live:
+                    if order_id == event.order_id:
+                        return replace(event, symbol=symbol), None
+            if fault == "retired-id-blocked" and key in self.submitted and key not in live:
+                return event, Outcome("rejected", "DUPLICATE_ORDER_ID")
+        if key in live:
+            left = Decimal(live[key].remaining_quantity)
+            submitted = self.submitted[key]
+            partial = Decimal(str(submitted)) > left
+            quantity = Decimal(str(event.quantity)) if event.quantity is not None else None
+            if event.op == "replace":
+                if fault == "cancel-before-validation" and (event.price == 0 or quantity == 0):
+                    return replace(event, op="cancel"), Outcome("rejected", "INVALID_REPLACEMENT")
+                if fault == "replace-from-submitted" and quantity is None and partial:
+                    return replace(event, quantity=submitted), None
+                if fault == "replace-missing-price-zero" and event.price is None:
+                    return replace(event, price=0), None
+                if (
+                    fault == "downsize-in-place"
+                    and event.price is None
+                    and quantity is not None
+                    and quantity < left
+                ):
+                    return replace(event, op="reduce", quantity=float(left - quantity)), None
+            if event.op == "reduce" and quantity is not None and quantity < left:
+                if fault == "reduce-as-replace" or (
+                    partial and fault == "partial-reduce-as-replace"
+                ):
+                    return replace(event, op="replace", quantity=float(left - quantity)), None
+        return _request(fault, event), None
+
     def _execute(self, event: MarketEvent) -> Result:
         self.index += 1
-        command = _request(self.fault, event)
+        self.last = event
+        command, override = self._translate(event)
         observation = self.engine.apply(command, self.index)
         self.native = self.engine.snapshot()
         if (
@@ -128,7 +181,9 @@ class Control(Binding):
         ):
             stamp = command.timestamp_ns if command.timestamp_ns is not None else self.index
             self.times[command.symbol, command.order_id] = stamp
-        return _result(self.fault, event, observation.outcome, observation.trades)
+            if command.quantity is not None:
+                self.submitted[command.symbol, command.order_id] = command.quantity
+        return _result(self.fault, event, override or observation.outcome, observation.trades)
 
     submit = cancel = reduce = replace = clear = _execute
 
@@ -153,7 +208,13 @@ class Control(Binding):
         return rows
 
     def books(self) -> Iterable[BookSnapshot]:
+        if self.fault == "unknown-creates-book" and self.last and self.last.op == "cancel":
+            if self.last.symbol not in {b.symbol for b in self.native.books}:
+                yield BookSnapshot(self.last.symbol)
         for book in self.native.books:
+            if self.fault == "clear-all" and self.last and self.last.op == "clear":
+                yield BookSnapshot(book.symbol)
+                continue
             yield BookSnapshot(
                 book.symbol, self._side(book.symbol, book.bids), self._side(book.symbol, book.asks)
             )
