@@ -94,3 +94,18 @@ def test_bad_commands_stop_before_submission(binary, fields, problem):
     _, error = session(binary, HELLO, {"type": "event", "index": 1, "event": event})
     assert error["code"] == "ADAPTER_ERROR"
     assert problem in error["message"]
+
+
+def test_generated_checks_pin_each_missing_hook(project):
+    result = subprocess.run(
+        ["cargo", "test", "--locked", "--no-fail-fast"],
+        cwd=project,
+        capture_output=True,
+        text=True,
+        timeout=180,
+    )
+    assert result.returncode != 0, "an unfinished adapter cannot pass its own tests"
+    assert "test result: ok." in result.stdout, result
+    assert "set NAME in src/engine.rs" in result.stdout
+    for hook in ("submit", "snapshot", "cancel", "reduce", "replace", "clear"):
+        assert f"implement Book::{hook} in src/engine.rs" in result.stdout, result
