@@ -163,3 +163,29 @@ def test_commands_keep_signed_owners_nanoseconds_and_omitted_replacements(projec
         }
         """,
     )
+
+
+def test_only_actual_decisions_become_observations_with_ordered_fills(project):
+    evaluate(
+        project,
+        """
+        import { applied, rejected } from './reply.mjs';
+        import { Grid } from './grid.mjs';
+        import { decision } from './observe.mjs';
+        const grid = new Grid('0.05', 2, 2);
+        const read = reply => decision('T', reply, grid);
+        const fill = { buyId: 9n, sellId: 3n, ticks: 15n, lots: 40n };
+        const {outcome, trades} = read(applied(fill, {...fill, buyId: 1n}));
+        assert.deepEqual(outcome, {status: 'applied', message: null, reason: null});
+        assert.deepEqual(trades[0], {symbol: 'T', buy_order_id: 9n, sell_order_id: 3n,
+                                     price: '0.75', quantity: '0.4'});
+        assert.equal(trades[1].buy_order_id, 1n);
+        assert.equal(read(rejected('ORDER_NOT_ACTIVE')).outcome.reason, 'ORDER_NOT_ACTIVE');
+        for (const reply of [null, undefined, {}, {status:'applied'}, rejected('other'),
+                             {...rejected('INVALID_ORDER'), fills:[fill]},
+                             {...applied(), reason: 'INVALID_ORDER'}, applied({...fill, ticks: 15}),
+                             applied({...fill, buyId: 9}), applied({...fill, lots: -1n})]) {
+          assert.throws(() => read(reply));
+        }
+        """,
+    )
