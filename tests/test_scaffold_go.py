@@ -8,7 +8,15 @@ import subprocess  # nosec B404
 
 import pytest
 
-from tracebook.conformance import AdapterProtocolError, ConformanceConfig, ExternalProcessAdapter
+from tracebook.conformance import (
+    AdapterProtocolError,
+    ConformanceConfig,
+    ExternalProcessAdapter,
+    ExternalProcessAdapterFactory,
+    run_conformance,
+    run_qualification,
+)
+from tracebook.events import load_market_events
 from tracebook.scaffold.go import render
 
 
@@ -83,3 +91,47 @@ func bind(c Config) Hooks {
     assert "FAIL: TestEngineHooks" not in output
     assert "FAIL: TestEngineLifecycle" in output
     assert "event 1" in output and "want X with bids" in output
+
+
+INTEGRATIONS = Path(__file__).resolve().parents[1] / "integrations"
+PINNED = INTEGRATIONS / "intrepid_orderbook"
+
+
+@pytest.fixture(scope="module")
+def native_go(tmp_path_factory):
+    if os.environ.get("TRACEBOOK_TEST_GO_NATIVE") != "1":
+        pytest.skip("set TRACEBOOK_TEST_GO_NATIVE=1 after caching the pinned Go modules")
+    project = tmp_path_factory.mktemp("native-go")
+    _project(project, minimum=(1, 23, 5))
+    # Replace only the binding and dependency graph. Never copy the maintained
+    # adapter's own protocol loop, conversion code, or tests.
+    for name in ("go.mod", "go.sum"):
+        shutil.copyfile(PINNED / name, project / name)
+    shutil.copyfile(INTEGRATIONS / "scaffold_go/engine.go", project / "engine.go")
+    _go(project, "mod", "edit", "-module=example.com/tracebook-adapter")
+    _go(project, "test", "-mod=readonly", "./...")
+    _go(project, "vet", "-mod=readonly", "./...")
+    _go(project, "build", "-mod=readonly", "-o", "adapter", ".")
+    return ExternalProcessAdapterFactory([str(project / "adapter")])
+
+
+@pytest.mark.parametrize("profile", ["fifo-limit-v1", "fifo-decimal-v1", "fifo-partial-fill-v1"])
+def test_go_native_qualification(native_go, profile):
+    result = run_qualification(native_go, profile, seed=42, traces=25, events_per_trace=200)
+    assert result.qualified, result.to_dict()
+    assert result.campaign.candidate_engine.name == "intrepidkarthi/orderbook"
+    assert result.campaign.candidate_engine.version == "v0.26.0"
+
+
+def test_go_native_retains_fok_disagreement(native_go):
+    events = load_market_events(PINNED / "regressions/fok-rejection-reduced.jsonl")
+    report = run_conformance(events, native_go)
+    assert not report.conformant and not report.operational_failure
+    assert report.divergence.path == "$.observation.outcome.reason"
+    assert report.divergence.reference is None
+    assert report.divergence.candidate == "INVALID_ORDER"
+
+
+def test_go_native_rejects_unsupported_profiles(native_go):
+    with pytest.raises(AdapterProtocolError, match="ADAPTER_ERROR.*requires FIFO"):
+        native_go(ConformanceConfig(matching_algorithm="pro_rata"))
