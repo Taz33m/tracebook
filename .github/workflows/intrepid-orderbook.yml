@@ -45,8 +45,10 @@ jobs:
 
       - uses: actions/setup-go@v7
         with:
-          go-version: "1.23.5"
-          cache-dependency-path: integrations/intrepid_orderbook/go.sum
+          go-version: "1.24.x"
+          cache-dependency-path: |
+            integrations/intrepid_orderbook/go.sum
+            integrations/scaffold_go/crypton/go.sum
 
       - name: Configure integration paths
         run: |
@@ -60,7 +62,8 @@ jobs:
         run: |
           python -m pip install pytest
           (cd integrations/intrepid_orderbook && GOWORK=off go mod download)
-          TRACEBOOK_TEST_GO_NATIVE=1 python -m pytest -q tests/test_scaffold_go.py tests/test_snapshots*.py
+          (cd integrations/scaffold_go/crypton && GOWORK=off go mod download && go mod verify)
+          TRACEBOOK_TEST_GO_NATIVE=1 python -m pytest -q tests/test_scaffold_go*.py tests/test_snapshots*.py
 
       - name: Build and test the pinned adapter
         working-directory: integrations/intrepid_orderbook

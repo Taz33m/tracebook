@@ -16,6 +16,7 @@ def test_every_published_native_size_matches_the_linked_binding():
         "rust/engine.rs",
         "rust/orderbook.rs",
         "go/engine.go",
+        "go/crypton/engine.go",
         "python/engine.py",
     ):
         assert "integrations/scaffold_" + expected in published
