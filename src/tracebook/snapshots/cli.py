@@ -113,6 +113,12 @@ def describe(report: dict, limit: int | None = None) -> str:
             f"Omitted levels  expected {scope['expected_omitted_levels']}, "
             f"actual {scope['actual_omitted_levels']}"
         )
+    if coverage := report.get("order_coverage"):
+        if coverage["expected"] and coverage["actual"] and not coverage["shared_at_level"]:
+            lines.append(
+                "No IDs overlap at the same symbol, side and price. "
+                "Check whether both exports use client IDs or engine IDs."
+            )
     for name in report["missing_symbols"]:
         lines.append(f"Missing symbol {name}")
     for name in report["unexpected_symbols"]:

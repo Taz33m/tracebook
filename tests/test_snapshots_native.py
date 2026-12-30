@@ -90,12 +90,15 @@ def test_native_l3_uses_engine_ids_and_observes_owners(capsys):
     ]
     assert main(args) == 1
     report = json.loads(capsys.readouterr().out)
-    assert "owners" in report["checked"]
+    assert report["checked"] == ["depth", "orders"]
+    assert "owners" in report["unchecked"] and "priority" in report["unchecked"]
     assert report["order_coverage"]["owners_compared"] == 0
     assert report["order_coverage"]["shared_priority_queues"] == 0
     queue = report["differences"][0]["queue"]
     assert queue["missing"] == ["81", "92"]
     assert queue["unexpected"] == ["1", "2"]
+    assert main(args[:-1]) == 1
+    assert "client IDs or engine IDs" in capsys.readouterr().out
     assert main([*args, "--depth-only"]) == 0
     assert json.loads(capsys.readouterr().out)["checked"] == ["depth"]
 
