@@ -23,14 +23,20 @@ tracebook-conformance record inspect "$demo/commands.jsonl" --output "$work/draf
 tracebook-conformance record check "$demo/commands.jsonl" \
   --mapping "$demo/reviewed.json" --expected "$demo/expected.jsonl"
 tracebook-conformance record translate "$demo/commands.jsonl" \
-  --mapping "$demo/reviewed.json" --output "$work/orders.jsonl"
+  --mapping "$demo/reviewed.json" --output "$work/orders.jsonl" \
+  --expect-trace sha256:f98ffefbb104b34147d2f28d2e99968b3aef5b79b29b4f614bb805ef86df2040
 
 cmp "$work/orders.jsonl" "$demo/expected.jsonl"
 tracebook-conformance run "$work/orders.jsonl" --candidate python3 examples/conformance_adapter.py
 ```
 
 The check reports seven events, three new orders and a trace hash beginning
-`sha256:f98ffefb`. The example adapter wraps the reference engine. Its seven
+`sha256:f98ffefb`. The translation verifies that hash before publishing the
+file. For your own capture pass the full `trace_sha256` from the check to
+`--expect-trace`. It covers the ordered normalized commands. A change to an
+unmapped field can leave the hash unchanged.
+
+The example adapter wraps the reference engine. Its seven
 matching comparisons exercise the protocol. To test a different engine,
 supply its own candidate command.
 
@@ -186,8 +192,15 @@ heartbeats, multi-command arrays or protocols that require accumulating deltas.
   size limit. Inspection allows 512 paths, 128 variants and 4,096 variant/field pairs.
   Paths allow 16 object keys and 512 printable characters. Codes allow 64
   printable characters or 32 integer digits. Native JSON integers allow 64
-  digits and decimal literals allow 128 characters. Keep `--expected` fixtures
-  small because the normalized loader reads them into memory.
+  digits and decimal literals allow 128 characters.
+- For long comparisons, use `.jsonl`, `.ndjson` or `.csv` for the independent
+  `--expected` fixture. These formats stream one normalized record at a time.
+  Memory depends on record size. A `.json` fixture still loads a whole
+  document. A successful check reads both inputs through the end.
+- A check stops at the first error it encounters. For example, a mismatch at
+  event 1 can now surface before a malformed event later in the fixture.
+  Correct the reported error and repeat to check the rest. Malformed
+  fixtures produce a generic diagnostic to keep raw fields private.
 - Python callers can import `propose_mapping`, `validate_mapping`,
   `check_recording`, `translate_recording` and `RecordingError` from
   `tracebook.recording`. Pass a path or a binary stream as the source, and a
@@ -195,3 +208,21 @@ heartbeats, multi-command arrays or protocols that require accumulating deltas.
   accept `input_format="csv"` and `input_format="csv-semicolon"`. Reopen or
   rewind a consumed stream. The Python iterator yields `MarketEvent` objects
   lazily, so a later error can follow earlier valid events.
+
+To compare from Python, use `iter_market_events` for a normalized fixture and
+close it on early exit. The caller owns streams passed to `check_recording`.
+
+```python
+import json
+from contextlib import closing
+from pathlib import Path
+
+from tracebook.events import iter_market_events
+from tracebook.recording import check_recording
+
+demo = Path("examples/recording")
+mapping = json.loads((demo / "reviewed.json").read_bytes())
+with closing(iter_market_events(demo / "expected.jsonl")) as expected:
+    report = check_recording(demo / "commands.jsonl", mapping, expected=expected)
+print(report["events"], report["trace_sha256"])
+```
