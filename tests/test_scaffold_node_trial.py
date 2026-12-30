@@ -56,3 +56,43 @@ def test_direct_checks_detect_native_priority_and_validate_maker_fills(trial):
     failures = [line for line in result.stdout.splitlines() if line.startswith("not ok ")]
     assert len(failures) == 1 and "reduce priority" in failures[0], result.stdout
     assert "maker sequence" in result.stdout and "crossing replacement" in result.stdout
+
+
+def test_trial_identity_describes_exact_installed_dependencies(trial):
+    import hashlib
+
+    from tracebook.conformance.model import ConformanceConfig
+
+    project, factory = trial
+    root = project / "node_modules"
+    digest = hashlib.sha256()
+
+    def visit(folder):
+        for entry in sorted(folder.iterdir()):
+            if entry == root / ".package-lock.json":
+                continue
+            if entry.is_dir():
+                visit(entry)
+            else:
+                name = entry.relative_to(root).as_posix()
+                checksum = hashlib.sha256(entry.read_bytes()).hexdigest()
+                digest.update(f"{name}\0{checksum}\n".encode())
+
+    visit(root)
+    adapter = factory(ConformanceConfig())
+    try:
+        assert adapter.metadata.revision == "npm:nodejs-order-book@11.0.0"
+        assert adapter.metadata.snapshot_id == "sha256:" + digest.hexdigest()
+    finally:
+        adapter.close()
+
+
+@pytest.mark.parametrize("entry", ["nodejs-order-book/dist/cjs/index.js", "denque/index.js"])
+def test_trial_refuses_an_edited_engine_or_dependency_before_loading_it(trial, entry):
+    from tracebook.conformance.external import AdapterProtocolError
+    from tracebook.conformance.model import ConformanceConfig
+
+    project, factory = trial
+    (project / "node_modules" / entry).write_text("throw new Error('stale module ran');\n")
+    with pytest.raises(AdapterProtocolError, match="dependency snapshot differs"):
+        factory(ConformanceConfig())

@@ -1,8 +1,8 @@
-import { ErrorCodes, OrderBook, Side } from 'nodejs-order-book';
+export { identity } from './pin.mjs';
 import { applied, rejected } from './reply.mjs';
 import { fromNumber, toNumber } from './integer.mjs';
 
-export const identity = { name: 'nodejs-order-book', version: '11.0.0', language: 'TypeScript' };
+const { ErrorCodes, OrderBook, Side } = await import('nodejs-order-book');
 export const lotPlaces = 6;
 
 function result(id, response, invalid) {
