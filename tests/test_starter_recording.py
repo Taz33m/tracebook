@@ -121,7 +121,7 @@ def test_csv_scaffold_retains_the_source_format_in_both_instructions(tmp_path):
 def test_keep_local_capture_metadata_and_translations_out_of_new_commits(tmp_path):
     source = tmp_path / "commands"
     source.write_text('{"action":"add"}\n')
-    for lang in ("cpp", "go", "rust", "python"):
+    for lang in ("java", "cpp", "go", "rust", "python"):
         empty, recorded = tmp_path / (lang + "-empty"), tmp_path / lang
         assert main(["scaffold", lang, str(empty)]) == 0
         assert main(["scaffold", lang, str(recorded), "--from-recording", str(source)]) == 0
@@ -162,7 +162,7 @@ def _reviewed(dest, lang="python", kind="jsonl"):
 
 
 def test_preapproved_map_follows_real_quantity_semantics_instead_of_suggestions(tmp_path):
-    for lang in ("cpp", "go", "rust", "python"):
+    for lang in ("java", "cpp", "go", "rust", "python"):
         dest = tmp_path / lang
         assert main(_reviewed(dest, lang)) == 0
         instructions = (dest / "GETTING_STARTED.md").read_text().lower()
@@ -319,3 +319,17 @@ def test_historical_table_keeps_the_dialect_and_native_origin_in_the_review(tmp_
     receipt = json.loads((out / "recording-check.json").read_bytes())
     assert receipt["events_without_timestamp"] == 0
     assert receipt["operations"] == {"new": 1, "reduce": 1}
+
+
+def test_java_uses_public_book_hooks_and_an_explicit_build_step(tmp_path):
+    project = tmp_path / "Java starter"
+    assert main(_reviewed(project, "java")) == 0
+    code = (project / "Engine.java").read_text()
+    for i, hook in enumerate(("submit", "reduce", "replace", "cancel", "clear")):
+        assert (
+            f"    // Review mapping.json variant indexes {i} here.\n    public Reply {hook}("
+            in code
+        )
+    steps = (project / "GETTING_STARTED.md").read_text()
+    assert "python build.py" in steps
+    assert "tracebook run native.jsonl --candidate python adapter.py" in steps

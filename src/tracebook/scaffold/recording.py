@@ -62,12 +62,19 @@ def annotate(
     code = files[filename].decode("utf-8")
     for hook, indices in groups.items():
         anchor = {
+            "java": f"    public Reply {hook}(",
             "cpp": f"    Reply {hook}(",
             "go": f"\t\t{hook.title()}:",
             "rust": f"    pub fn {hook}(",
             "python": f"    def {hook}(",
         }[language]
-        prefix = {"cpp": "    //", "go": "\t\t//", "rust": "    //", "python": "    #"}[language]
+        prefix = {
+            "java": "    //",
+            "cpp": "    //",
+            "go": "\t\t//",
+            "rust": "    //",
+            "python": "    #",
+        }[language]
         if code.count(anchor) != 1:
             raise ValueError(f"ambiguous {language} hook location for {hook}")
         comment = (
