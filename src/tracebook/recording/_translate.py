@@ -5,9 +5,10 @@ from __future__ import annotations
 from typing import Any, Iterator
 
 from ..events import MarketEvent, MarketReplayError
-from ._fields import MISSING, label, lookup
-from ._input import RecordingError, Source, records
+from ._fields import MISSING, label, lookup, split_path
+from ._input import RecordingError, Source
 from ._mapping import Variant, compile_mapping
+from ._source import commands
 
 
 def _event(row: dict[str, Any], variant: Variant) -> MarketEvent:
@@ -25,10 +26,24 @@ def _event(row: dict[str, Any], variant: Variant) -> MarketEvent:
         raise RecordingError(f"{variant.op}: {exc}") from None
 
 
+def _columns(selector: str, variants: dict[str | int, Variant]) -> list[str]:
+    paths = {selector}
+    for variant in variants.values():
+        paths.update(link.path for link in variant.fields.values() if link.path is not None)
+    names = []
+    for path in sorted(paths):
+        keys = split_path(path)
+        if len(keys) != 1:
+            raise RecordingError(f"CSV needs a single column at {path}; escape literal / as ~1")
+        names.append(keys[0])
+    return names
+
+
 def _translate(
-    source: Source, selector: str, variants: dict[str | int, Variant]
+    source: Source, selector: str, variants: dict[str | int, Variant], input_format: str
 ) -> Iterator[MarketEvent]:
-    for number, row in records(source):
+    columns = _columns(selector, variants) if input_format == "csv" else []
+    for number, row in commands(source, input_format, csv_columns=columns):
         try:
             try:
                 code = label(lookup(row, selector))
@@ -44,6 +59,8 @@ def _translate(
         yield event
 
 
-def translate_recording(source: Source, mapping: object) -> Iterator[MarketEvent]:
+def translate_recording(
+    source: Source, mapping: object, *, input_format: str = "jsonl"
+) -> Iterator[MarketEvent]:
     """Check the entire mapping first, then lazily translate one event per command."""
-    return _translate(source, *compile_mapping(mapping))
+    return _translate(source, *compile_mapping(mapping), input_format)
