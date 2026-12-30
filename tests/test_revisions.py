@@ -59,3 +59,27 @@ def test_shutdown_error_cannot_turn_a_disagreement_into_a_fix():
     assert pair.status == "unmeasured"
     assert pair.baseline.report.divergence.close_error
     assert pair.candidate.report.conformant
+
+
+def test_same_path_and_trigger_can_hide_changed_evidence():
+    class Other(rejects(1)):
+        def apply(self, event, index):
+            return replace(super().apply(event, index), state_hash="0" * 64)
+
+    pair = compare_case(trace("state", 1), rejects(1), Other)
+    assert pair.baseline.report.divergence == pair.candidate.report.divergence
+    assert pair.status == "changed_failure"
+    change = pair.to_dict()["failure_change"]
+    assert change["path"] == "$.observation.state_hash"
+    assert change["candidate"] == "0" * 64 and change["baseline"] != "0" * 64
+
+
+def test_diagnostic_wording_and_version_do_not_change_semantics():
+    class Wordy(rejects(1)):
+        def apply(self, event, index):
+            value = super().apply(event, index)
+            return replace(value, outcome=replace(value.outcome, message="alternate wording"))
+
+    pair = compare_case(trace("message", 1), rejects(1), lambda c: Wordy(c, engine_version="new"))
+    assert pair.status == "same_failure"
+    assert pair.to_dict()["failure_change"] is None
