@@ -167,6 +167,19 @@ native off-grid price at event 1. That is a contract difference to investigate.
 Passing all checks is a reason to try a [larger qualification](conformance.md).
 It does not certify a profile.
 
+## When the first 11 checks pass
+
+Run `tracebook doctor . --extended --candidate ./adapter` for ten more
+cases. Replace `./adapter` with your usual launch command. One exercises a
+partial fill *before* a reduction. Another clears one market while a
+second market still has a live order with the same ID.
+
+In the [controlled study](starter-coverage.md), 11 checks caught 7 of 27
+injected binding errors. The 21 checks caught 26. A snapshot reader limited
+to three price levels still passed. A separate four-level input exposed it.
+The numbers describe this control set. They cannot estimate how many
+defects remain in your adapter.
+
 ## What the trials measured
 
 | Engine and pin | Native file lines | Starter checks | Additional evidence |

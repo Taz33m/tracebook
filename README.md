@@ -75,9 +75,19 @@ Sampling events 2 and 4 misses it.
 
 ## Connect your engine
 
-Generate a project in a new directory with `tracebook scaffold rust my-engine`,
-`tracebook scaffold go my-engine`, [`tracebook scaffold java my-engine`](docs/scaffold-java.md), `tracebook scaffold cpp my-engine` or
-`tracebook scaffold python my-engine`.
+Choose your language, then generate a project in a new directory.
+
+[Python](docs/scaffold-python.md) · [Go](docs/scaffold-go.md) ·
+[Rust](docs/scaffold-rust.md) · [C++](docs/scaffold-cpp.md) ·
+[Java](docs/scaffold-java.md) · [JavaScript and TypeScript](docs/scaffold-node.md)
+
+```sh
+tracebook scaffold go my-engine
+cd my-engine
+go build -o adapter .
+tracebook doctor . --only limit --candidate ./adapter
+```
+
 The project builds with working protocol framing. Its first test identifies
 the missing engine translation.
 
@@ -89,9 +99,8 @@ exclude generated code. The [trial table](docs/adapters.md#what-the-trials-measu
 spells out the scope of each comparison.
 
 [**Run the 11 adapter checks**](docs/adapters.md) ·
-[Start from a native command log](docs/recording.md) ·
-[Python](docs/scaffold-python.md) · [Go](docs/scaffold-go.md) ·
-[Rust](docs/scaffold-rust.md) · [C++](docs/scaffold-cpp.md)
+[Try the 21-case suite](docs/starter-coverage.md) ·
+[Start from a native command log](docs/recording.md)
 
 In [two historical sessions](docs/recording-trials.md), Tracebook matched
 the native engine’s 302,176 incoming commands and 13,808 ordered fills.
