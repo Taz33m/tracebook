@@ -943,3 +943,36 @@ test("an unfinished pair read cannot displace a newer example", async (t) => {
     assert.ok(await page.isHidden("#comparison"));
     assert.equal(await page.innerText("#error"), "");
 });
+
+for (const width of [320, 375, 820, 1280]) {
+    test(`checkpoint sampling and precision at ${width}px`, async (t) => {
+        const page = await surface(t, width, "checkpoints.html", "#evidence table");
+        const selected = page.locator('#events [aria-pressed="true"]');
+        const verdict = page.locator("#verdict");
+        const detail = page.locator("#evidence");
+        assert.match(await selected.innerText(), /Buy 1/);
+        assert.match(await verdict.innerText(), /1 of 4/);
+        const rows = page.locator("#evidence tbody tr");
+        assert.deepEqual(await rows.first().locator("td").allTextContents(), [
+            "0.666666666667", "0.666666", "-0.000000666667",
+        ]);
+        assert.deepEqual(await rows.last().locator("td").allTextContents(), ["2", "2", "0"]);
+        assert.equal(await page.locator("tr.diff").count(), 2);
+        const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+        assert.ok(await fits());
+        await page.getByLabel("Totals").check();
+        assert.match(await verdict.innerText(), /All 4/);
+        assert.equal(await rows.count(), 1);
+        await page.getByLabel("Orders", { exact: true }).check();
+        await page.getByLabel("Every 2nd event").check();
+        assert.match(await verdict.innerText(), /All 2/);
+        assert.match(await selected.innerText(), /Skipped/);
+        assert.match(await detail.innerText(), /No book was sampled/);
+        await page.locator("#events button").last().press("Enter");
+        assert.match(await page.innerText("#note"), /Both books are empty/);
+        await page.getByLabel("Every event").check();
+        assert.match(await selected.innerText(), /Buy 2/);
+        assert.match(await verdict.innerText(), /1 of 4/);
+        assert.ok(await fits());
+    });
+}
