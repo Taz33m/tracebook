@@ -1,0 +1,111 @@
+// Optional browser checks from the repository root
+// npm install --no-save --package-lock=false playwright
+// npx playwright install chromium
+// node --test tests/test_viewer_browser.cjs
+// Set PLAYWRIGHT_CHANNEL=chrome to use an installed Chrome instead.
+const { test, before, after } = require("node:test");
+const assert = require("node:assert/strict");
+const { join } = require("node:path");
+const { chromium } = require("playwright");
+
+const origin = "https://viewer.test";
+const directory = join(__dirname, "../viewer");
+const affected = () => structuredClone(require("../viewer/affected.json"));
+const fixed = () => structuredClone(require("../viewer/fixed.json"));
+let browser;
+before(async () => {
+    browser = await chromium.launch({
+        channel: process.env.PLAYWRIGHT_CHANNEL,
+    });
+});
+after(async () => browser?.close());
+
+async function viewer(t, width = 1200) {
+    const page = await browser.newPage({ viewport: { width, height: 840 } });
+    page.setDefaultTimeout(3000);
+    const errors = [],
+        requests = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    // Serve exactly the checked-in viewer. No server or external network.
+    await page.route("**/*", (route) => {
+        const url = new URL(route.request().url());
+        if (
+            url.origin === origin &&
+            /^\/[\w.-]+\.(js|mjs|css|html|json)$/.test(url.pathname)
+        )
+            return route.fulfill({ path: join(directory, url.pathname) });
+        errors.push(url.href);
+        return route.abort();
+    });
+    t.after(async () => {
+        await page.close();
+        assert.deepEqual(errors, []);
+        assert.deepEqual(
+            requests,
+            [],
+            "loading a local file must stay offline",
+        );
+    });
+    await page.goto(origin + "/index.html");
+    await page.waitForSelector("#fixed:enabled");
+    page.on("request", (request) => requests.push(request.url()));
+    return page;
+}
+
+async function upload(page, data, name = "capture.json") {
+    await page.setInputFiles("#file", {
+        name,
+        mimeType: "application/json",
+        buffer: Buffer.from(
+            typeof data === "string" ? data : JSON.stringify(data),
+        ),
+    });
+}
+
+for (const width of [375, 1200]) {
+    test("recorded regression and repair at " + width + "px", async (t) => {
+        const page = await viewer(t, width);
+        const candidate = page
+            .locator(".pair")
+            .first()
+            .locator("strong")
+            .last();
+        assert.equal(await candidate.innerText(), "#185199");
+        await page.click("#fixed");
+        assert.equal(await candidate.innerText(), "#146075");
+        await page.keyboard.press("ArrowLeft");
+        assert.match(await page.innerText("#note"), /13 of 68/);
+        await page.click("#affected");
+        for (let i = 0; i < 4; i++) {
+            await page.locator("#events button").nth(i).click();
+            assert.deepEqual(
+                JSON.parse(await page.textContent("#raw")).frame,
+                affected().frames[i],
+            );
+            assert.equal(await page.isDisabled("#prev"), i === 0);
+            assert.equal(await page.isDisabled("#next"), i === 3);
+            assert.ok(
+                await page.evaluate(
+                    () => document.body.scrollWidth <= innerWidth,
+                ),
+            );
+        }
+    });
+}
+
+test("an invalid upload keeps the last good replay and permits recovery", async (t) => {
+    const page = await viewer(t);
+    await upload(page, "broken");
+    await page.waitForSelector("#error:not(:empty)");
+    assert.equal(await page.getAttribute("#affected", "aria-pressed"), "true");
+    const data = fixed();
+    data.engine.name = "<button>local candidate</button>";
+    await upload(page, data);
+    await page.waitForSelector("#error:empty", { state: "attached" });
+    assert.ok((await page.textContent("#intro")).includes(data.engine.name));
+    assert.equal(await page.locator("#intro button").count(), 0);
+    assert.deepEqual(
+        JSON.parse(await page.textContent("#raw")).frame,
+        data.frames.at(-1),
+    );
+});
