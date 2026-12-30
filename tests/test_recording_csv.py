@@ -88,3 +88,29 @@ def test_header_spelling_is_retained_after_uniqueness_checks():
     assert list(table(BytesIO(data))) == [
         (2, {"MsgType": "A", "order/id": "0012", "venue~alias": "xyz"})
     ]
+
+
+def test_selected_format_is_independent_of_file_extension(tmp_path):
+    from tracebook.recording._source import commands
+
+    path = tmp_path / "orders.jsonl"
+    path.write_bytes(b"action,symbol\nCLEAR,ABC")
+    assert list(commands(path, "csv")) == [(2, {"action": "CLEAR", "symbol": "ABC"})]
+    with pytest.raises(RecordingError, match="invalid JSON"):
+        list(commands(path, "jsonl"))
+    with pytest.raises(RecordingError, match="input_format"):
+        list(commands(tmp_path / "missing", "auto"))
+
+
+def test_empty_csv_cells_are_not_null_whitespace_or_missing_headers():
+    from tracebook.recording._fields import MISSING, lookup
+    from tracebook.recording._source import commands
+
+    data = b'op,price,note,owner,quantity\nM,,"", ,null'
+    [(_, row)] = commands(BytesIO(data), "csv")
+    assert lookup(row, "/price", optional=True) is MISSING
+    assert lookup(row, "/note", optional=True) is MISSING
+    with pytest.raises(RecordingError, match="empty CSV cell at /price"):
+        lookup(row, "/price")
+    assert lookup(row, "/owner") == " "
+    assert lookup(row, "/quantity") == "null"

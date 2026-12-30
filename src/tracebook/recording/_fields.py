@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from enum import Enum
 from typing import Any, Iterator
 
 from ._input import RecordingError
@@ -28,6 +29,12 @@ def split_path(path: object) -> tuple[str, ...]:
     return tuple(key.replace("~1", "/").replace("~0", "~") for key in path[1:].split("/"))
 
 
+class CSVCell(Enum):
+    """CSV has a present but empty cell, distinct from JSON null or absent paths."""
+
+    EMPTY = "empty"
+
+
 MISSING = object()
 
 
@@ -39,6 +46,10 @@ def lookup(row: dict[str, Any], path: str, *, optional: bool = False) -> Any:
         if not isinstance(value, dict) or key not in value:
             raise RecordingError(f"missing field at {path}")
         value = value[key]
+    if value is CSVCell.EMPTY:
+        if optional:
+            return MISSING
+        raise RecordingError(f"empty CSV cell at {path}")
     return value
 
 
