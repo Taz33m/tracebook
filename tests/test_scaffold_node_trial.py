@@ -207,3 +207,26 @@ def test_seeded_qualifications_reduce_to_the_same_queue_operation(
     diff = reduced.report.divergence
     assert (diff.event_index, diff.path) == (3, "$.state.books[0].asks[0].order_id")
     assert (diff.reference, diff.candidate) == (expected, observed)
+
+
+@pytest.mark.parametrize(
+    ("quantity", "reason"),
+    [(0.0000001, "does not fit 6 decimal places"), (10**12, "exceeds safe integer range")],
+)
+def test_native_number_limits_fail_as_adapter_errors_instead_of_order_rejections(
+    trial, quantity, reason
+):
+    from tracebook.conformance.external import AdapterProtocolError
+    from tracebook.conformance.model import ConformanceConfig
+    from tracebook.events import MarketEvent
+
+    _, factory = trial
+    adapter = factory(ConformanceConfig())
+    event = MarketEvent.from_mapping(
+        dict(op="new", symbol="DEMO", order_id=1, side="BUY", price=100, quantity=quantity)
+    )
+    try:
+        with pytest.raises(AdapterProtocolError, match="ADAPTER_ERROR.*" + reason):
+            adapter.apply(event, 1)
+    finally:
+        adapter.close()

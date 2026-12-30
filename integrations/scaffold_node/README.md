@@ -31,3 +31,8 @@ files including both runtime dependencies. The installer's root
 `.package-lock.json` cache is excluded. The check detects stale or edited
 dependencies in a normal installation. It does not attest to the adapter
 hooks, Node installation or runtime environment.
+
+This example accepts positive sizes that are multiples of one millionth
+and fit in 9,007,199,254,740,991 lots per order. A more precise input or an
+unsafe integer fails the adapter. Neither becomes a rounded order or a
+business rejection. The starter itself supports `bigint` native quantities.
