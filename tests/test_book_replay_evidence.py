@@ -12,6 +12,7 @@ from tests.test_book_replay_revisions import (
 )
 from tracebook.book_replay import (
     BookReplayError,
+    compare_book_replay_revisions,
     generate_book_replay_trace,
     run_book_replay,
     read_book_replay_evidence,
@@ -149,3 +150,33 @@ def test_corrupt_campaign_identity_or_embedded_evidence_fails(field):
     payload["failure"][field] = None
     with pytest.raises(BookReplayError):
         read_book_replay_evidence(payload)
+
+
+def test_paired_recheck_distinguishes_recorded_from_fresh_control_and_pins_baseline():
+    trace = generate_book_replay_trace(1, 18)
+    payload = compare_book_replay_revisions(trace, Reference, Faulty).to_dict()
+    saved = read_book_replay_evidence(payload, trace)
+    assert recheck_book_replay(saved, Faulty)["control_status"] == "recorded_only"
+    checked = recheck_book_replay(saved, Faulty, control_factory=Reference)
+    assert checked["control_status"] == "passed"
+    assert checked["current_control_report"]["trace"]["event_count"] == 18
+    assert checked["verdict"] == "reproduced"
+    changed = recheck_book_replay(
+        saved, Reference, control_factory=lambda c: Reference(c, engine_version="new")
+    )
+    assert (changed["exit_code"], changed["verdict"]) == (2, "control_identity_changed")
+    payload["control_report"]["conformant"] = False
+    with pytest.raises(BookReplayError):
+        read_book_replay_evidence(payload, trace)
+
+
+def test_strict_candidate_pin_fails_before_claiming_resolution():
+    trace = generate_book_replay_trace(1, 5)
+    saved = read_book_replay_evidence(run_book_replay(trace, Faulty).to_dict(), trace)
+    result = recheck_book_replay(saved, Reference, require_same_engine=True)
+    assert (result["exit_code"], result["verdict"]) == (2, "candidate_identity_changed")
+    assert (
+        recheck_book_replay(saved, Reference, control_factory=Faulty)["verdict"]
+        == "control_diverged"
+    )
+    assert recheck_book_replay(saved, Reference, control_factory=Unavailable)["exit_code"] == 2
