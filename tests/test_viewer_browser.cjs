@@ -679,3 +679,32 @@ test("restrict stepping to shared events and jump back to the first observed bui
     await page.click("#fixed");
     assert.ok(await page.isHidden("#filter"));
 });
+
+test("compare three resting states and preserve the earlier observation when filtering", async (t) => {
+    const page = await viewer(t, 375);
+    const [a, b] = staggered();
+    await openComparison(page, a, b);
+    await page.check("#shared");
+    await page.click("#prev");
+    await page.click("#state summary");
+    const rows = page.locator("#digests tr");
+    assert.deepEqual(await page.locator("#digests th").allTextContents(), [
+        "Reference",
+        "Build A",
+        "Build B",
+    ]);
+    assert.ok(
+        (await rows.nth(1).innerText()).includes(
+            a.frames[1].candidate.state_hash,
+        ),
+    );
+    assert.match(await rows.nth(2).innerText(), /Not captured/);
+    await page.uncheck("#shared");
+    await page.click("#both");
+    await page.locator("#events button").nth(1).click();
+    assert.equal(await page.locator(".resting strong").textContent(), "1 → 2");
+    assert.match(await page.innerText(".resting"), /Matches reference/);
+    assert.ok(
+        await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+    );
+});
