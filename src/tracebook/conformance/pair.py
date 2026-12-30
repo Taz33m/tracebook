@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import signal
 import subprocess  # nosec B404
@@ -26,10 +27,26 @@ from .model import ConformanceError, PinnedCandidateIdentity
 from .qualification import _QualificationOutputReservation, run_qualification
 
 
-def _checkout(repository: str, revision: str, tag: str | None, target: Path) -> None:
+def _capture_environment() -> dict[str, str]:
+    """Remove calling repository state from Git, builds and runtime adapters."""
+    try:
+        local_vars = subprocess.check_output(  # nosec B603 B607
+            ["git", "rev-parse", "--local-env-vars"], text=True
+        ).splitlines()
+    except subprocess.CalledProcessError as exc:
+        raise ConformanceError("could not determine Git repository environment") from exc
+    # Git lists GIT_CONFIG_COUNT, but its indexed entries also belong to the caller.
+    return {
+        key: value
+        for key, value in os.environ.items()
+        if key not in local_vars and not re.fullmatch(r"GIT_CONFIG_(KEY|VALUE)_[0-9]+", key)
+    }
+
+
+def _checkout(
+    repository: str, revision: str, tag: str | None, target: Path, environment: dict[str, str]
+) -> None:
     """Fetch the pin into a fresh repository, independent of local working-tree edits."""
-    if not GIT_COMMIT_HASH.fullmatch(revision):
-        raise ConformanceError("--candidate-revision requires a full Git commit hash")
     local = Path(repository).expanduser()
     source = str(local.resolve()) if local.is_dir() else repository
 
@@ -44,11 +61,6 @@ def _checkout(repository: str, revision: str, tag: str | None, target: Path) -> 
 
     target.mkdir()
     try:
-        # Git hooks export repository-local paths that would override -C in the capture.
-        local_vars = subprocess.check_output(  # nosec B603 B607
-            ["git", "rev-parse", "--local-env-vars"], text=True
-        ).splitlines()
-        environment = {key: value for key, value in os.environ.items() if key not in local_vars}
         git("init", "--quiet", *(["--object-format=sha256"] if len(revision) == 64 else []))
         git("remote", "add", "--", "origin", source)
         ref = revision
@@ -131,12 +143,20 @@ def qualify_pair(
     """Return the verified manifest, or the failing run's qualification and exit code."""
     _validate_timeout(timeout, "--timeout")
     _validate_timeout(build_timeout, "--build-timeout")
+    if not GIT_COMMIT_HASH.fullmatch(revision):
+        raise ConformanceError("--candidate-revision requires a full Git commit hash")
     revision = revision.lower()
     workspace = workspace.expanduser().absolute()
     if workspace.exists() or workspace.is_symlink():
         raise ConformanceError(f"evidence workspace already exists: {workspace}")
+    workspace = workspace.resolve()
+    # Git has no escaping for separators inside GIT_CEILING_DIRECTORIES.
+    if os.pathsep in str(workspace):
+        raise ConformanceError(
+            f"resolved evidence workspace must not contain the Git path separator {os.pathsep!r}"
+        )
     adapter = adapter.expanduser().resolve(strict=True)
-    if adapter.is_dir() and adapter in workspace.resolve().parents:
+    if adapter.is_dir() and adapter in workspace.parents:
         raise ConformanceError("evidence workspace must be outside the adapter directory")
     with tempfile.TemporaryDirectory(prefix="tracebook-pair-") as temporary:
         staging = Path(temporary)
@@ -151,7 +171,8 @@ def qualify_pair(
         _require_executable(bundle / ("build" if builder else "launch"))
         adapter_digest = candidate_snapshot_id(bundle)
         source = staging / "source"
-        _checkout(repository, revision, tag, source)
+        capture_env = _capture_environment()
+        _checkout(repository, revision, tag, source, capture_env)
         plan_path = prepare_evidence_workspace(
             source,
             workspace,
@@ -159,6 +180,8 @@ def qualify_pair(
             candidate_revision=revision,
         )
         plan_path, plan = load_evidence_plan(plan_path)
+        if plan_path.parent != workspace:
+            raise ConformanceError("evidence workspace changed during capture")
         for run in plan["runs"]:
             copied = plan_path.parent / run["adapter_root"] / "source"
             _copy_candidate(bundle, copied)
@@ -167,13 +190,19 @@ def qualify_pair(
 
     identity = PinnedCandidateIdentity.from_dict(plan["candidate"])
     params = plan["qualification"]
+    root = plan_path.parent
+    # A workspace may sit inside the calling checkout. Git invoked by a build
+    # must stop its upward repository search before reaching that checkout.
+    ceiling = capture_env.get("GIT_CEILING_DIRECTORIES")
+    capture_env["GIT_CEILING_DIRECTORIES"] = (
+        str(root) + os.pathsep + ceiling if ceiling else str(root)
+    )
     for run in plan["runs"]:
-        root = plan_path.parent
         adapter_dir = root / run["adapter_root"] / "source"
         build_dir = root / run["build_root"]
         cache_dir = root / run["cache_root"]
         environment = {
-            **os.environ,
+            **capture_env,
             "TRACEBOOK_CANDIDATE_DIR": str(root / run["candidate_root"]),
             "TRACEBOOK_CANDIDATE_NAME": identity.name,
             "TRACEBOOK_CANDIDATE_REVISION": identity.revision,
