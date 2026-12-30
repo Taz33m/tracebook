@@ -127,9 +127,10 @@ Unchecked  fills, outcomes, intermediate_state
   strings and numeric `-1` fail for text owners. The string `"-1"` is a
   named participant. Without a text-owner policy an export may omit all
   owner data. Check the diff's `unchecked` list.
-- For an indexed observation use exactly `{"index":10,"book":...}` with
-  a nonnegative integer equal to the full command count, including any
-  rejected commands. `index` is reserved for this outer JSON envelope.
+- For an indexed observation wrap the book as in the
+  [example](../examples/recording/ids/open/observed.json). Include only
+  `index` and `book` at the top level. The index must be an integer equal to
+  the full command count, including any rejected commands. `index` is reserved for this outer JSON envelope.
   An unindexed export makes no checkpoint claim. The resolved file contains
   ordinary books without a protocol index. For a prefix, first check and
   replay the corresponding command prefix as its own recording.
@@ -153,3 +154,27 @@ No lookup table is written. Keep hashes, mappings and reports local when
 sensitive. The projected book still exposes market names, prices, quantities,
 relative priority and identity relationships. A final book match cannot
 establish execution history or states between commands.
+
+## Check a real native queue
+
+The [optional test](../tests/test_recording_recon_native.py) uses the first
+2,048 ANA commands from the [pinned PythonMatchingEngine session](recording-trials.md).
+Prepare the trusted checkout and its runtime dependencies as described in
+that trial, then run this command from the repository root.
+
+```bash
+TRACEBOOK_RECONCILE_CHECKOUT="$upstream" python -m pytest -q tests/test_recording_recon_native.py
+```
+
+The test verifies the source files, dispatches the prefix through the
+native gateway and walks the engine's linked order queues to build a book
+in memory. It exports the native integer UIDs as their decimal text and
+uses remaining quantities. Separately it assigns numbers to gateway
+arguments in dispatch order and replays them in the reference engine.
+
+After 54 native fills the observed and reference books agreed on 82
+resting orders across 20 price levels. One order was partially filled.
+Seventeen queues had at least two shared IDs. Swapping two same-price
+bids in the observation triggered a priority difference. This session
+covers numeric UID spellings at a single checkpoint. Its export carries
+no owner data. The UUID and owner checks above use synthetic inputs.
