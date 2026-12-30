@@ -77,6 +77,38 @@ $("both").onclick = () => chooseSide(2);
 $("left").onclick = () => chooseSide(0);
 $("right").onclick = () => chooseSide(1);
 
+$("swap").onclick = () => {
+    ++selection;
+    const files = comparison.files.slice().reverse();
+    const pair = {
+        ...comparison,
+        files,
+        ...compareCaptures(files[0].run, files[1].run),
+    };
+    if (pair.pane !== 2) pair.pane = 1 - pair.pane;
+    const file = pair.files[pair.pane] ?? files[0];
+    load(file.run, null, file.name, pair, index);
+};
+function openOnly(side) {
+    ++selection;
+    const { run, name } = comparison.files[side];
+    // Use the nearest captured event when the other file has a longer tail.
+    const current = timeline[index]?.reference.index;
+    const target = run.frames.length
+        ? Math.max(
+              0,
+              Math.min(
+                  run.frames.length - 1,
+                  current - run.frames[0].reference.index,
+              ),
+          )
+        : -1;
+    load(run, null, name, null, target);
+    $("add").focus({ preventScroll: true });
+}
+$("only-a").onclick = () => openOnly(0);
+$("only-b").onclick = () => openOnly(1);
+
 function showMetadata(run, pair) {
     const { config } = run;
     $("metadata").hidden = false;

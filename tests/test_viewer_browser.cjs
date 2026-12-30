@@ -742,3 +742,29 @@ test("identify builds from exact metadata and expose both source frames without 
         !(await page.textContent("#identity")).includes(a.engine.revision),
     );
 });
+
+test("swap builds and keep either file at the current or nearest captured event", async (t) => {
+    const page = await viewer(t, 375);
+    await openComparison(page, ...staggered());
+    await page.check("#shared");
+    await page.click("#left");
+    await page.click("#prev");
+    await page.click("#swap");
+    assert.equal(await page.getAttribute("#right", "aria-pressed"), "true");
+    assert.equal(await page.locator("#events button").count(), 2);
+    assert.match(await page.textContent("#step"), /Event 03/);
+    await page.click("#both");
+    await page.click("#next");
+    assert.match(await page.textContent("#note"), /A 146075 .*B 185199/);
+    await page.uncheck("#shared");
+    await page.click("#next");
+    await page.click("#only-b");
+    assert.ok(await page.isHidden("#comparison"));
+    assert.match(await page.textContent("#source"), /one.json/);
+    assert.match(await page.textContent("#step"), /Event 04/);
+    await openComparison(page, ...staggered());
+    await page.click("#prev");
+    await page.click("#only-a");
+    assert.match(await page.textContent("#step"), /Event 03/);
+    assert.ok(await page.isVisible("#add"));
+});

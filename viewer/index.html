@@ -64,10 +64,21 @@
             <input hidden id="second" type="file" accept=".json" />
             <div id="comparison" hidden>
                 <div id="runs"></div>
-                <div id="views" role="group" aria-label="Comparison view">
-                    <button id="both">A / B</button>
-                    <button id="left">Reference / A</button>
-                    <button id="right">Reference / B</button>
+                <div class="workspace-tools">
+                    <div id="views" role="group" aria-label="Comparison view">
+                        <button id="both">A / B</button>
+                        <button id="left">Reference / A</button>
+                        <button id="right">Reference / B</button>
+                    </div>
+                    <div
+                        id="manage"
+                        role="group"
+                        aria-label="Manage comparison"
+                    >
+                        <button id="swap">⇄ Swap builds</button>
+                        <button id="only-a">Open A only</button>
+                        <button id="only-b">Open B only</button>
+                    </div>
                 </div>
             </div>
             <section>
