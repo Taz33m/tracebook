@@ -57,6 +57,7 @@ class Snapshot:
     has_ids: bool | None
     symbols: frozenset[str]
     owners: bool | None
+    checkpoint: int | None = None
 
 
 def collect(rows: Iterable[Row], symbols: Iterable[str] = ()) -> Snapshot:
