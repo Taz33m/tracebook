@@ -95,5 +95,8 @@ def test_stale_id_control_refuses_reuse_without_changing_the_underlying_book():
         assert observed.outcome.reason == "DUPLICATE_ORDER_ID"
         assert adapter.engine.snapshot() == adapter.snapshot() == before
         assert observed.state_hash == before.digest()
+        next_order = replace(events[-1], order_id=781, timestamp_ns=None)
+        adapter.apply(next_order, len(events) + 1)
+        assert adapter.times[next_order.symbol, 781] == len(events) + 1
     finally:
         adapter.close()

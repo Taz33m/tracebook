@@ -165,11 +165,11 @@ class Control(Binding):
 
     def _execute(self, event: MarketEvent) -> Result:
         self.last = event
+        self.index += 1
         translated = self._translate(event)
         if isinstance(translated, Result):
             return translated
         command, override = translated
-        self.index += 1
         observation = self.engine.apply(command, self.index)
         self.native = self.engine.snapshot()
         if (
