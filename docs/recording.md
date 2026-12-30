@@ -2,7 +2,8 @@
 
 Use `tracebook-conformance record` on a local capture of **incoming order commands**.
 The default input is UTF-8 JSONL with one object per nonblank line. Select
-`--input-format csv` for a command table. The translator emits one
+`--input-format csv` for comma-delimited tables or `--input-format csv-semicolon`
+for semicolon-delimited tables. The translator emits one
 [normalized event](event-replay.md#event-schema) per command in source order.
 It never calls your engine. An [adapter](conformance.md) still has to submit
 those events to the engine and report its observations.
@@ -61,7 +62,7 @@ tracebook-conformance record translate - --input-format csv \
 cmp "$work/orders.jsonl" "$demo/expected.jsonl"
 ```
 
-Use `--input-format csv` each time, even for a file named `orders.csv`.
+Specify the table format each time, even for a file named `orders.csv`.
 The option applies to the native recording. `--expected` uses the normalized
 replay loader and must point to a separate file. Output from `translate`
 is always canonical JSONL.
@@ -83,14 +84,18 @@ selector such as `--operation-field "/Message Type"`.
 | A header contains `/` or `~` | Use a single escaped pointer. The literal column `order/id` is `/order~1id`. Nested JSON pointers do not address flat columns. |
 | Repeated header or inconsistent width | Combine exports under one header and retain all delimiters, including trailing empty cells. Error locations count physical lines, including the header and quoted newlines. |
 
-Use a comma delimiter, double quotes and UTF-8 with an optional leading BOM.
-For a single-column header containing a semicolon or pipe, quote the
+Use double quotes and UTF-8 with an optional leading BOM.
+For a single-column header containing a delimiter or pipe, quote the
 header or explicitly bind that column in a reviewed mapping.
 Double a quote inside a quoted cell. Header names must be nonempty, printable,
 unpadded and unique after Unicode compatibility normalization and case folding.
 Lookups retain the exact original spelling. A single native column can have
 different meanings across variants. Within one variant use a separate source
 path for each mapped field.
+
+For a real semicolon-delimited export, [reproduce the recording
+trial](recording-trials.md). Its independent check compares normalized commands
+with native gateway calls, then compares fills from both matchers.
 
 ## Review your own capture
 
@@ -145,7 +150,17 @@ sentinel `-1`, which disables same-owner prevention for those orders. Check
 | `{"constant":"LIMIT"}` | Assign a known constant to `order_type`, `side`, `owner` or `symbol`. |
 | `{"path":"/dir","codes":[["B","BUY"],["S","SELL"]]}` | Require a listed code for `side` or `order_type`. Without a table use exact `BUY`/`SELL` and `LIMIT`/`MARKET`/`IOC`/`FOK` names. |
 | `{"path":"/lots","scale":"0.1"}` | Multiply `quantity`, `price` or `timestamp_ns` by a positive decimal string. The result for time must be integral nanoseconds. |
+| `{"path":"/time","elapsed_since":"2024-02-29T00:00:00"}` | Convert a calendar timestamp to integral nanoseconds since a reviewed origin. |
 | `{"path":"/px","optional":true}` | Allow an absent optional field. A present null fails. A non-market new order still requires a price. |
+
+For calendar times use `YYYY-MM-DDTHH:MM:SS` or a space between date and time.
+An optional fractional part carries up to nine digits. Either supply an
+offset on both timestamps (`Z` or `±HH:MM`) or omit both to measure wall-clock
+time. No machine timezone is applied. Use explicit offsets across daylight
+saving transitions. Times before the origin, unknown offsets such as
+`-00:00` and leap seconds fail. To get Unix nanoseconds for offset-bearing
+input, choose `1970-01-01T00:00:00Z` as the origin. Use only one of
+`elapsed_since`, `scale` or `codes` per field.
 
 Quantities must be positive. Integer strings must be unpadded. Amounts must
 round-trip through the replay format's float-to-decimal encoding. Translation
@@ -176,5 +191,6 @@ heartbeats, multi-command arrays or protocols that require accumulating deltas.
   `check_recording`, `translate_recording` and `RecordingError` from
   `tracebook.recording`. Pass a path or a binary stream as the source, and a
   decoded mapping dictionary for review or translation. All four functions
-  accept `input_format="csv"`. Reopen or rewind a consumed stream. The Python iterator yields `MarketEvent` objects lazily,
-  so a later error can follow earlier valid events.
+  accept `input_format="csv"` and `input_format="csv-semicolon"`. Reopen or
+  rewind a consumed stream. The Python iterator yields `MarketEvent` objects
+  lazily, so a later error can follow earlier valid events.
