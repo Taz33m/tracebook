@@ -416,7 +416,7 @@ def main(argv: Optional[List[str]] = None, *, prog: str = "tracebook-conformance
     args = parser.parse_args(argv)
     try:
         if args.command == "snapshot":
-            return snapshot_reference.run(args,_config(args))
+            return snapshot_reference.run(args, _config(args))
         if args.command == "diff":
             return snapshot_cli.run(args)
         if args.command == "fifo-proof":

@@ -8,6 +8,13 @@ A generic GitHub Actions gate is documented in [`docs/ci.md`](ci.md).
 
 This guide collects the commands a reviewer, contributor, or benchmark author is expected to use.
 
+## From a current checkout
+
+Install with `python -m pip install .` in a fresh environment. Run
+`tracebook diff before.json after.csv` to compare two books, or
+`tracebook snapshot trace.jsonl` to export a reference.
+[See a complete example with native field mapping](snapshots.md).
+
 ## Setup
 
 If this environment already contains `tracebook-sim` 0.5.x, remove that
