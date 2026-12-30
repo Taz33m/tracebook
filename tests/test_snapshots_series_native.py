@@ -120,15 +120,13 @@ def test_coarse_export_can_only_match_matching_sample_indexes(tmp_path, capsys):
     assert "expected event index 1, actual 2" in err.err and not err.out
 
 
-def _repeat_trace(tmp_path, cycles):
-    cycle = [json.loads(line) for line in (EXAMPLES / "pro-rata.jsonl").read_text().splitlines()]
+def _repeat_trace(tmp_path, cycles, *, last_owner=None):
+    from integrations.snapshot_exports.series.inputs import commands
+
     events = tmp_path / "events.jsonl"
     with events.open("w") as stream:
-        for repeat in range(cycles):
-            for order in cycle:
-                order_id = order["order_id"] + repeat * len(cycle)
-                print(json.dumps(dict(order, order_id=order_id)), file=stream)
-
+        for order in commands(cycles, last_owner=last_owner):
+            print(json.dumps(order), file=stream)
     return events
 
 
@@ -224,9 +222,7 @@ def test_rehash_pinned_go_exports_and_detect_a_changed_last_buyer_with_identical
 
     # The last incoming order consumes both residuals. Changing its owner
     # cannot be seen in a subsequent resting book with this STP configuration.
-    lines = events.read_text().splitlines()
-    lines[-1] = json.dumps(dict(json.loads(lines[-1]), owner=104))
-    events.write_text("\n".join(lines) + "\n")
+    _repeat_trace(tmp_path, cycles, last_owner=104)
     _reference(tmp_path, capsys, period, events, digests=True)
     after = list(map(json.loads, path.read_text().splitlines()))
     assert before[:-1] == after[:-1]
@@ -235,3 +231,19 @@ def test_rehash_pinned_go_exports_and_detect_a_changed_last_buyer_with_identical
     assert main(args) == 2
     out, err = capsys.readouterr()
     assert not out and "event checkpoint 1024: actual input_sha256" in err
+
+
+def test_independent_series_generator_preserves_original_commands_and_limits_the_control(capsys):
+    from integrations.snapshot_exports.series.inputs import main
+
+    expected = list(map(json.loads, (EXAMPLES / "pro-rata.jsonl").read_bytes().splitlines()))
+    main(["2"])
+    valid = list(map(json.loads, capsys.readouterr().out.splitlines()))
+    assert valid == expected + [dict(row, order_id=row["order_id"] + 4) for row in expected]
+    main(["2", "--last-owner", "104"])
+    altered = list(map(json.loads, capsys.readouterr().out.splitlines()))
+    assert altered == valid[:-1] + [dict(valid[-1], owner=104)]
+    for count in ("0", "-1", str(2**32)):
+        with pytest.raises(SystemExit):
+            main([count])
+        assert not capsys.readouterr().out
