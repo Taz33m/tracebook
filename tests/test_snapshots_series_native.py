@@ -48,7 +48,7 @@ def test_rebuild_checkpoint_series_with_pinned_engine(pinned_engine):
         assert actual == (EXAMPLES / f"{mode}.jsonl").read_bytes()
 
 
-def _reference(tmp_path, capsys, every, events=EXAMPLES / "pro-rata.jsonl"):
+def _reference(tmp_path, capsys, every, events=EXAMPLES / "pro-rata.jsonl", *, digests=False):
     from tracebook.conformance.cli import main
 
     args = [
@@ -61,6 +61,8 @@ def _reference(tmp_path, capsys, every, events=EXAMPLES / "pro-rata.jsonl"):
         "--every",
         str(every),
     ]
+    if digests:
+        args.append("--input-digests")
     assert main(args) == 0
     path = tmp_path / "reference.jsonl"
     path.write_text(capsys.readouterr().out)
@@ -118,12 +120,7 @@ def test_coarse_export_can_only_match_matching_sample_indexes(tmp_path, capsys):
     assert "expected event index 1, actual 2" in err.err and not err.out
 
 
-def test_repeated_go_workload_keeps_first_difference_and_counts_late_recoveries(
-    pinned_engine, tmp_path, capsys
-):
-    from tracebook.conformance.cli import main
-
-    cycles = 256
+def _repeat_trace(tmp_path, cycles):
     cycle = [json.loads(line) for line in (EXAMPLES / "pro-rata.jsonl").read_text().splitlines()]
     events = tmp_path / "events.jsonl"
     with events.open("w") as stream:
@@ -131,6 +128,17 @@ def test_repeated_go_workload_keeps_first_difference_and_counts_late_recoveries(
             for order in cycle:
                 order_id = order["order_id"] + repeat * len(cycle)
                 print(json.dumps(dict(order, order_id=order_id)), file=stream)
+
+    return events
+
+
+def test_repeated_go_workload_keeps_first_difference_and_counts_late_recoveries(
+    pinned_engine, tmp_path, capsys
+):
+    from tracebook.conformance.cli import main
+
+    cycles = 256
+    events = _repeat_trace(tmp_path, cycles)
 
     for mode, period in [("fine", 1), ("coarse", 2)]:
         with (tmp_path / f"{mode}.jsonl").open("wb") as output:
@@ -180,3 +188,50 @@ def test_go_order_arguments_hash_to_the_same_inputs_as_the_normalized_trace(pinn
         assert frame.pop("input_sha256") == trace_sha256(events[: frame["index"]])
     original = (EXAMPLES / f"{mode}.jsonl").read_bytes()
     assert frames == list(map(json.loads, original.splitlines()))
+
+
+@pytest.mark.parametrize(("mode", "period"), [("fine", 1), ("coarse", 2)])
+def test_rehash_pinned_go_exports_and_detect_a_changed_last_buyer_with_identical_books(
+    pinned_engine, tmp_path, capsys, mode, period
+):
+    from tracebook.conformance.cli import main
+    from tracebook.conformance.model import trace_sha256
+    from tracebook.events import load_market_events
+
+    cycles = 256
+    events = _repeat_trace(tmp_path, cycles)
+    with (tmp_path / f"{mode}.jsonl").open("wb") as output:
+        subprocess.run(  # nosec B603
+            [pinned_engine, "--input-digests", mode, str(cycles)],
+            stdout=output,
+            timeout=15,
+            check=True,
+        )
+    path = _reference(tmp_path, capsys, period, events, digests=True)
+    args = [*_args(path, mode, tmp_path), "--input-trace", str(events), "--json"]
+    assert main(args) == (1 if mode == "fine" else 0)
+    report = json.loads(capsys.readouterr().out)
+    assert report["input_digests"] == dict(
+        mode="rehashed",
+        trace_events=1024,
+        hashed_events=1024,
+        checkpoints=1024 // period,
+        last_sha256=trace_sha256(load_market_events(events)),
+    )
+    assert report["last_matches"]
+    assert report["different_checkpoints"] == (256 if mode == "fine" else 0)
+    before = list(map(json.loads, path.read_text().splitlines()))
+
+    # The last incoming order consumes both residuals. Changing its owner
+    # cannot be seen in a subsequent resting book with this STP configuration.
+    lines = events.read_text().splitlines()
+    lines[-1] = json.dumps(dict(json.loads(lines[-1]), owner=104))
+    events.write_text("\n".join(lines) + "\n")
+    _reference(tmp_path, capsys, period, events, digests=True)
+    after = list(map(json.loads, path.read_text().splitlines()))
+    assert before[:-1] == after[:-1]
+    assert before[-1]["state"] == after[-1]["state"]
+    assert before[-1]["input_sha256"] != after[-1]["input_sha256"]
+    assert main(args) == 2
+    out, err = capsys.readouterr()
+    assert not out and "event checkpoint 1024: actual input_sha256" in err
