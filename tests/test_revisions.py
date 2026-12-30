@@ -243,3 +243,31 @@ def test_comparison_output_keeps_original_events_and_independent_viewer_windows(
     with pytest.raises(OSError, match="full disk"):
         write_comparison(tmp_path / "retry", report, data)
     assert list(tmp_path.iterdir()) == [dest]
+
+
+@pytest.mark.parametrize("left,right,kept", [(3, 0, (3,)), (0, 4, (4,)), (4, 2, (2, 4))])
+def test_reduce_both_failures_keeps_original_trigger_positions(left, right, kept):
+    from tracebook.conformance.revision_reduce import reduce_comparison
+
+    before, after = rejects(left), rejects(right)
+    original = compare_case(trace("two symptoms", 1, 2, 3, 4, 5), before, after)
+    result = reduce_comparison(original, before, after, 25)
+    assert result.pair.status == original.status
+    assert result.retained == kept and result.one_minimal
+    assert tuple(e.order_id for e in result.pair.case.events) == kept
+    assert result.to_dict()["verified"]
+
+
+def test_reduction_budget_and_verification_do_not_accept_unstable_builds():
+    from tracebook.conformance.revision_reduce import reduce_comparison
+
+    pair = compare_case(trace("trial", 1, 2, 3, 4), rejects(0), rejects(3))
+    result = reduce_comparison(pair, rejects(0), rejects(3), 1)
+    assert result.trials == 1 and not result.one_minimal
+    unstable = iter([rejects(3), rejects(0)])
+    with pytest.raises(ConformanceError, match="reduction verification"):
+        reduce_comparison(pair, rejects(0), lambda c: next(unstable)(c), 1)
+    with pytest.raises(ConformanceError, match="baseline metadata"):
+        reduce_comparison(
+            pair, lambda c: ReferenceEngineAdapter(c, engine_name="changed"), rejects(3), 1
+        )
