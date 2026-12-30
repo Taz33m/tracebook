@@ -14,8 +14,12 @@ on:
       - "integrations/python_matching_engine/**"
       - "integrations/scaffold_python/**"
       - "integrations/recording_trials/**"
+      - "integrations/adapter_depth/**"
+      - "tests/test_scaffold_depth*.py"
       - "examples/recording/**"
       - "src/tracebook/recording/**"
+      - "src/tracebook/snapshots/**"
+      - "src/tracebook/_file_output.py"
       - "tests/test_recording*.py"
       - "src/tracebook/scaffold/**"
       - "tests/test_starter*.py"
@@ -81,6 +85,14 @@ jobs:
         run: |
           TRACEBOOK_ID_TRIAL_CHECKOUT="$PYTHON_MATCHING_ENGINE_PATH" \
             python -m pytest -q tests/test_recording_id_sessions.py
+
+      - name: Reconcile native order IDs and verify partially filled queue positions
+        run: |
+          TRACEBOOK_RECONCILE_CHECKOUT="$PYTHON_MATCHING_ENGINE_PATH" \
+            python -m pytest -q tests/test_recording_recon_native.py
+
+      - name: Check unlimited and top-N native readers against both sides
+        run: python -m pytest -q tests/test_scaffold_depth_native.py -k "not three_level_study"
 
       - name: Verify the native FIFO and lifecycle subset
         run: |

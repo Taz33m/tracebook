@@ -4,6 +4,11 @@ Two sellers post 1 and 2 units at 100. A buyer takes 1, then another
 takes the remaining 2. The books finish empty and the totals agree at
 every step. How did each engine split the first trade?
 
+[Step through the captured orders](https://taz33m.github.io/tracebook/checkpoints.html).
+Select **Totals** at event 3, then switch back to **Orders**. Both
+observations show two units left. Only one shows which seller has them.
+Select **Every 2nd event** to see why the same run can pass a sparser check.
+
 ## Compare every checkpoint
 
 Run this from a checkout with Tracebook installed. The
@@ -16,7 +21,7 @@ set -o pipefail
 d=examples/snapshots
 tracebook snapshot "$d/series/pro-rata.jsonl" --algorithm pro_rata --emit frames |
   tracebook diff --frames --expect-last 4 - "$d/series/fine.jsonl" \
-    --actual-map "$d/go/checkpoint-map.json"
+    --actual-map "$d/go/checkpoint-map.json" --html allocation.html
 ```
 
 ```text
@@ -34,7 +39,13 @@ Checked checkpoints  depth 4, orders 3, priority 2, owners 3
 Unchecked  input_trace, fills, outcomes, after_last_checkpoint, initial_state
 ```
 
-This exits **1**. At event 3, the reference reports twelve decimal
+This exits **1** and writes [the standalone report](https://taz33m.github.io/tracebook/pro-rata.html)
+to a new file named `allocation.html`. Change the filename on repeat runs.
+The report shows the last matching checkpoint before the difference and
+the first match after it. A match at event 4 does not rule out an earlier
+difference.
+
+At event 3, the reference reports twelve decimal
 places and Go allocates whole millionths. The remaining quantities differ.
 The result alone cannot determine which allocation policy you want.
 
@@ -56,7 +67,7 @@ To repeat the capture and a 1,024-event run, see the
 Export one UTF-8 JSON object per line for each build. Use one format
 per file. A pair can combine either format.
 
-* A protocol snapshot has exactly `type`, `index` and `state`, as emitted by
+* By default a protocol snapshot has exactly `type`, `index` and `state`, as emitted by
   `snapshot --emit frames`. The state uses canonical fields and units.
 * For native exports, put each [JSON book](snapshots.md#use-files-from-your-own-engine)
   under `book`, alongside the event `index`. A map applies inside `book`.
@@ -87,7 +98,9 @@ Use an independently known event count for `--expect-last`. If both files
 end at 1,000, an unguarded comparison can still match. The command above
 exits **2** for that pair. It also rejects files that go past 1,200.
 Matching indexes cannot establish that both builds replayed the same
-inputs. Verify the original traces separately.
+inputs. To compare the commands as well, [include input prefix digests](snapshots-inputs.md)
+with `snapshot --emit frames --input-digests` and verify both exports
+with `diff --frames --input-trace EVENTS`.
 
 ## Generate and interpret samples
 

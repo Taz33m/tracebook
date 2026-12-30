@@ -20,8 +20,11 @@ before(async () => {
 });
 after(async () => browser?.close());
 
-async function viewer(t, width = 1200) {
-    const page = await browser.newPage({ viewport: { width, height: 840 } });
+async function surface(t, width, file, ready, options = {}) {
+    const page = await browser.newPage({
+        viewport: { width, height: 840 },
+        javaScriptEnabled: options.javaScriptEnabled ?? true,
+    });
     page.setDefaultTimeout(3000);
     const errors = [],
         requests = [];
@@ -29,6 +32,8 @@ async function viewer(t, width = 1200) {
     // Serve exactly the checked-in viewer. No server or external network.
     await page.route("**/*", (route) => {
         const url = new URL(route.request().url());
+        if (options.capture && url.href === origin + "/checkpoints.json")
+            return route.fulfill({ json: options.capture });
         if (
             url.origin === origin &&
             /^\/[\w.-]+\.(js|mjs|css|html|json)$/.test(url.pathname)
@@ -46,10 +51,14 @@ async function viewer(t, width = 1200) {
             "loading a local file must stay offline",
         );
     });
-    await page.goto(origin + "/index.html");
-    await page.waitForSelector("#fixed:enabled");
+    await page.goto(origin + "/" + file);
+    await page.waitForSelector(ready);
     page.on("request", (request) => requests.push(request.url()));
     return page;
+}
+
+function viewer(t, width = 1200) {
+    return surface(t, width, "index.html", "#fixed:enabled");
 }
 
 async function upload(page, data, name = "capture.json") {
@@ -938,4 +947,69 @@ test("an unfinished pair read cannot displace a newer example", async (t) => {
     assert.equal(await page.getAttribute("#fixed", "aria-pressed"), "true");
     assert.ok(await page.isHidden("#comparison"));
     assert.equal(await page.innerText("#error"), "");
+});
+
+for (const width of [320, 375, 820, 1280]) {
+    test(`checkpoint sampling and precision at ${width}px`, async (t) => {
+        const page = await surface(t, width, "checkpoints.html", "#evidence table");
+        const selected = page.locator('#events [aria-pressed="true"]');
+        const verdict = page.locator("#verdict");
+        const detail = page.locator("#evidence");
+        assert.match(await selected.innerText(), /Buy 1/);
+        assert.match(await verdict.innerText(), /1 of 4/);
+        const rows = page.locator("#evidence tbody tr");
+        assert.deepEqual(await rows.first().locator("td").allTextContents(), [
+            "0.666666666667", "0.666666", "-0.000000666667",
+        ]);
+        assert.deepEqual(await rows.last().locator("td").allTextContents(), ["2", "2", "0"]);
+        assert.equal(await page.locator("tr.diff").count(), 2);
+        const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+        assert.ok(await fits());
+        await page.getByLabel("Totals").check();
+        assert.match(await verdict.innerText(), /All 4/);
+        assert.equal(await rows.count(), 1);
+        await page.getByLabel("Orders", { exact: true }).check();
+        await page.getByLabel("Every 2nd event").check();
+        assert.match(await verdict.innerText(), /All 2/);
+        assert.match(await selected.innerText(), /Skipped/);
+        assert.match(await detail.innerText(), /No book was sampled/);
+        await page.locator("#events button").last().press("Enter");
+        assert.match(await page.innerText("#note"), /Both books are empty/);
+        await page.getByLabel("Every event").check();
+        assert.match(await selected.innerText(), /Buy 2/);
+        assert.match(await verdict.innerText(), /1 of 4/);
+        assert.ok(await fits());
+    });
+}
+
+test("printable report keeps the field map visible on paper without loading any scripts", async (t) => {
+    const page = await surface(t, 320, "pro-rata.html", "main h1");
+    assert.equal(await page.innerText("h1"), "First difference at event 3");
+    assert.match(await page.innerText("main"), /0\.666666666667/);
+    assert.equal(await page.locator("script, link, iframe, img").count(), 0);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    const map = page.locator("details pre");
+    assert.equal(await map.isVisible(), false);
+    await page.emulateMedia({ media: "print" });
+    assert.ok(await map.isVisible());
+    assert.match(await map.innerText(), /client_order_id/);
+    assert.ok((await page.pdf({ format: "A4" })).length > 1000);
+});
+
+test("an incomplete capture never turns into a matching checkpoint result", async (t) => {
+    const capture = structuredClone(require("../viewer/checkpoints.json"));
+    capture.cases["even-depth"].frames.pop();
+    const page = await surface(t, 375, "checkpoints.html", "#verdict", { capture });
+    await page.getByText(/could not be loaded/).waitFor();
+    assert.ok(await page.isHidden("#settings"));
+    assert.ok(await page.isHidden("#compare"));
+});
+
+test("checkpoint evidence remains available without JavaScript", async (t) => {
+    const page = await surface(t, 375, "checkpoints.html", "noscript a", {
+        javaScriptEnabled: false,
+    });
+    assert.equal(await page.getAttribute("noscript a", "href"), "pro-rata.html");
+    assert.ok(await page.isHidden("#settings"));
+    assert.ok(await page.isHidden("#verdict"));
 });

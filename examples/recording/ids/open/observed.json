@@ -1,0 +1,26 @@
+{
+  "index": 10,
+  "book": {
+    "books": [
+      {"symbol": "CCC", "bids": [], "asks": []},
+      {
+        "symbol": "BBB",
+        "bids": [],
+        "asks": [
+          {"client_ref":"c019b003-4c6d-4dcc-9800-6d3e3fdf1edf","desk":"Desk-B","ticks":5250,"quantity":25,"leaves":25}
+        ]
+      },
+      {
+        "symbol": "AAA",
+        "bids": [
+          {"client_ref":"c019b003-4c6d-4dcc-9800-6d3e3fdf1edf","ticks":9900,"quantity":20,"leaves":20},
+          {"client_ref":"0007","desk":"Desk-A","ticks":10000,"quantity":50,"leaves":20},
+          {"client_ref":"7","desk":"-1","ticks":10000,"quantity":30,"leaves":20}
+        ],
+        "asks": [
+          {"client_ref":"1","desk":"Desk-A","ticks":10200,"quantity":40,"leaves":40}
+        ]
+      }
+    ]
+  }
+}

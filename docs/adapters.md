@@ -180,10 +180,20 @@ to three price levels still passed. A separate four-level input exposed it.
 The numbers describe this control set. They cannot estimate how many
 defects remain in your adapter.
 
+## Check the visible book
+
+An adapter can pass the 21 checks and still omit the fourth price.
+For a built adapter, run `tracebook probe-depth --candidate ./adapter`.
+The [four measurements](adapter-depth.md) separate price depth from order
+count at a single price. Each side runs in a fresh process. If an order
+vanishes, compare the saved trace with a direct engine read before
+attributing the difference to matching behavior.
+
 ## What the trials measured
 
 | Engine and pin | Native file lines | Starter checks | Additional evidence |
 | --- | ---: | ---: | --- |
+| [geseq/orderbook 088c6cfe](../integrations/scaffold_go/geseq/engine.go) | 174 | 11/11 | [Paired with the original 865-line adapter](scaffold-go-adoption.md). Both passed 21 checks and three FIFO profiles, then diverged on precision probes. |
 | [nodejs-order-book 11.0.0](../integrations/scaffold_node/engine.mjs) | 80 | 10/11 | [Five native journal entries](scaffold-node.md) replayed with an ID above 2⁵³. A quantity reduction changed priority. |
 | [CoralME 1.11.7](../integrations/scaffold_java/Engine.java) | 135 | 11/11 | [Two fresh JARs](scaffold-java.md#results-and-boundaries) matched 5,000 events each. The binding checks zero ticks and excessive cancellation before calling the engine. |
 | [Liquibook c2bc8e65](../integrations/scaffold_cpp/liquibook.hpp) | 129 | 10/11 | [Three-event sequence](scaffold-cpp.md#reproduce-a-real-queue-difference) shows a partial reduction moving the first bid behind the second. |

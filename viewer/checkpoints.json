@@ -1,0 +1,265 @@
+{
+  "events": [
+    {
+      "id": "11",
+      "side": "SELL",
+      "size": "1"
+    },
+    {
+      "id": "12",
+      "side": "SELL",
+      "size": "2"
+    },
+    {
+      "id": "13",
+      "side": "BUY",
+      "size": "1"
+    },
+    {
+      "id": "14",
+      "side": "BUY",
+      "size": "2"
+    }
+  ],
+  "cases": {
+    "all-orders": {
+      "frames": [
+        {
+          "index": 1,
+          "reference": {
+            "total": "1",
+            "orders": [
+              [
+                "11",
+                "1"
+              ]
+            ]
+          },
+          "native": {
+            "total": "1",
+            "orders": [
+              [
+                "11",
+                "1"
+              ]
+            ]
+          },
+          "matches": true,
+          "changes": [
+            "0"
+          ],
+          "totalChange": "0"
+        },
+        {
+          "index": 2,
+          "reference": {
+            "total": "3",
+            "orders": [
+              [
+                "11",
+                "1"
+              ],
+              [
+                "12",
+                "2"
+              ]
+            ]
+          },
+          "native": {
+            "total": "3",
+            "orders": [
+              [
+                "11",
+                "1"
+              ],
+              [
+                "12",
+                "2"
+              ]
+            ]
+          },
+          "matches": true,
+          "changes": [
+            "0",
+            "0"
+          ],
+          "totalChange": "0"
+        },
+        {
+          "index": 3,
+          "reference": {
+            "total": "2",
+            "orders": [
+              [
+                "11",
+                "0.666666666667"
+              ],
+              [
+                "12",
+                "1.333333333333"
+              ]
+            ]
+          },
+          "native": {
+            "total": "2",
+            "orders": [
+              [
+                "11",
+                "0.666666"
+              ],
+              [
+                "12",
+                "1.333334"
+              ]
+            ]
+          },
+          "matches": false,
+          "changes": [
+            "-0.000000666667",
+            "+0.000000666667"
+          ],
+          "totalChange": "0"
+        },
+        {
+          "index": 4,
+          "reference": {
+            "total": "0",
+            "orders": []
+          },
+          "native": {
+            "total": "0",
+            "orders": []
+          },
+          "matches": true,
+          "changes": [],
+          "totalChange": "0"
+        }
+      ],
+      "different": 1
+    },
+    "all-depth": {
+      "frames": [
+        {
+          "index": 1,
+          "reference": {
+            "total": "1"
+          },
+          "native": {
+            "total": "1"
+          },
+          "matches": true
+        },
+        {
+          "index": 2,
+          "reference": {
+            "total": "3"
+          },
+          "native": {
+            "total": "3"
+          },
+          "matches": true
+        },
+        {
+          "index": 3,
+          "reference": {
+            "total": "2"
+          },
+          "native": {
+            "total": "2"
+          },
+          "matches": true
+        },
+        {
+          "index": 4,
+          "reference": {
+            "total": "0"
+          },
+          "native": {
+            "total": "0"
+          },
+          "matches": true
+        }
+      ],
+      "different": 0
+    },
+    "even-orders": {
+      "frames": [
+        {
+          "index": 2,
+          "reference": {
+            "total": "3",
+            "orders": [
+              [
+                "11",
+                "1"
+              ],
+              [
+                "12",
+                "2"
+              ]
+            ]
+          },
+          "native": {
+            "total": "3",
+            "orders": [
+              [
+                "11",
+                "1"
+              ],
+              [
+                "12",
+                "2"
+              ]
+            ]
+          },
+          "matches": true,
+          "changes": [
+            "0",
+            "0"
+          ],
+          "totalChange": "0"
+        },
+        {
+          "index": 4,
+          "reference": {
+            "total": "0",
+            "orders": []
+          },
+          "native": {
+            "total": "0",
+            "orders": []
+          },
+          "matches": true,
+          "changes": [],
+          "totalChange": "0"
+        }
+      ],
+      "different": 0
+    },
+    "even-depth": {
+      "frames": [
+        {
+          "index": 2,
+          "reference": {
+            "total": "3"
+          },
+          "native": {
+            "total": "3"
+          },
+          "matches": true
+        },
+        {
+          "index": 4,
+          "reference": {
+            "total": "0"
+          },
+          "native": {
+            "total": "0"
+          },
+          "matches": true
+        }
+      ],
+      "different": 0
+    }
+  }
+}

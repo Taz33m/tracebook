@@ -24,7 +24,8 @@ class IdentifierTable:
     def __init__(self) -> None:
         self._numbers: dict[bytes, int] = {}
 
-    def number(self, value: object) -> int:
+    @staticmethod
+    def _key(value: object) -> bytes:
         if not isinstance(value, str):
             raise RecordingError("first_seen requires a text identifier on every occurrence")
         if not value or not value.isprintable() or value != value.strip():
@@ -36,6 +37,17 @@ class IdentifierTable:
         key = value.encode("utf-8")
         if len(key) > MAX_TOKEN_BYTES:
             raise RecordingError(f"first_seen identifier exceeds {MAX_TOKEN_BYTES} UTF-8 bytes")
+        return key
+
+    def lookup(self, value: object) -> int:
+        """Resolve a native observation without growing or reordering this namespace."""
+        number = self._numbers.get(self._key(value))
+        if number is None:
+            raise RecordingError("unknown identifier in observed book")
+        return number
+
+    def number(self, value: object) -> int:
+        key = self._key(value)
         number = self._numbers.get(key)
         if number is None:
             if len(self._numbers) >= MAX_IDENTIFIERS:

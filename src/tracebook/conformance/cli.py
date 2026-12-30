@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import List, Optional
 
 from ..recording import cli as recording_cli
-from ..scaffold import doctor, cli as scaffold_cli
+from ..scaffold import depth, doctor, cli as scaffold_cli
 from ..snapshots import reference as snapshot_reference
 from ..snapshots import cli as snapshot_cli
 from .._paths import paths_overlap
@@ -125,6 +125,7 @@ def _build_parser(prog: str = "tracebook-conformance") -> argparse.ArgumentParse
         help="Run only the selected case. Repeat to select several.",
     )
     _add_candidate_arguments(check)
+    _add_candidate_arguments(depth.register(commands))
     scaffold_cli.register(commands)
     recording_cli.add_commands(commands)
     snapshot_cli.register(commands)
@@ -443,6 +444,8 @@ def main(argv: Optional[List[str]] = None, *, prog: str = "tracebook-conformance
             return scaffold_cli.run(args)
         if args.command == "record":
             return recording_cli.run(args)
+        if args.command == "probe-depth":
+            return depth.run(args, _candidate_factory(args))
         if args.command == "doctor":
             return doctor.run(args, _candidate_factory(args))
         if args.command == "snapshot":

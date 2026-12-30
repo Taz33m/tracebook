@@ -85,6 +85,7 @@ where = ["src"]
 [tool.setuptools.package-data]
 tracebook = ["py.typed"]
 "tracebook.scaffold.node" = ["project/*.mjs", "project/*.d.ts", "project/README.md"]
+"tracebook.snapshots.report" = ["report.css"]
 "tracebook.scaffold.cpp" = [
     "project/*.cpp", "project/*.hpp", "project/*.py.in", "project/*.txt", "project/README.md",
 ]

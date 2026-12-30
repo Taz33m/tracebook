@@ -14,6 +14,20 @@ If two final books agree, [compare a series of checkpoints](snapshots-series.md)
 to find earlier size or queue differences. The worked example catches an
 allocation difference one event before both books empty.
 
+## Save a comparison for review
+
+Append `--html difference.html` to any `tracebook diff` command. Open the
+result directly in a browser to review or print it. No server, scripts
+or uploads are involved. Inspect **Coverage** to see which questions the
+files could answer. For a series, the report details the first observed
+difference and summarizes the other checkpoints.
+
+The command still prints text or `--json` and returns **0** for agreement,
+**1** for a difference and **2** for invalid input or a write error. Choose a
+new path. Tracebook refuses to overwrite an existing file. The HTML can
+contain symbols, participant and order IDs, fills, field mappings and
+quantities. Treat it like the exports when sharing.
+
 ## Find an unexpected ask
 
 A buyer's own sell order remained on the book after a trade. The [CSV

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import os
 import re
 import shutil
 import sys
@@ -11,7 +10,13 @@ import tempfile
 from pathlib import Path
 from typing import Iterable
 
+from .._file_output import publish_new
 from ._input import RecordingError
+
+
+def validate_pin(value: str, option: str) -> None:
+    if not re.fullmatch(r"sha256:[a-f0-9]{64}", value):
+        raise RecordingError(f"{option} requires sha256: followed by 64 lowercase hex digits")
 
 
 def verify_trace(lines: Iterable[bytes], expected: str | None) -> Iterable[bytes]:
@@ -19,8 +24,7 @@ def verify_trace(lines: Iterable[bytes], expected: str | None) -> Iterable[bytes
     if expected is None:
         yield from lines
         return
-    if not re.fullmatch(r"sha256:[a-f0-9]{64}", expected):
-        raise RecordingError("--expect-trace requires sha256: followed by 64 lowercase hex digits")
+    validate_pin(expected, "--expect-trace")
     digest = hashlib.sha256()
     for line in lines:
         digest.update(line)
@@ -41,13 +45,7 @@ def publish(lines: Iterable[bytes], output: str | None) -> None:
             staged.seek(0)
             shutil.copyfileobj(staged, sys.stdout.buffer)
         return
-    destination = Path(output).expanduser()
-    if os.path.lexists(destination):
-        raise RecordingError(f"output already exists: {destination}")
-    with tempfile.NamedTemporaryFile(dir=destination.parent, prefix=".tracebook-") as pending:
-        pending.writelines(lines)
-        pending.flush()
-        try:
-            os.link(pending.name, destination)
-        except FileExistsError:
-            raise RecordingError(f"output already exists: {destination}") from None
+    try:
+        publish_new(Path(output).expanduser(), lines)
+    except FileExistsError as exc:
+        raise RecordingError(str(exc)) from None

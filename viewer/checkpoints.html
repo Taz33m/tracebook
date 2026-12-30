@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <title>Who owns the last two units? · Tracebook</title>
+    <link rel="stylesheet" href="checkpoints.css">
+    <script type="module" src="checkpoints.mjs"></script>
+</head>
+<body>
+    <header>
+        <a class="brand" href="index.html">Tracebook</a>
+        <nav aria-label="Project">
+            <a href="index.html">Replay viewer</a>
+            <a href="https://github.com/Taz33m/tracebook/blob/main/docs/snapshots-series.md">Reproduce ↗</a>
+        </nav>
+    </header>
+    <main>
+        <div class="opening">
+            <div>
+                <p class="kicker">Pro rata · Reference vs Go</p>
+                <h1>Two units left.<br>Who owns them?</h1>
+            </div>
+            <div class="context">
+                <p class="intro">Two sellers offer three units at 100. A buyer takes one.
+                    Both engines agree on the total left to sell. Compare the two orders.</p>
+                <a href="pro-rata.html">View printable report ↗</a>
+            </div>
+        </div>
+        <noscript>
+            The interactive comparison needs JavaScript.
+            <a href="pro-rata.html">Read the four recorded checkpoints</a>
+        </noscript>
+        <form id="settings" aria-label="Comparison settings" hidden>
+            <fieldset>
+                <legend>Compare</legend>
+                <label><input type="radio" name="fields" value="orders" checked><span>Orders</span></label>
+                <label><input type="radio" name="fields" value="depth"><span>Totals</span></label>
+            </fieldset>
+            <fieldset>
+                <legend>Observe</legend>
+                <label><input type="radio" name="sample" value="all" checked><span>Every event</span></label>
+                <label><input type="radio" name="sample" value="even"><span>Every 2nd event</span></label>
+            </fieldset>
+        </form>
+        <p role="status" id="verdict" hidden>Loading the recorded books…</p>
+        <div class="compare" id="compare" hidden>
+            <div>
+                <h2>Incoming orders <span>@ 100</span></h2>
+                <ol id="events"></ol>
+            </div>
+            <section aria-labelledby="title" aria-live="polite">
+                <h2 id="title"></h2>
+                <div id="evidence"></div>
+                <p id="note"></p>
+            </section>
+        </div>
+    </main>
+    <footer>
+        <span>Captured from intrepidkarthi/orderbook v0.26.0</span>
+        <a download href="checkpoints.json">Download observations ↓</a>
+    </footer>
+</body>
+</html>

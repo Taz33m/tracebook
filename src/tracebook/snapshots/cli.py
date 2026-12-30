@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from contextlib import ExitStack
+from contextlib import ExitStack, closing
 from pathlib import Path
 from typing import Iterator
 
@@ -15,6 +15,7 @@ from .logs import with_log
 from .model import Snapshot
 from .read import decode, parse_csv, parse_json
 from .series import compare_frames, read_frames
+from .series_trace import input_events
 
 
 def register(commands) -> None:
@@ -23,6 +24,18 @@ def register(commands) -> None:
         "--frames",
         action="store_true",
         help="Compare exactly aligned indexed JSONL books. Explain the first differing checkpoint.",
+    )
+    parser.add_argument(
+        "--input-digests",
+        action="store_true",
+        help="With --frames, require matching input_sha256 declarations at every checkpoint.",
+    )
+    parser.add_argument(
+        "--input-trace",
+        type=Path,
+        metavar="EVENTS",
+        help="With --frames, rehash normalized events against both input_sha256 declarations. "
+        "Use --expect-last for an intentional prefix.",
     )
     parser.add_argument(
         "--expect-last",
@@ -70,6 +83,12 @@ def register(commands) -> None:
             metavar="JSON",
             help=f"Describe {name} export columns and native units in JSON.",
         )
+    parser.add_argument(
+        "--html",
+        type=Path,
+        metavar="FILE",
+        help="Save a portable report in a new file, keeping text or JSON on stdout.",
+    )
     parser.add_argument(
         "--depth-only", action="store_true", help="Compare only price-level totals."
     )
@@ -197,6 +216,17 @@ def describe_series(report: dict, limit: int | None = None) -> str:
     if "expected_last_index" in report:
         guard = f" (verified --expect-last {report['expected_last_index']})"
     lines.append(f"Last checkpoint {report['last_index']} {result}{guard}")
+    if inputs := report.get("input_digests"):
+        if inputs["mode"] == "rehashed":
+            lines.append(
+                f"Input digests  Rehashed {inputs['hashed_events']} of {inputs['trace_events']} "
+                "supplied events. Engine delivery unverified."
+            )
+        else:
+            lines.append(
+                "Input digests  Matched exporter declarations only. No trace was rehashed."
+            )
+        lines.append(f"Input prefix at event {report['last_index']}  {inputs['last_sha256']}")
     sample = report["sampling"]
     lines.append(
         f"Event states through {report['last_index']}  {sample['sampled_events']} sampled, "
@@ -236,6 +266,11 @@ def describe(report: dict, limit: int | None = None) -> str:
 
 def _compare_series(args, expected_map: Projection | None, actual_map: Projection | None) -> dict:
     with ExitStack() as files:
+        trace = None
+        if args.input_trace is not None:
+            trace = files.enter_context(
+                closing(input_events(args.input_trace, args.expected, args.actual))
+            )
 
         def stream(path: Path, spec: Projection | None) -> Iterator[Snapshot]:
             source = (
@@ -243,7 +278,13 @@ def _compare_series(args, expected_map: Projection | None, actual_map: Projectio
                 if path == Path("-")
                 else files.enter_context(path.open("rb"))
             )
-            return read_frames(source, source=str(path), mapping=spec, symbol=args.symbol)
+            return read_frames(
+                source,
+                source=str(path),
+                mapping=spec,
+                symbol=args.symbol,
+                input_digests=args.input_digests or trace is not None,
+            )
 
         return compare_frames(
             stream(args.expected, expected_map),
@@ -251,16 +292,24 @@ def _compare_series(args, expected_map: Projection | None, actual_map: Projectio
             depth_only=args.depth_only,
             levels_per_side=args.levels_per_side,
             expect_last=args.expect_last,
+            input_digests=args.input_digests,
+            input_trace=trace,
         )
 
 
 def run(args: argparse.Namespace) -> int:
+    if args.html == Path("-"):
+        raise ValueError("--html requires a file path, stdout is reserved for text or JSON")
     if args.limit is not None and args.limit < 1:
         raise ValueError("--limit must be positive")
     if args.levels_per_side is not None and args.levels_per_side < 1:
         raise ValueError("--levels-per-side must be a positive integer")
     if args.expected == args.actual == Path("-"):
         raise ValueError("only one book can come from stdin")
+    if args.input_trace is not None and not args.frames:
+        raise ValueError("--input-trace requires --frames")
+    if args.input_digests and not args.frames:
+        raise ValueError("--input-digests requires --frames")
     if args.expect_last is not None and not args.frames:
         raise ValueError("--expect-last requires --frames")
     if args.frames and (args.fills or args.outcomes):
@@ -288,6 +337,11 @@ def run(args: argparse.Namespace) -> int:
     for kind in ("fills", "outcomes"):
         if files := getattr(args, kind):
             report = with_log(report, kind, *files, symbol=args.symbol)
+    if args.html is not None:
+        from .._file_output import publish_new
+        from .report.document import document
+
+        publish_new(args.html.expanduser(), [document(report).encode("utf-8")])
     render = describe_series if args.frames else describe
     print(
         json.dumps(report, indent=2, allow_nan=False) if args.json else render(report, args.limit)

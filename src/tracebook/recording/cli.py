@@ -9,10 +9,11 @@ from pathlib import Path
 
 from ..conformance.model import canonical_event_jsonl_line
 from ._check import check_recording
-from ._files import MAX_MAPPING, expected_events, mapping_file
-from ._input import RecordingError
+from ._files import MAX_MAPPING, _same_recording, expected_events, mapping_file
+from ._input import DigestReader, RecordingError, open_source
 from ._inspect import propose_mapping
 from ._output import publish, verify_trace
+from ._reconcile import reconcile_recording
 from ._source import INPUT_FORMATS
 from ._translate import translate_recording
 
@@ -57,6 +58,7 @@ def add_commands(commands: argparse._SubParsersAction) -> None:
     for name, summary in (
         ("translate", "Convert reviewed commands to canonical replay JSONL."),
         ("check", "Summarize mapped commands and hash the trace without running an engine."),
+        ("reconcile", "Resolve first_seen IDs in a native resting book for a separate diff."),
     ):
         action = actions.add_parser(name, help=summary, description=summary)
         _paths(action)
@@ -64,13 +66,42 @@ def add_commands(commands: argparse._SubParsersAction) -> None:
             "--mapping", required=True, type=Path, help="Reviewed local mapping JSON file."
         )
 
-        if name == "translate":
+        if name == "reconcile":
+            action.add_argument(
+                "book",
+                type=Path,
+                metavar="BOOK",
+                help="Observed native resting orders as JSON, .csv or - for stdin.",
+            )
+            action.add_argument(
+                "--actual-map",
+                type=Path,
+                metavar="JSON",
+                help="Snapshot map for observed columns, units and book layout.",
+            )
+            action.add_argument("--symbol", help="Supply or verify a single observed market.")
+            action.add_argument(
+                "--anonymous-missing-owner",
+                action="store_true",
+                help="Treat missing observed owners or empty CSV owner cells as anonymous.",
+            )
+            action.add_argument(
+                "--expect-source",
+                metavar="SHA256",
+                help="Require the exact bytes pinned by record check --include-source-digest.",
+            )
+        if name in {"translate", "reconcile"}:
             action.add_argument(
                 "--expect-trace",
                 metavar="SHA256",
                 help="Require the trace_sha256 value produced by record check.",
             )
         if name == "check":
+            action.add_argument(
+                "--include-source-digest",
+                action="store_true",
+                help="Also hash exact input bytes for a later reconcile --expect-source check.",
+            )
             action.add_argument(
                 "--expected",
                 type=Path,
@@ -112,10 +143,42 @@ def run(args: argparse.Namespace) -> int:
         return 0
     if args.record_action == "check":
         expected = expected_events(args.input, args.expected)
-        summary = check_recording(
-            source, _read_mapping(args.mapping), input_format=args.input_format, expected=expected
-        )
+        mapping = _read_mapping(args.mapping)
+        if args.include_source_digest:
+            with open_source(source) as stream:
+                raw = DigestReader(stream)
+                summary = check_recording(
+                    raw, mapping, input_format=args.input_format, expected=expected
+                )
+                summary["source_sha256"] = raw.fingerprint()
+        else:
+            summary = check_recording(
+                source, mapping, input_format=args.input_format, expected=expected
+            )
         publish([(json.dumps(summary, indent=2, sort_keys=True) + "\n").encode()], args.output)
+        return 0
+    if args.record_action == "reconcile":
+        stdin_book = args.book == Path("-")
+        if args.input == "-" and stdin_book:
+            raise RecordingError("only one of INPUT and BOOK can come from stdin")
+        if (
+            _same_recording("-", Path(args.input))
+            if stdin_book
+            else _same_recording(args.input, args.book)
+        ):
+            raise RecordingError("BOOK must be independent of the native recording")
+        book = reconcile_recording(
+            source,
+            _read_mapping(args.mapping),
+            sys.stdin.buffer if stdin_book else args.book,
+            input_format=args.input_format,
+            actual_map=_read_mapping(args.actual_map) if args.actual_map else None,
+            symbol=args.symbol,
+            anonymous_missing_owner=args.anonymous_missing_owner,
+            expect_trace=args.expect_trace,
+            expect_source=args.expect_source,
+        )
+        publish([(json.dumps(book, indent=2, allow_nan=False) + "\n").encode()], args.output)
         return 0
     if args.record_action == "translate":
         events = translate_recording(

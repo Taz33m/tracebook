@@ -5,9 +5,9 @@ from __future__ import annotations
 import csv
 import io
 import json
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from decimal import Decimal, InvalidOperation
-from typing import Iterator, Mapping, NoReturn
+from typing import Callable, Iterator, Mapping, NoReturn
 
 from ..conformance.model import BookState
 from .columns import Projection, as_projection, project
@@ -43,9 +43,18 @@ def _required(record: dict, field: str, path: str) -> object:
     return record[field]
 
 
+@dataclass(frozen=True, kw_only=True)
+class _NativeOrders(Projection):
+    """Allow a reviewed recording to resolve typed IDs before snapshot coercion."""
+
+    resolve: Callable[[dict, str], dict]
+
+
 def _order(
     item: object, loc: str, spec: Projection, *, symbol: object = None, side: object = None
 ) -> Row:
+    if isinstance(spec, _NativeOrders) and isinstance(item, dict):
+        item = spec.resolve(item, loc)
     item = project(item, spec.fields, loc, nested=symbol is not None)
     if symbol is None:
         symbol, side = item["symbol"], item["side"]

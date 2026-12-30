@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy"
+ content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>First difference at event 3 · Tracebook</title>
+<style>* { box-sizing: border-box }
+:root {
+  --ink: #20221e;
+  --quiet: #535650;
+  --paper: #f7f7f2;
+  --rule: #cdcec5;
+  --green: #006450;
+  --rust: #ad370e;
+  --mono: ui-monospace, Menlo, Consolas, monospace;
+  background: var(--paper);
+  color: var(--ink);
+  font: 16px/1.5 "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+body { max-width: 60rem; padding: 0 clamp(1rem, 5vw, 3rem); margin: auto }
+.mast, footer {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: .6rem 2rem;
+  justify-content: space-between;
+  padding: 1.2rem 0;
+}
+.mast { border-bottom: 2px solid }
+.mast strong { font-size: 1.3rem; letter-spacing: -.05em }
+footer, .label, .mast span, .metrics dt, caption, h3 {
+  font: 600 .75rem/1.5 var(--mono);
+  color: var(--quiet);
+}
+.label, .metrics dt, .mast span { text-transform: uppercase; letter-spacing: .075em }
+h1, .finding h2 {
+  color: var(--ink);
+  font-size: clamp(2rem, 5vw, 3.8rem);
+  letter-spacing: -.058em;
+  line-height: 1.04;
+  margin: .75rem 0 2rem;
+  text-wrap: balance;
+}
+.finding { padding-top: 1.5rem }
+.bad, .changed { color: var(--rust) }
+.ok { color: var(--green) }
+.finding .label { color: inherit }
+.finding .label::before { content: ""; display: inline-block; background: currentColor; width: .6rem; height: .6rem; margin-right: .6rem }
+h2 { font-size: 1.4rem; letter-spacing: -.035em; line-height: 1.15; margin: 0 0 1rem }
+section, details, footer { margin-top: 2rem; padding-top: 1.3rem; border-top: 1px solid var(--rule) }
+dl, dd { margin: 0 }
+.metrics, .marks { display: flex; padding: 0; list-style: none; flex-wrap: wrap }
+.metrics { border-block: 1px solid var(--rule) }
+.metrics div, .marks li { flex: 1 0 25%; padding: 1rem .5rem 1rem 0 }
+.metrics dd { margin-top: .3rem; font: 500 1.4rem/1.25 var(--mono); letter-spacing: -.05em }
+.marks { margin: 1.5rem 0 .75rem; gap: .25rem }
+.marks li { flex-basis: 18%; border-top: 3px solid; font-size: .92rem; padding-block: .5rem }
+.marks strong { display: block; font-weight: 600; color: var(--ink) }
+.notice { font-weight: 600 }
+.scope dl { display: grid; grid-template-columns: minmax(8rem, 28%) 1fr; gap: .5rem 1rem }
+.scope dt { color: var(--quiet) }
+table { width: 100%; table-layout: fixed; border-collapse: collapse; margin-bottom: 1.5rem }
+caption { padding: .4rem 0; text-align: left; color: var(--ink); font-size: .95rem }
+tr { border-bottom: 1px solid var(--rule) }
+th, td { padding: .6rem 0 .6rem .4rem; vertical-align: top; text-align: right }
+th:first-child { text-align: left; padding-left: 0; width: 26% }
+th { font-size: .9rem; font-weight: 500 }
+thead, .delta { color: var(--quiet) }
+td, .delta, pre { font: .9rem/1.5 var(--mono) }
+.delta { display: block; font-size: .82rem }
+.delta.changed { color: var(--rust) }
+summary { cursor: pointer; font-weight: bold }
+pre { white-space: pre-wrap }
+@media (max-width: 40rem) {
+  .metrics div { flex-basis: 50% }
+  .metrics dd { font-size: 1.2rem }
+  .marks li { flex-basis: 40% }
+  .scope dl { display: block }
+  .scope dt { margin-top: .8rem }
+  th, td, .delta { font-size: clamp(.68rem, 2.6vw, .85rem) }
+}
+@media print {
+  :root { background: white; font-size: 10pt }
+  body { padding: 0; max-width: none }
+  .mast, caption, h2, h3, thead { break-after: avoid }
+  tr, .metrics, .marks, .scope, .finding { break-inside: avoid }
+  details::details-content { content-visibility: visible; display: block }
+}
+</style>
+</head>
+<body>
+<header class="mast"><strong>Tracebook</strong><span>Local comparison</span></header>
+<main><div class="finding bad"><p class="label">Checkpoint comparison</p><h1>First difference at event 3</h1></div><dl class="metrics"><div><dt>Checkpoints</dt><dd>4</dd></div><div><dt>Different</dt><dd>1</dd></div><div><dt>States skipped</dt><dd>0</dd></div><div><dt>Largest gap</dt><dd>0 skipped</dd></div></dl><ol class="marks" aria-label="Selected checkpoints"><li class="ok"><strong>Event 2</strong>Prior match</li><li class="bad"><strong>Event 3</strong>First difference</li><li class="ok"><strong>Event 4</strong>Final match</li></ol><p>Both series end at the requested event index 4.</p><section><h2>Book differences</h2><table><caption>TEST · ASK @ 100</caption><thead><tr><th scope="col">Measure</th><th scope="col">Expected</th><th scope="col">Actual</th></tr></thead><tbody><tr><th scope="row">Remaining</th><td>2</td><td>2<span class="delta">0</span></td></tr><tr><th scope="row">Order count</th><td>2</td><td>2</td></tr><tr><th scope="row">Order 11</th><td>0.666666666667</td><td>0.666666<span class="delta changed">-0.000000666667</span></td></tr><tr><th scope="row">Order 12</th><td>1.333333333333</td><td>1.333334<span class="delta changed">+0.000000666667</span></td></tr></tbody></table></section><section class="scope"><h2>Coverage</h2><dl><dt>Checkpoints by field</dt><dd>4 level totals · 3 orders · 2 relative queue order · 3 owners</dd><dt>Shared orders</dt><dd>5 at the same price and side · 5 owner comparisons</dd><dt>Comparable queues</dt><dd>2 with at least two shared orders</dd><dt>Unchecked</dt><dd>input equivalence, ordered fills, order outcomes, states after the last checkpoint, initial book</dd></dl></section><details><summary>Source fields and units</summary><h3>Actual export</h3><pre>{
+  &quot;fields&quot;: {
+    &quot;order_id&quot;: &quot;client_order_id&quot;,
+    &quot;owner&quot;: &quot;user_id&quot;,
+    &quot;quantity&quot;: &quot;remaining_qty&quot;
+  },
+  &quot;null_rows_empty&quot;: true,
+  &quot;price_unit&quot;: &quot;0.01&quot;,
+  &quot;quantity_unit&quot;: &quot;0.000001&quot;,
+  &quot;rows&quot;: &quot;Orders&quot;,
+  &quot;symbol_field&quot;: &quot;Symbol&quot;
+}</pre></details></main>
+<footer><span>Changes use actual minus expected.</span>
+<span>Only the listed observations were checked.</span></footer>
+</body>
+</html>

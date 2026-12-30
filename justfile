@@ -100,6 +100,7 @@ viewer: viewer-model
 
 viewer-model:
     node --input-type=module --check < viewer/app.js
+    node --check viewer/checkpoints.mjs
     node --test tests/test_viewer_model.cjs
 
 # Recheck a candidate against a control and generate local JSON and Markdown replays.
@@ -156,6 +157,16 @@ cpp-check checkout:
 [positional-arguments]
 recording-check checkout:
     python -m integrations.recording_trials "$1" --mode live
+
+# Compare a fresh binding with the original Go adapter on identical engine sources.
+geseq-check:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    export GOWORK=off
+    (cd integrations/scaffold_go/geseq && go mod download && go mod verify)
+    go mod download -json github.com/Taz33m/orderbook@v0.0.0-20260719230743-c548804a7b38 >/dev/null
+    export TRACEBOOK_TEST_GESEQ=1 TRACEBOOK_TEST_GESEQ_DRAFT=1
+    python -m pytest tests/test_scaffold_go_adoption*.py
 
 # Compile the Java starter and prove two fresh builds using the same three source pins.
 [positional-arguments]

@@ -211,7 +211,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         actual = root / "after.json"
         baseline.write_text("symbol,side,price,quantity\nX,bid,2,0.1\nX,bid,2,0.2\n")
         actual.write_text('{"symbol":"X","bids":[[2,0.3]],"asks":[]}')
-        _run([str(short), "diff", str(baseline), str(actual), "--json"])
+        printable = root / "local report.html"
+        _run([str(short), "diff", str(baseline), str(actual), "--json", "--html", str(printable)])
+        page = printable.read_text(encoding="utf-8")
+        if "@media print" not in page or "Compared observations agree" not in page:
+            raise RuntimeError("missing printable comparison or bundled styles")
         for language, entry in (
             ("node", "engine.mjs"),
             ("cpp", "engine.hpp"),

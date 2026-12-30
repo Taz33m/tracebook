@@ -7,10 +7,12 @@ from dataclasses import dataclass, field, replace
 from itertools import zip_longest
 from typing import Iterable, Iterator
 
+from ..events import MarketEvent
 from .columns import Projection
 from .compare import compare
 from .model import Snapshot
 from .read import decode, parse_document
+from .series_inputs import DeclaredSnapshot, InputCheck
 
 
 def _checkpoint(data: object, spec: Projection, symbol: str | None) -> tuple[str, Snapshot]:
@@ -37,6 +39,7 @@ def read_frames(
     source: str,
     mapping: Projection | None = None,
     symbol: str | None = None,
+    input_digests: bool = False,
 ) -> Iterator[Snapshot]:
     """Decode lazily without ever guessing a checkpoint from the physical line number."""
     spec = mapping or Projection()
@@ -50,7 +53,16 @@ def read_frames(
                 line = line.removeprefix("\ufeff")
             if not line.strip():
                 raise ValueError("blank checkpoint line")
-            kind, book = _checkpoint(decode(line), spec, symbol)
+            data = decode(line)
+            if isinstance(data, dict) and "input_sha256" in data:
+                if not input_digests:
+                    raise ValueError("input_sha256 requires --input-digests or --input-trace")
+                digest = data.pop("input_sha256")
+            elif input_digests:
+                raise ValueError("missing input_sha256 at the top level of the frame")
+            kind, book = _checkpoint(data, spec, symbol)
+            if input_digests:
+                book = DeclaredSnapshot(**vars(book), input_sha256=digest)
             if envelope is not None and kind != envelope:
                 raise ValueError("cannot mix native and protocol frames in one export")
             if book.checkpoint is None or book.checkpoint <= previous:
@@ -107,10 +119,13 @@ def compare_frames(
     depth_only: bool = False,
     levels_per_side: int | None = None,
     expect_last: int | None = None,
+    input_digests: bool = False,
+    input_trace: Iterable[MarketEvent] | None = None,
 ) -> dict:
     """Check every pair, keeping the earliest disagreement even after recovery."""
     if expect_last is not None and (type(expect_last) is not int or expect_last < 0):
         raise ValueError("--expect-last must be a nonnegative integer")
+    inputs = InputCheck(input_trace) if input_digests or input_trace is not None else None
     coverage = _Coverage()
     first_difference: dict | None = None
     previous = None
@@ -130,6 +145,10 @@ def compare_frames(
             )
         if previous is not None and index <= previous:
             raise ValueError(f"checkpoint {position}: event indexes must strictly increase")
+        if inputs is not None:
+            inputs.observe(index, left, right)
+        elif isinstance(left, DeclaredSnapshot) or isinstance(right, DeclaredSnapshot):
+            raise ValueError("enable input_digests to compare frames with input_sha256")
         if previous is None:
             first_index = index
         # Count missing post-event states from event 1 up to the last
@@ -161,7 +180,8 @@ def compare_frames(
         raise ValueError(
             f"--expect-last {expect_last}: both streams ended at event index {previous}"
         )
-    unchecked = ["input_trace", "fills", "outcomes", "after_last_checkpoint"]
+    input_limit = "input_trace" if input_trace is None else "engine_inputs"
+    unchecked = [input_limit, "fills", "outcomes", "after_last_checkpoint"]
     if first_index != 0:
         unchecked.append("initial_state")
     if skipped:
@@ -187,5 +207,7 @@ def compare_frames(
     )
     if expect_last is not None:
         result["expected_last_index"] = expect_last
+    if inputs is not None:
+        result["input_digests"] = inputs.summary(allow_suffix=expect_last is not None)
     coverage.summarize(result, levels_per_side)
     return result
