@@ -137,3 +137,45 @@ def test_editable_template_omits_observations_but_preserves_review_requirements(
     with pytest.raises(RecordingError, match="--operation-field"):
         record("inspect", capture, "--mapping-only")
     assert not capsys.readouterr().out
+
+
+def test_explicit_csv_cli_from_file_and_stdin_round_trips_via_approved_template(
+    tmp_path, monkeypatch, capsys
+):
+    native = tmp_path / "capture.csv"
+    native.write_bytes(b'\xef\xbb\xbfMsgType,Symbol\r\n01,"BTC,USD"\r\n')
+    with pytest.raises(RecordingError, match="invalid JSON"):
+        record("inspect", native)
+    assert record("inspect", native, "--input-format", "csv", "--mapping-only") == 0
+    draft = json.loads(capsys.readouterr().out)
+    assert draft["variants"][0]["value"] == "01"
+    draft["variants"][0]["op"] = "clear"
+    draft["reviewed"] = True
+    mapping = tmp_path / "rules.json"
+    mapping.write_text(json.dumps(draft))
+    events = tmp_path / "orders.jsonl"
+    options = ["--input-format", "csv", "--mapping", mapping]
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(native.read_bytes())))
+    assert record("translate", "-", *options, "--output", events) == 0
+    assert json.loads(events.read_bytes())["symbol"] == "BTC,USD"
+    assert record("check", native, *options, "--expected", events) == 0
+    assert json.loads(capsys.readouterr().out)["expected_trace_checked"] is True
+
+
+def test_no_csv_output_prefix_on_a_truncated_last_record(tmp_path, capsys):
+    native = tmp_path / "capture"
+    native.write_text("op,symbol\nclear,X\nclear")
+    mapping = tmp_path / "reviewed.json"
+    mapping.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "operation_field": "/op",
+                "reviewed": True,
+                "variants": [{"value": "clear", "op": "clear", "fields": {"symbol": "/symbol"}}],
+            }
+        )
+    )
+    with pytest.raises(RecordingError, match="line 3: expected 2 CSV columns"):
+        record("translate", native, "--input-format", "csv", "--mapping", mapping)
+    assert not capsys.readouterr().out
