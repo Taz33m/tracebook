@@ -5,10 +5,14 @@ from __future__ import annotations
 import codecs
 import os
 import sys
+from contextlib import closing, contextmanager
+from dataclasses import dataclass
+from itertools import chain
 from pathlib import Path
+from typing import Generator, Iterable, Iterator
 
 from .._paths import paths_overlap
-from ..events import MarketReplayError, load_market_events
+from ..events import MarketEvent, MarketReplayError, iter_market_events
 from ._input import RecordingError, decode_object, open_source
 
 MAX_MAPPING = 8 * 1024 * 1024
@@ -38,11 +42,34 @@ def _same_recording(source: str, expected: Path) -> bool:
         return False
 
 
-def expected_events(source: str, path: Path | None):
-    if path is not None and _same_recording(source, path):
+@dataclass(frozen=True)
+class _ExpectedFile:
+    path: Path
+
+    def __iter__(self) -> Generator[MarketEvent, None, None]:
+        try:
+            yield from iter_market_events(self.path)
+        except MarketReplayError:
+            raise RecordingError("cannot load --expected as a normalized replay fixture") from None
+
+
+def expected_events(source: str, path: Path | None) -> Iterable[MarketEvent] | None:
+    if path is None:
+        return None
+    if _same_recording(source, path):
         raise RecordingError("--expected must be independent of the native recording")
-    try:
-        expected = load_market_events(path) if path is not None else None
-    except MarketReplayError:
-        raise RecordingError("cannot load --expected as a normalized replay fixture") from None
-    return expected
+    return _ExpectedFile(path)
+
+
+@contextmanager
+def open_expected(
+    expected: Iterable[MarketEvent] | None,
+) -> Iterator[Iterator[MarketEvent] | None]:
+    """Close our files even on mismatch, leaving caller-owned iterators alone."""
+    if isinstance(expected, _ExpectedFile):
+        with closing(expected.__iter__()) as stream:
+            # Reject missing files and invalid first events before waiting on stdin.
+            first = next(stream, None)
+            yield chain((first,), stream) if first is not None else stream
+    else:
+        yield iter(expected) if expected is not None else None
