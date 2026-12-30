@@ -1,9 +1,11 @@
+import json
 import os
 from pathlib import Path
 
 import pytest
 
 from integrations.scaffold_rust import capture
+from integrations.scaffold_rust.build import checked_binary
 from tracebook.conformance.evidence import candidate_snapshot_id, load_evidence_plan
 from tracebook.conformance.model import ConformanceError
 
@@ -91,3 +93,67 @@ def test_changed_capture_stops_before_adapter_generation(tmp_path):
     with pytest.raises(ConformanceError, match="no longer matches"):
         capture.stage_adapter(tmp_path)
     assert not (tmp_path / "adapter").exists()
+
+
+@pytest.fixture
+def compiled(tmp_path):
+    root = tmp_path / "run with spaces"
+    target = root / "cache/cargo"
+    target.mkdir(parents=True)
+    binary = target / "tracebook-adapter"
+    binary.touch()
+
+    def artifact(name, directory, source, executable=None):
+        crate = root / directory
+        return {
+            "reason": "compiler-artifact",
+            "target": {"name": name, "src_path": str(crate / source)},
+            "package_id": "path+" + crate.as_uri() + "#" + name,
+            "manifest_path": str(crate / "Cargo.toml"),
+            "fresh": False,
+            "executable": executable,
+        }
+
+    return (
+        root,
+        target,
+        [
+            artifact("matcher", "candidate", "src/lib.rs"),
+            artifact("tracebook-adapter", "adapter", "src/main.rs", str(binary)),
+        ],
+    )
+
+
+def checked(compiled):
+    root, target, records = compiled
+    return checked_binary(root, target, "\n".join(json.dumps(row) for row in records))
+
+
+@pytest.mark.parametrize("fault", ["cache", "git", "other-run", "manifest", "absent", "duplicate"])
+def test_wrong_cargo_source_cannot_claim_the_plan(compiled, fault):
+    root, _, records = compiled
+    engine = records[0]
+    if fault == "cache":
+        engine["fresh"] = True
+    elif fault == "git":
+        engine["package_id"] = f"git+matcher#{capture.REVISION}"
+    elif fault == "other-run":
+        engine["target"]["src_path"] = str(root.parent / "other/candidate/src/lib.rs")
+    elif fault == "manifest":
+        engine["manifest_path"] = str(root / "Cargo.toml")
+    elif fault == "absent":
+        records.pop(0)
+    else:
+        records.append(engine)
+    with pytest.raises(ConformanceError, match="matcher"):
+        checked(compiled)
+
+
+def test_binary_must_come_from_the_same_build(compiled):
+    root, target, records = compiled
+    assert checked(compiled) == target / "tracebook-adapter"
+    stale = root / "stale"
+    stale.touch()
+    records[1]["executable"] = str(stale)
+    with pytest.raises(ConformanceError, match="outside this build"):
+        checked(compiled)
