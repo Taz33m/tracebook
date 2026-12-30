@@ -127,6 +127,24 @@ reports. The reduced control and candidate reports share a trace hash.
 passing control. This preserves a revision difference, without proving
 causality or global minimality.
 
+To capture both sides for review from a checkout, use a new output directory.
+
+```sh
+tracebook-conformance investigate events.jsonl --output-dir review \
+  --self-trade-policy CANCEL_RESTING --control-cmd ./fixed-adapter \
+  --candidate ./affected-adapter
+```
+
+The command saves normalized input and reduced JSONL files, the paired
+report, an independent rerun receipt, and two fresh JSON and Markdown
+captures. It checks those captures against the reduced reports. The
+candidate budget applies separately to minimization and verification.
+Deletion checks run when the reduced length fits that budget. An absent
+`deletion_audit` means the additional check was skipped. Only use a completed
+directory from a successful command. It can contain sensitive order data.
+Publishing the bundle requires an exclusive directory rename on Linux
+or macOS. A competing output remains untouched.
+
 To check a saved report, supply the original and reduced files and both
 executables from a trusted checkout.
 

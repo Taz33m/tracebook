@@ -194,7 +194,20 @@ tracebook-conformance minimize events.jsonl --self-trade-policy CANCEL_RESTING \
   --output proof.json --candidate ./affected-adapter
 ```
 
-Use a checkout of `main` for this option. Across 60 synthetic cases on
+To export a review directory in one step, use a checkout of `main` with
+both adapter commands locally available.
+
+```sh
+just investigate events.jsonl ./affected-adapter ./fixed-adapter review --self-trade-policy CANCEL_RESTING
+```
+
+Open `review/candidate.json` and `review/control.json` in the
+[viewer](https://taz33m.github.io/tracebook/) or read the Markdown reports
+offline. The command repeats the reduction and checks both captures before
+writing the directory. It includes a copy of the original input. Keep it
+private when working with sensitive traces. [Verification details](docs/conformance.md#compare-against-a-passing-control).
+
+Across 60 synthetic cases on
 four historical changes, 36 separated the builds. Default reduction kept
 30 of those contrasts. Paired reduction kept all 36. The six gains are
 variations of a single failure pattern.
@@ -344,6 +357,14 @@ tracebook-conformance reproduce \
 ```
 
 ## Continuous Integration
+
+For Tracebook development, activate a [development environment](CONTRIBUTING.md)
+and run `just ci`. Actions uses that recipe on Python 3.10–3.13. Additional
+recipes cover the clean package installation (`just check-packages`),
+browser interactions (`just viewer`) and all eight pinned engine builds
+(`just regressions`).
+
+### Check your own engine
 
 This minimal job installs the public PyPI release. It assumes that a faithful
 stdio adapter already exists and can be built in the candidate repository; the

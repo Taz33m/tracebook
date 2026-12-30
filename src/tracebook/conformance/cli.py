@@ -26,6 +26,7 @@ from .evidence import prepare_evidence_workspace, write_evidence_manifest
 from .external import AdapterProtocolError, ExternalProcessAdapterFactory
 from .exit_codes import exit_code_for_artifact
 from .fifo_proof import run_fifo_proof
+from .investigate import investigate
 from .junit import write_junit
 from .minimize import DEFAULT_MINIMIZE_RUNS, minimize_failing_trace
 from .model import (
@@ -149,6 +150,16 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     _add_config_arguments(minimize)
     _add_candidate_arguments(minimize)
+
+    review = commands.add_parser(
+        "investigate", help="Minimize, recheck and export both replays into a new directory."
+    )
+    review.add_argument("events")
+    review.add_argument("--output-dir", required=True)
+    review.add_argument("--control-cmd", required=True)
+    review.add_argument("--max-runs", type=int, default=DEFAULT_MINIMIZE_RUNS)
+    _add_config_arguments(review)
+    _add_candidate_arguments(review)
 
     verify = commands.add_parser(
         "verify-reduction", help="Rebuild and compare a saved paired minimization report."
@@ -485,6 +496,17 @@ def main(argv: Optional[List[str]] = None) -> int:
             _emit_report(suite_report, args.output)
             _emit_junit(suite_report, args.junit_output)
             return exit_code_for_artifact(suite_report)
+        if args.command == "investigate":
+            bundle = investigate(
+                load_market_events(args.events),
+                _config(args),
+                _candidate_factory(args),
+                _control_factory(args),
+                Path(args.output_dir),
+                args.max_runs,
+            )
+            _emit_report(bundle, None)
+            return 0
         if args.command == "verify-reduction":
             verification = verify_reduction(
                 load_market_events(args.original),
