@@ -281,3 +281,60 @@ test("inspect adjacent captured states without inventing an earlier snapshot", a
         await page.evaluate(() => document.body.scrollWidth <= innerWidth),
     );
 });
+
+function sweep(size) {
+    const d = fixed(),
+        f = d.frames.at(-1);
+    f.reference.trades = Array.from({ length: size }, (_, j) => ({
+        ...f.reference.trades[0],
+        buy_order_id: String(j + 1),
+        quantity: "1",
+    }));
+    f.candidate.trades = structuredClone(f.reference.trades);
+    f.event.quantity = size;
+    return d;
+}
+
+test("large sweeps open on the first divergence and every fill is reachable", async (t) => {
+    const page = await viewer(t, 375);
+    const d = sweep(209);
+    d.frames.at(-1).candidate.trades[115].quantity = "0.1";
+    d.failure = {
+        index: 4,
+        path: "$.observation.trades[115].quantity",
+        operational: false,
+        category: "trades",
+    };
+    await upload(page, d);
+    await page.waitForSelector(".first-diff");
+    const selected = page.locator(".first-diff");
+    assert.match(await selected.innerText(), /Fill 116/);
+    assert.ok(
+        await selected.evaluate((row) => {
+            const { top, bottom } = row.getBoundingClientRect();
+            const box = row.parentElement.getBoundingClientRect();
+            return top >= box.top - 1 && bottom <= box.bottom + 1;
+        }),
+    );
+    const prev = page.getByRole("button", { name: "Previous fills" });
+    const next = page.getByRole("button", { name: "Next fills" });
+    while (await prev.isEnabled()) await prev.click();
+    assert.match(await page.innerText(".fill-nav"), /Fills 1–24/);
+    let count = 0;
+    for (;;) {
+        const rows = await page.locator(".pair").allInnerTexts();
+        assert.ok(rows.length <= 24);
+        for (const row of rows)
+            assert.ok(row.startsWith("Fill " + ++count + " "));
+        if (await next.isDisabled()) break;
+        await next.click();
+    }
+    assert.equal(count, 209);
+    await page.getByRole("button", { name: "First difference" }).click();
+    assert.match(await selected.innerText(), /Fill 116/);
+    assert.ok(
+        await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+    );
+    await page.click("#prev");
+    assert.equal(await page.locator(".fill-nav").count(), 0);
+});
