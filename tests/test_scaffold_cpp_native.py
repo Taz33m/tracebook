@@ -468,3 +468,52 @@ def test_linking_a_native_archive_with_spaces_and_no_python_dependency(tmp_path)
     build(root, "-I", lib, "--archive", archive)
     _, error = session(root, HELLO, event("cancel", order_id=5))
     assert "engine result 104" in error["message"]
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "expect"),
+    [
+        ("order_id", 2**64, "order_id"),
+        ("owner", -(2**63) - 1, "owner"),
+        ("timestamp_ns", 2**64, "timestamp_ns"),
+        ("quantity", 1e-13, "off the native lot grid"),
+        ("price", 1e200, "price in ticks"),
+        ("order_type", "IOC", "cannot submit IOC"),
+    ],
+)
+def test_unsupported_input_cannot_become_a_native_rejection(starter, field, value, expect):
+    command = event("new", order_id=1, side="BUY", price=10, quantity=1)
+    command["event"][field] = value
+    _, error = session(starter, HELLO, command)
+    assert error["code"] == "ADAPTER_ERROR"
+    assert expect in error["message"]
+    assert "implement Book" not in error["message"]
+
+
+def test_real_native_decimal_fill_and_limits(liquibook):
+    max_id = 2**64 - 1
+    first = event(
+        "new", order_id=max_id, side="BUY", owner=-(2**63), price=1.125, quantity=0.000003
+    )
+    second = event("new", order_id=2, side="SELL", price=1, quantity=0.000001)
+    second["index"] = 2
+    _, _, observed, state, _ = session(
+        liquibook,
+        dict(HELLO, config={"tick_size": "0.25"}),
+        first,
+        second,
+        {"type": "snapshot", "index": 2},
+        {"type": "finish", "event_count": 2},
+        status=0,
+    )
+    assert observed["trades"] == [
+        dict(symbol="A", buy_order_id=max_id, sell_order_id=2, price="1", quantity="0.000001")
+    ]
+    (bid,) = state["state"]["books"][0]["bids"]
+    assert bid["owner"] == -(2**63)
+    assert bid["remaining_quantity"] == "0.000002"
+    for size, reason in ((1e-7, "lot grid"), (2147.483648, "reduction range")):
+        first["event"]["quantity"] = size
+        _, error = session(liquibook, HELLO, first)
+        assert error["code"] == "ADAPTER_ERROR"
+        assert reason in error["message"]
