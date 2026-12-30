@@ -28,7 +28,9 @@ def columns(value: object) -> dict[str, str]:
         raise ValueError(f"unknown column mapping {sorted(unknown)!r}")
     names = {k: label(v, k) for k, v in value.items()}
     targets = [names.get(k, k) for k in FIELDS]
-    if len(set(targets)) != len(targets):
+    if len(set(targets)) != len(targets) or (
+        "quantity" not in names and "remaining_quantity" in targets
+    ):
         raise ValueError("a source column cannot represent two fields")
     return names
 
@@ -41,8 +43,6 @@ def quantity_column(record: dict, mapping: dict[str, str], loc: str) -> str:
         # amount. Never silently use the submitted size after a partial fill.
         raise ValueError(f"{loc}: map quantity explicitly when remaining_qty is present")
     if "remaining_quantity" in record:
-        if "remaining_quantity" in mapping.values():
-            raise ValueError(f"{loc}: remaining_quantity mapped twice")
         return "remaining_quantity"
     return "quantity"
 
@@ -112,7 +112,7 @@ def projection(value: object) -> Projection:
         raise ValueError("null_rows_empty requires a boolean and a symbol_field")
     if market and not rows:
         raise ValueError("symbol_field requires rows")
-    if rows and rows in {"bids", "asks", "books", "symbol", "Symbol", market}:
+    if rows and rows in {"bids", "asks", "books", "symbol", "Symbol", "price", "side", market}:
         raise ValueError("rows must name a distinct array of flat orders")
     return Projection(
         side_values=_side_values(value["side_values"]) if "side_values" in value else None,
