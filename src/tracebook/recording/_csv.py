@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import csv
 import re
+import unicodedata
 from typing import BinaryIO, Iterator
 
-from ._fields import MAX_FIELDS
+from ._fields import MAX_FIELDS, MAX_PATH, pointer
 from ._input import MAX_LINE, RecordingError, physical_lines
 
 
@@ -72,3 +73,40 @@ def rows(stream: BinaryIO) -> Iterator[tuple[int, list[str]]]:
             raise RecordingError(f"line {start}: invalid CSV: {exc}") from None
         if row:
             yield start, row
+
+
+def _header(names: list[str], number: int) -> None:
+    seen: dict[str, int] = {}
+    for column, name in enumerate(names, 1):
+        if (
+            not name
+            or name.strip() != name
+            or not name.isprintable()
+            or len(pointer(name)) > MAX_PATH
+        ):
+            raise RecordingError(f"line {number}: invalid CSV header at column {column}")
+        canonical = unicodedata.normalize("NFKC", name).casefold()
+        if canonical in seen:
+            raise RecordingError(
+                f"line {number}: duplicate CSV headers in columns {seen[canonical]} and {column}"
+            )
+        seen[canonical] = column
+
+
+def table(stream: BinaryIO) -> Iterator[tuple[int, dict[str, str]]]:
+    reader = rows(stream)
+    header = next(reader, None)
+    if header is None:
+        raise RecordingError("expected a CSV header")
+    number, names = header
+    _header(names, number)
+    seen = False
+    for number, row in reader:
+        if len(row) != len(names):
+            raise RecordingError(
+                f"line {number}: expected {len(names)} CSV columns, found {len(row)}"
+            )
+        seen = True
+        yield number, dict(zip(names, row))
+    if not seen:
+        raise RecordingError("no CSV commands after the header")

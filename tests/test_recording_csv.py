@@ -58,3 +58,33 @@ def test_column_limit_does_not_count_escaped_quotes_or_embedded_delimiters(monke
     assert list(rows(BytesIO(b'A,"""B,,\n,,C"""\n'))) == [(1, ["A", '"B,,\n,,C"'])]
     with pytest.raises(RecordingError, match="line 2: CSV exceeds 2 columns"):
         list(rows(BytesIO(b'A,"one\nsecond",extra')))
+
+
+@pytest.mark.parametrize(
+    ("data", "error"),
+    [
+        ("", "expected a CSV header"),
+        ("\nop,symbol\n", "no CSV commands"),
+        ("op,,id\nC,X,1", "invalid CSV header at column 2"),
+        ("op, id\nC,1", "invalid CSV header at column 2"),
+        ("op,id,id\nC,1,2", "duplicate CSV headers in columns 2 and 3"),
+        ("op,Id,ID\nC,1,2", "duplicate CSV headers"),
+        ("op,ＩＤ,id\nC,1,2", "duplicate CSV headers"),
+        ("op,symbol\nC", "line 2: expected 2 CSV columns, found 1"),
+        ('op,symbol\nC,"T\nY"\nD,Y,1', "line 4: expected 2 CSV columns, found 3"),
+    ],
+)
+def test_csv_shape_errors_precede_projection(data, error):
+    from tracebook.recording._csv import table
+
+    with pytest.raises(RecordingError, match=error):
+        list(table(BytesIO(data.encode())))
+
+
+def test_header_spelling_is_retained_after_uniqueness_checks():
+    from tracebook.recording._csv import table
+
+    data = b'MsgType,"order/id","venue~alias"\r\nA,0012,xyz'
+    assert list(table(BytesIO(data))) == [
+        (2, {"MsgType": "A", "order/id": "0012", "venue~alias": "xyz"})
+    ]
