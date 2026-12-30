@@ -4,13 +4,17 @@ from __future__ import annotations
 
 from collections import Counter
 from decimal import Decimal
-from typing import Any, Iterable
+from itertools import islice
+from typing import Any
 
 from ._fields import label, lookup, split_path, walk
 from ._input import RecordingError, Source, records
 from ._operations import OPERATIONS
 
 MAX_FIELDS = 512
+MAX_VARIANTS = 128
+MAX_VARIANT_FIELDS = 4096
+_SELECTORS = {"action", "event", "eventtype", "kind", "msgtype", "op", "operation", "type"}
 _TYPES = {
     int: "integer",
     Decimal: "number",
@@ -27,14 +31,21 @@ class _Profile:
         self.rows = 0
         self.fields: dict[str, Counter[str]] = {}
 
-    def add(self, items: Iterable[tuple[str, Any]]) -> None:
+    def add(self, items: dict[str, Any], selectors: set[str] | None = None) -> int:
         self.rows += 1
-        for path, value in items:
+        previous = len(self.fields)
+        for path, value in items.items():
             if path not in self.fields:
                 if len(self.fields) >= MAX_FIELDS:
                     raise RecordingError(f"more than {MAX_FIELDS} distinct field paths")
                 self.fields[path] = Counter()
-            self.fields[path][_TYPES[type(value)]] += 1
+            types = self.fields[path]
+            kind = _TYPES[type(value)]
+            if selectors is not None and kind in {"string", "integer"} and kind not in types:
+                if _name(path) in _SELECTORS:
+                    selectors.add(path)
+            types[kind] += 1
+        return len(self.fields) - previous
 
     def observations(self) -> dict[str, Any]:
         return {
@@ -47,10 +58,6 @@ class _Profile:
                 for path, types in sorted(self.fields.items())
             },
         }
-
-
-MAX_VARIANTS = 128
-_SELECTORS = {"action", "event", "eventtype", "kind", "msgtype", "op", "operation", "type"}
 
 
 def _name(path: str) -> str:
@@ -111,11 +118,13 @@ def propose_mapping(source: Source, *, operation_field: str | None = None) -> di
     groups: dict[str | int, _Profile] = {}
     candidates: set[str] = set()
     selector = operation_field
+    variant_fields = 0
     for number, row in records(source):
         try:
-            profile.add(walk(row))
+            # Walk a row once and stop before a wide object can exhaust the field budget.
+            items = dict(islice(walk(row), MAX_FIELDS + 1))
+            profile.add(items, candidates)
             if operation_field is None:
-                candidates.update(path for path in profile.fields if _name(path) in _SELECTORS)
                 if profile.rows == 1 and len(candidates) == 1:
                     selector = next(iter(candidates))
                 if len(candidates) != 1:
@@ -135,7 +144,11 @@ def propose_mapping(source: Source, *, operation_field: str | None = None) -> di
                         f"more than {MAX_VARIANTS} operation codes; check --operation-field"
                     )
                 groups[code] = _Profile()
-            groups[code].add(walk(row))
+            variant_fields += groups[code].add(items)
+            if variant_fields > MAX_VARIANT_FIELDS:
+                raise RecordingError(
+                    f"more than {MAX_VARIANT_FIELDS} variant/field combinations; inspect a smaller sample"
+                )
         except RecordingError as exc:
             raise RecordingError(f"line {number}: {exc}") from None
 

@@ -98,3 +98,19 @@ def test_suggestions_expose_competing_sources_without_assigning_semantics():
     assert amend["observations"]["suggested_op"] is None
     assert amend["fields"]["quantity"] == "/leaves_qty"
     assert all(v["op"] is None and v["quantity_mode"] is None for v in draft["variants"])
+
+
+def test_nested_event_envelope_is_not_itself_an_operation_code():
+    row = b'{"event":{"action":"CLEAR","symbol":"S"}}'
+    draft = propose_mapping(BytesIO(row))
+    assert draft["operation_field"] == "/event/action"
+    assert draft["observations"]["operation_candidates"] == ["/event/action"]
+    assert draft["variants"][0]["fields"] == {"symbol": "/event/symbol"}
+
+
+def test_wide_operation_cross_product_has_a_separate_budget(monkeypatch):
+    from tracebook.recording import _inspect
+
+    monkeypatch.setattr(_inspect, "MAX_VARIANT_FIELDS", 3)
+    with pytest.raises(RecordingError, match="line 3: .*variant/field combinations"):
+        propose_mapping(BytesIO(b'{"op":"A","x":1}\n{"op":"A","x":2}\n{"op":"B","x":3}'))
