@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Iterator
 
@@ -29,8 +30,22 @@ def split_path(path: object) -> tuple[str, ...]:
     return tuple(key.replace("~1", "/").replace("~0", "~") for key in path[1:].split("/"))
 
 
-def csv_column(path: str) -> str:
-    keys = split_path(path)
+@dataclass(frozen=True)
+class FieldPath:
+    """Validated lookup keys scoped to one mapping, with the original diagnostic spelling."""
+
+    text: str
+    keys: tuple[str, ...] = field(init=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "keys", split_path(self.text))
+
+    def __str__(self) -> str:
+        return self.text
+
+
+def csv_column(path: str | FieldPath) -> str:
+    keys = path.keys if isinstance(path, FieldPath) else split_path(path)
     if len(keys) != 1 or not keys[0] or keys[0].strip() != keys[0]:
         raise RecordingError(f"CSV needs a single column at {path}; escape literal / as ~1")
     return keys[0]
@@ -45,9 +60,10 @@ class CSVCell(Enum):
 MISSING = object()
 
 
-def lookup(row: dict[str, Any], path: str, *, optional: bool = False) -> Any:
+def lookup(row: dict[str, Any], path: str | FieldPath, *, optional: bool = False) -> Any:
     value = row
-    for key in split_path(path):
+    keys = path.keys if isinstance(path, FieldPath) else split_path(path)
+    for key in keys:
         if optional and isinstance(value, dict) and key not in value:
             return MISSING
         if not isinstance(value, dict) or key not in value:

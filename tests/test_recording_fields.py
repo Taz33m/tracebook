@@ -22,3 +22,27 @@ def test_discovered_pointers_round_trip_without_aliasing():
 def test_unsafe_or_ambiguous_pointers_fail(path):
     with pytest.raises(RecordingError, match="JSON Pointer"):
         split_path(path)
+
+
+def test_reviewed_pointers_compile_before_reading_and_preserve_escaped_diagnostics(monkeypatch):
+    from io import BytesIO
+
+    from tracebook.recording import _fields, translate_recording
+
+    mapping = {
+        "schema_version": 1,
+        "reviewed": True,
+        "operation_field": "/meta/a~1b",
+        "variants": [{"op": "clear", "value": 1, "fields": {"symbol": "/~0name/"}}],
+    }
+    row = b'{"meta":{"a/b":1},"~name":{"":"X"}}\n'
+    native = BytesIO(row * 3 + b'{"meta":{"a/b":1},"~name":{}}')
+    events = translate_recording(native, mapping)
+
+    def forbid_reparse(_):
+        pytest.fail("reviewed field paths should not be parsed on each row")
+
+    monkeypatch.setattr(_fields, "split_path", forbid_reparse)
+    assert [next(events).symbol for _ in range(3)] == ["X", "X", "X"]
+    with pytest.raises(RecordingError, match=r"line 4: clear.symbol \(/~0name/\): missing"):
+        next(events)
