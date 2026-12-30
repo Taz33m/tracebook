@@ -76,3 +76,28 @@ def test_independent_workloads_activate_every_semantic_control():
     report = measure(held_out, ReferenceEngineAdapter)
     assert not report["binding"]["escaped"]
     assert not report["runtime"]["escaped"]
+
+
+def test_score_extended_checks_without_granting_credit_for_independent_challenges():
+    from integrations.starter_coverage.study import compare_sets
+
+    report = compare_sets(ReferenceEngineAdapter)
+    groups = report["groups"]
+    standard, extended, held_out = (groups[k] for k in ("default", "extended", "holdout"))
+    assert standard["events"] == 30 and extended["events"] == 61
+    assert len(standard["cases"]) == 11 and len(extended["cases"]) == 21
+    assert extended["cases"][:11] == standard["cases"]
+    assert set(held_out["cases"]).isdisjoint(extended["cases"])
+    assert len(report["canonical_trace_sha256"]) == 27
+    assert all(len(v) == 64 for v in report["canonical_trace_sha256"].values())
+    assert len(standard["binding"]["detected"]) == 7
+    assert extended["binding"]["escaped"] == ["three-level-cap"]
+    assert held_out["binding"]["escaped"] == []
+    assert report["evidence"]["three-level-cap"]["depth"]["event"] == 4
+    assert all(group["runtime"]["escaped"] == [] for group in groups.values())
+
+    # Each opt-in case has a distinct witness that would escape if it were dropped.
+    for name in extended["cases"][11:]:
+        assert any(
+            report["evidence"][fault].keys() & set(extended["cases"]) == {name} for fault in BINDING
+        ), name
