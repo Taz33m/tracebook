@@ -131,3 +131,40 @@ def test_late_unknown_id_validation_and_broken_pins_publish_no_partial_book(tmp_
     output.write_bytes(b"untouched")
     assert main([*args, "--output", str(output)]) == 2
     assert output.read_bytes() == b"untouched"
+
+
+def test_unusable_projection_fails_before_reading_the_native_pipe(tmp_path, monkeypatch, capsys):
+    import sys
+    from io import BytesIO
+    from types import SimpleNamespace
+
+    source = BytesIO(COMMANDS.read_bytes())
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(buffer=source))
+    columns = tmp_path / "columns.json"
+    book = tmp_path / "resting.csv"
+    args = ["record", "reconcile", "-", str(book), *RULES]
+    for mapping, diagnostic in [
+        ({"price_keys": True}, "depth only"),
+        ({"rows": "private"}, "require a JSON export"),
+        ({"order_id": "private", "owner": "private"}, "invalid --actual-map"),
+    ]:
+        columns.write_text(json.dumps(mapping))
+        assert main([*args, "--actual-map", str(columns)]) == 2
+        message = capsys.readouterr()
+        assert diagnostic in message.err and "private" not in message.err
+    assert main([*args, "--symbol", " "]) == 2
+    assert "--symbol" in capsys.readouterr().err
+    assert source.tell() == 0
+
+
+def test_invalid_book_encoding_and_absent_client_id_are_actionable(tmp_path, capsys):
+    path = tmp_path / "book.json"
+    args = ["record", "reconcile", str(COMMANDS), str(path), *RULES]
+    for data, diagnostic in [
+        (b'[{"private":"\xff"}]', "invalid UTF-8 in observed book"),
+        (b'[{"symbol":"X","price":5,"side":"buy","quantity":1}]', "missing observed order_id"),
+    ]:
+        path.write_bytes(data)
+        assert main(args) == 2
+        output = capsys.readouterr()
+        assert not output.out and "private" not in output.err and diagnostic in output.err

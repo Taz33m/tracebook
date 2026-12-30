@@ -10,7 +10,7 @@ from ..conformance.model import canonical_event_jsonl_line
 from ..core.order import NO_OWNER
 from ..snapshots.columns import Projection, projection
 from ..snapshots.compare import _priority
-from ..snapshots.model import Snapshot
+from ..snapshots.model import Snapshot, label
 from ..snapshots.numbers import display
 from ..snapshots.read import _NativeOrders, decode, parse_csv, parse_document
 from ._binding import _normalize
@@ -134,8 +134,6 @@ def _observed(
     anonymous_missing_owner: bool = False,
 ) -> Snapshot:
     """Parse one complete native book. Never echo potentially private values from the reader."""
-    if spec.price_keys:
-        raise RecordingError("reconcile requires resting orders with IDs, not price_keys")
     transform = _projection(
         numbering, spec, csv=csv, anonymous_missing_owner=anonymous_missing_owner
     )
@@ -205,6 +203,16 @@ def reconcile_recording(
         raise RecordingError(
             "invalid --actual-map. Check snapshot fields, columns and units"
         ) from None
+    if spec.price_keys:
+        raise RecordingError("--actual-map price_keys supports depth only. Supply resting orders")
+    csv = Path(book).suffix.lower() == ".csv" if isinstance(book, (str, Path)) else None
+    if csv and (spec.book or spec.rows):
+        raise RecordingError("--actual-map book and rows options require a JSON export")
+    if symbol is not None:
+        try:
+            label(symbol, "--symbol")
+        except ValueError as exc:
+            raise RecordingError(str(exc)) from None
     numbering = _numbering(
         source,
         mapping,
@@ -213,15 +221,15 @@ def reconcile_recording(
         expect_source=expect_source,
     )
     with open_source(book) as stream:
+        data = stream.read()
+        if not isinstance(data, bytes):
+            raise RecordingError("expected a binary stream for the observed book")
         try:
-            text = stream.read().decode("utf-8-sig")
+            text = data.decode("utf-8-sig")
         except UnicodeDecodeError:
             raise RecordingError("invalid UTF-8 in observed book") from None
-    csv = (
-        Path(book).suffix.lower() == ".csv"
-        if isinstance(book, (str, Path))
-        else not text.lstrip().startswith(("{", "["))
-    )
+    if csv is None:
+        csv = not text.lstrip().startswith(("{", "["))
     snapshot = _observed(
         text,
         numbering,
