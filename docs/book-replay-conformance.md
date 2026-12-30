@@ -12,7 +12,10 @@ self-trade prevention, trade identity, or candidate order lifecycle.
 ## Profile Semantics
 
 Every JSONL record has an `op` and `symbol`. Numbers are normalized into finite,
-positive, non-exponent decimal strings.
+positive, non-exponent decimal strings. The runner preserves the precision of
+unquoted JSON decimals and rejects duplicate keys, non-finite numbers and
+symbols with invalid Unicode. To bound fixed-point expansion, the absolute
+adjusted exponent of a nonzero price or quantity may be at most 1,000,000.
 
 ### Add
 

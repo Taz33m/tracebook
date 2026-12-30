@@ -21,6 +21,7 @@ from .model import (
     BookReplayObservation,
     BookReplayState,
     EngineMetadata,
+    _decode_json,
 )
 
 _END_OF_STREAM = object()
@@ -179,12 +180,10 @@ class ExternalBookReplayAdapter:
             self._broken = True
             raise BookReplayProtocolError("candidate produced an invalid protocol frame")
         try:
-            message = json.loads(item)
-        except json.JSONDecodeError as exc:
+            message = _decode_json(item)
+        except BookReplayError as exc:
             self._broken = True
-            raise BookReplayProtocolError(
-                f"candidate stdout was not valid JSON: {item.strip()!r}"
-            ) from exc
+            raise BookReplayProtocolError(f"candidate stdout was not valid JSON: {exc}") from exc
         if not isinstance(message, dict):
             self._broken = True
             raise BookReplayProtocolError("candidate protocol frame must be a JSON object")

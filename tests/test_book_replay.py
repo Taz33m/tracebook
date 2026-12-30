@@ -20,6 +20,7 @@ from tracebook.book_replay import (
     EngineMetadata,
     ExternalBookReplayAdapter,
     ReferenceBookReplayAdapter,
+    load_book_replay_events,
     run_book_replay,
     serve_book_replay_stdio,
 )
@@ -529,3 +530,45 @@ def test_inconsistent_adapter_order_count_is_operational():
     assert report.operational_failure
     assert report.divergence.kind == "invalid_order_count"
     assert (report.divergence.reference, report.divergence.candidate) == (1, 0)
+
+
+def test_trace_and_server_preserve_unquoted_decimal_precision(tmp_path):
+    price = "100.000000000000000000000001"
+    raw = (
+        '{"op":"add","symbol":"TEST","order_id":1,"side":"BUY",'
+        '"price":' + price + ',"quantity":1e-350}'
+    )
+    path = tmp_path / "orders.jsonl"
+    path.write_text(raw + "\n")
+    (event,) = load_book_replay_events(str(path))
+    assert event == _event(price=price, quantity="1e-350")
+    hello = dict(type="hello", protocol=PROTOCOL_NAME, protocol_version=PROTOCOL_VERSION)
+    source = io.StringIO(
+        json.dumps(hello)
+        + '\n{"type":"event","index":1,"event":'
+        + raw
+        + '}\n{"type":"snapshot","index":1}\n{"type":"finish","event_count":1}\n'
+    )
+    sink = io.StringIO()
+    assert serve_book_replay_stdio(ReferenceBookReplayAdapter, source, sink) == 0
+    order = json.loads(sink.getvalue().splitlines()[2])["state"]["books"][0]["bids"][0]
+    assert order["price"] == price
+    assert order["quantity"] == event.quantity
+
+
+@pytest.mark.parametrize(
+    "fields,message",
+    [
+        ('"price":1,"price":2', "duplicate JSON key"),
+        ('"price":NaN', "non-finite"),
+        ('"price":1e1000001', "fixed-point limit"),
+        ('"price":"1e-1000001"', "fixed-point limit"),
+        ('"price":1,"symbol":"\\ud800"', "valid UTF-8"),
+    ],
+)
+def test_bad_json_numbers_and_symbols_have_source_locations(tmp_path, fields, message):
+    path = tmp_path / "orders.jsonl"
+    symbol = "" if "symbol" in fields else '"symbol":"TEST",'
+    path.write_text('\n{"op":"probe","quantity":1,"side":"BUY",' + symbol + fields + "}\n")
+    with pytest.raises(BookReplayError, match=f"line 2.*{message}"):
+        load_book_replay_events(str(path))
