@@ -130,3 +130,14 @@ def test_keep_local_capture_metadata_and_translations_out_of_new_commits(tmp_pat
         assert "/mapping.json" in rules and "/native.jsonl" in rules
         if original.exists():
             assert set(original.read_text().splitlines()) <= set(rules)
+
+
+def test_mapping_loader_preserves_decimal_spelling_and_ignores_a_leading_bom(tmp_path):
+    from tracebook.recording._files import mapping_file
+
+    path = tmp_path / "native.json"
+    encoded = b'{"tick":1.2300000000000000001}\r\n'
+    path.write_bytes(b"\xef\xbb\xbf" + encoded)
+    mapping, actual = mapping_file(path)
+    assert str(mapping["tick"]) == "1.2300000000000000001"
+    assert actual == encoded

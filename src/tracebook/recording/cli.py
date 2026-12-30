@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import codecs
 import json
 import os
 import sys
@@ -13,21 +12,16 @@ from .._paths import paths_overlap
 from ..conformance.model import canonical_event_jsonl_line
 from ..events import MarketReplayError, load_market_events
 from ._check import check_recording
-from ._input import RecordingError, decode_object, open_source
+from ._files import MAX_MAPPING, mapping_file
+from ._input import RecordingError
 from ._inspect import propose_mapping
 from ._output import publish
 from ._source import INPUT_FORMATS
 from ._translate import translate_recording
 
-MAX_MAPPING = 8 * 1024 * 1024
-
 
 def _read_mapping(path: Path) -> dict:
-    with open_source(path) as handle:
-        data = handle.read(MAX_MAPPING + 1)
-    if len(data) > MAX_MAPPING:
-        raise RecordingError(f"mapping exceeds {MAX_MAPPING} bytes")
-    return decode_object(data.removeprefix(codecs.BOM_UTF8), "mapping")
+    return mapping_file(path)[0]
 
 
 def _paths(parser: argparse.ArgumentParser) -> None:
