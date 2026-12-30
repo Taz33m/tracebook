@@ -331,3 +331,21 @@ def test_host_receives_actionable_unbound_and_unsupported_errors(project):
             adapter.apply(cases()[0].events[0], 1)
     finally:
         adapter.close()
+
+
+def test_safe_integer_helpers_prevent_number_based_engine_truncation(project):
+    evaluate(
+        project,
+        """
+        import { fromNumber, toNumber } from './integer.mjs';
+        for (const n of [0, 1, -7, Number.MAX_SAFE_INTEGER, Number.MIN_SAFE_INTEGER]) {
+          assert.equal(toNumber(fromNumber(n)), n);
+        }
+        for (const bad of [1.5, true, Infinity, NaN, 2 ** 53, '1', 11n]) {
+          assert.throws(() => fromNumber(bad), /safe integer/);
+        }
+        for (const bad of [9007199254740993n, -9007199254740992n, null, '42', 42]) {
+          assert.throws(() => toNumber(bad));
+        }
+        """,
+    )
