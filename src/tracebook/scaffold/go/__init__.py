@@ -16,6 +16,8 @@ _RESOURCES = (
     "engine_test.go",
     "event.go",
     "event_test.go",
+    "fifo.go",
+    "fifo_test.go",
     "grid.go",
     "grid_test.go",
     "hooks.go",
