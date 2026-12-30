@@ -13,7 +13,7 @@ from tracebook.scaffold.cli import RENDERERS
 BASE = Path(__file__).resolve().parents[1] / "examples/recording/ids"
 MAPPING = BASE / "reviewed.json"
 EXPECTED = BASE / "expected.jsonl"
-TOKENS = (b"c019b003-4c6d-4dcc-9800-6d3e3fdf1edf", b"Desk-A", b"Desk-B")
+TOKENS = (b"c019b003-4c6d-4dcc-9800-6d3e3fdf1edf", b"Desk-A", b"Desk-B", b"0007")
 
 
 @pytest.mark.parametrize("language", sorted(RENDERERS))
