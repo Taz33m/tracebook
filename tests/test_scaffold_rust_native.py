@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from tracebook.conformance import ExternalProcessAdapterFactory, run_conformance
+from tracebook.conformance import BookState, ExternalProcessAdapterFactory, run_conformance
 from tracebook.events import MarketEvent, load_market_events
 from tracebook.scaffold.rust import render
 
@@ -264,3 +264,53 @@ def test_empty_symbols_follow_native_lifecycle(matcher):
     ]
     report = run_conformance(events, ExternalProcessAdapterFactory([str(matcher)]))
     assert report.conformant, report.divergence
+
+
+def snapshots(binary, events, **config):
+    frames = [dict(HELLO, config=config)]
+    for index, event in enumerate(events, 1):
+        frames.append({"type": "event", "index": index, "event": event})
+        frames.append({"type": "snapshot", "index": index})
+    frames.append({"type": "finish", "event_count": len(events)})
+    ready, *pairs, end = session(binary, *frames, expected_exit=0)
+    assert ready["type"] == "ready"
+    assert end == {"type": "complete", "event_count": len(events)}
+    assert len(pairs) == 2 * len(events)
+    result = []
+    for i in range(len(events)):
+        observation, snapshot = pairs[i * 2 : i * 2 + 2]
+        assert observation["type"] == "observation" and snapshot["type"] == "snapshot"
+        state = BookState.from_dict(snapshot["state"])
+        assert observation["index"] == snapshot["index"] == i + 1
+        assert observation["state_hash"] == state.digest()
+        assert observation["resting_order_count"] == state.order_count
+        result.append((observation, state))
+    return result
+
+
+def test_real_snapshots_hash_unicode_and_large_ids_without_cross_symbol_leaks(matcher):
+    order = {
+        "op": "new",
+        "symbol": "銘柄",
+        "order_id": 2**64 - 1,
+        "side": "BUY",
+        "price": 1.015,
+        "quantity": 1e-12,
+        "owner": 2**63 - 1,
+    }
+    results = snapshots(
+        matcher,
+        [
+            order,
+            dict(order, symbol="ABC", side="SELL", owner=-1),
+            dict(order, owner=17),
+            {"op": "clear", "symbol": "ABC"},
+        ],
+    )
+    assert results[2][0]["outcome"]["reason"] == "DUPLICATE_ORDER_ID"
+    abc, remaining = results[-1][1].books
+    assert abc.symbol == "ABC" and not abc.asks
+    assert remaining.symbol == "銘柄"
+    (bid,) = remaining.bids
+    assert (bid.order_id, bid.owner) == (2**64 - 1, 2**63 - 1)
+    assert (bid.price, bid.remaining_quantity) == ("1.01", "0.000000000001")
