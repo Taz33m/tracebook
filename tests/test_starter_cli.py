@@ -34,7 +34,7 @@ def test_python_starter_compiles_and_reports_the_first_unbound_method(tmp_path, 
     py_compile.compile(str(path), doraise=True)
     assert main(["doctor", str(directory), "--json", "--candidate", sys.executable, str(path)]) == 2
     report = json.loads(capsys.readouterr().out)
-    assert report["errors"] == 8 and report["passed"] == 0
+    assert report["errors"] == len(fixtures()) == 11 and report["passed"] == 0
     assert "implement submit" in report["checks"][0]["divergence"]["message"]
 
 
