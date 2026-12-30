@@ -69,6 +69,31 @@ public final class Checks {
         expect(book.snapshot(), List.of(new Limit(31, BUY, 100, 5, -7)));
     }
 
+    private static void checkPriority(Book book) {
+        submit(book, BID, 1);
+        var peer = new Limit(2, BUY, 100, 4, 55);
+        submit(book, peer, 2);
+        expect(book.reduce(31, 1, at(3)), applied());
+        expect(book.snapshot(), List.of(new Limit(31, BUY, 100, 3, -7), peer));
+        expect(book.submit(new Limit(4, SELL, 99, 1, 3), at(4)),
+            applied(new Fill(31, 4, 100, 1)));
+        expect(book.snapshot(), List.of(new Limit(31, BUY, 100, 2, -7), peer));
+
+        expect(book.replace(new Change(31, null, 3L), at(5)), applied());
+        expect(book.submit(new Limit(5, SELL, 90, 7, 2), at(6)),
+            applied(new Fill(2, 5, 100, 4), new Fill(31, 5, 100, 3)));
+        expect(book.snapshot(), List.of());
+    }
+
+    private static void checkCrossing(Book book) {
+        submit(book, BID, 1);
+        submit(book, new Limit(9, SELL, 101, 2, 11), 2);
+        expect(book.replace(new Change(31, 102L, null), at(3)),
+            applied(new Fill(31, 9, 101, 2)));
+        expect(book.replace(new Change(31, 105L, null), at(4)), applied());
+        expect(book.snapshot(), List.of(new Limit(31, BUY, 105, 2, -7)));
+    }
+
     public static void main(String[] args) {
         var checks = new LinkedHashMap<String, Consumer<Book>>();
         checks.put("identity", book -> {
@@ -82,6 +107,8 @@ public final class Checks {
         checks.put("cancel", Checks::checkCancel);
         checks.put("reduce", Checks::checkReduce);
         checks.put("replace", Checks::checkReplace);
+        checks.put("priority", Checks::checkPriority);
+        checks.put("crossing", Checks::checkCrossing);
         checks.put("clear", book -> {
             expect(book.clear(at(1)), applied());
             submit(book, BID, 2);
