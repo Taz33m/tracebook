@@ -1,8 +1,10 @@
 """Exercise the Java starter's build boundary independently of JPype."""
 
 import importlib.util
+import json
 import subprocess
 import sys
+from zipfile import ZipFile
 
 import pytest
 
@@ -39,4 +41,23 @@ def test_invalid_pin_clears_even_an_existing_archive_before_any_compiler_runs(tm
     assert result.returncode == 2 and "full lowercase Git revision" in result.stderr
     assert not adapter.JAR.exists()
     with pytest.raises(RuntimeError, match="missing adapter.jar"):
+        adapter.read_build()
+
+
+def archive(adapter, manifest=None):
+    with ZipFile(adapter.JAR, "w") as jar:
+        jar.writestr(adapter.MANIFEST, manifest if manifest is not None else adapter.manifest())
+        jar.writestr(adapter.RECORD, json.dumps({"inputs": adapter.inputs(), "classes": {}}))
+
+
+def test_changed_jar_class_path_cannot_redirect_the_jvm(tmp_path):
+    adapter = project(tmp_path)
+    lib = tmp_path / "lib"
+    lib.mkdir()
+    (lib / ("with spaces " + "a" * 80 + ".jar")).write_bytes(b"library")
+    archive(adapter)
+    assert adapter.read_build()["inputs"] == adapter.inputs()
+    assert b"%20" in adapter.manifest() and b"\r\n " in adapter.manifest()
+    archive(adapter, b"Manifest-Version: 1.0\r\nClass-Path: ../other.jar\r\n\r\n")
+    with pytest.raises(RuntimeError, match="invalid adapter.jar"):
         adapter.read_build()

@@ -4,15 +4,27 @@ import hashlib
 import json
 import re
 from pathlib import Path
+from urllib.parse import quote
 from zipfile import BadZipFile, ZipFile
 
 ROOT = Path(__file__).resolve().parent
 JAR = ROOT / "adapter.jar"
 RECORD = "META-INF/tracebook.json"
+MANIFEST = "META-INF/MANIFEST.MF"
 
 
 def libraries():
     return sorted((ROOT / "lib").glob("*.jar"))
+
+
+def manifest():
+    # Relative URLs keep the adapter portable together with its lib directory.
+    text = "Manifest-Version: 1.0\r\n"
+    jars = [quote(path.relative_to(ROOT).as_posix()) for path in libraries()]
+    if jars:
+        line = "Class-Path: " + " ".join(jars)
+        text += "\r\n ".join(line[i : i + 70] for i in range(0, len(line), 70)) + "\r\n"
+    return (text + "\r\n").encode("ascii")
 
 
 def inputs():
@@ -34,6 +46,8 @@ def read_build():
             names = archive.namelist()
             if len(set(names)) != len(names):
                 raise ValueError("ambiguous duplicate JAR entries")
+            if archive.read(MANIFEST) != manifest():
+                raise ValueError("JAR manifest does not match the local class path")
             metadata = json.loads(archive.read(RECORD))
             if not isinstance(metadata, dict):
                 raise ValueError("invalid build record")
