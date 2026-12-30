@@ -24,7 +24,13 @@ class EventPrefix:
         return "sha256:" + self._hash.hexdigest()
 
     def append(self, event: MarketEvent) -> None:
-        self._hash.update(canonical_event_jsonl_line(event))
+        try:
+            line = canonical_event_jsonl_line(event)
+        except UnicodeError:
+            raise ValueError(
+                f"input event {self.count + 1} cannot be encoded as canonical UTF-8"
+            ) from None
+        self._hash.update(line)
         self.count += 1
 
 
@@ -70,6 +76,7 @@ class InputCheck:
         if not isinstance(left, DeclaredSnapshot) or not isinstance(right, DeclaredSnapshot):
             raise ValueError(f"event checkpoint {index}: both frames require input_sha256")
         if self._events is not None:
+            first = self._prefix.count + 1
             digest = self._advance(self._events, index)
             wrong = [
                 side
@@ -77,9 +84,10 @@ class InputCheck:
                 if frame.input_sha256 != digest
             ]
             if wrong:
+                window = f"event {index}" if first == index else f"events {first} through {index}"
                 raise ValueError(
                     f"event checkpoint {index}: {' and '.join(wrong)} input_sha256 "
-                    "does not match the --input-trace prefix"
+                    f"mismatch against --input-trace, inspect {window} and the exporter"
                 )
         elif left.input_sha256 != right.input_sha256:
             raise ValueError(

@@ -238,3 +238,58 @@ def test_bad_terminal_event_does_not_produce_a_report_or_echo_raw_input(bad_tail
     out, err = capsys.readouterr()
     assert not out and "--input-trace: invalid normalized replay" in err
     assert "private" not in err
+
+
+def test_rehashed_mismatch_identifies_a_sample_window_and_releases_all_three_files(
+    tmp_path, capsys, monkeypatch
+):
+    from pathlib import Path
+
+    original = _events(tmp_path / "events.jsonl")
+    # Index 2 is the first mismatch, but the next sampled prefix ends at 3.
+    reference = tmp_path / "reference"
+    text = _frames(original, capsys)
+    frames = text.splitlines()
+    reference.write_text(frames[0] + "\n" + frames[2])
+    candidate = tmp_path / "candidate"
+    candidate.write_text(reference.read_text())
+    changed = original.read_bytes().replace(b'"op":"cancel"', b'"op":"cancel","timestamp_ns":1')
+    original.write_bytes(changed)
+    handles = []
+    open_path = Path.open
+
+    def track(path, *args, **kwargs):
+        handle = open_path(path, *args, **kwargs)
+        if path in (original, reference, candidate):
+            handles.append(handle)
+        return handle
+
+    monkeypatch.setattr(Path, "open", track)
+    assert (
+        main(["diff", "--frames", str(reference), str(candidate), "--input-trace", str(original)])
+        == 2
+    )
+    out, err = capsys.readouterr()
+    assert not out and "event checkpoint 3" in err and "inspect events 2 through 3" in err
+    assert len(handles) == 3 and all(handle.closed for handle in handles)
+
+
+def test_invalid_trace_path_fails_before_waiting_on_frame_stdin(tmp_path, capsys, monkeypatch):
+    stream = io.StringIO("unread")
+    monkeypatch.setattr(sys, "stdin", stream)
+    unsupported = tmp_path / "events.bin"
+    unsupported.touch()
+    for invalid in ("-", str(tmp_path), str(tmp_path / "missing.jsonl"), str(unsupported)):
+        assert main(["diff", "--frames", "-", "other", "--input-trace", invalid]) == 2
+        out, err = capsys.readouterr()
+        assert not out and "--input-trace" in err
+    assert stream.tell() == 0 and not stream.closed
+
+
+def test_uncanonicalizable_input_names_the_event_without_echoing_the_symbol(tmp_path, capsys):
+    path = tmp_path / "events.jsonl"
+    path.write_bytes(b'{"op":"clear","symbol":"private\\ud800"}\n')
+    assert main(["snapshot", str(path), "--emit", "frames", "--input-digests"]) == 2
+    out, err = capsys.readouterr()
+    assert not out and "input event 1" in err and "canonical UTF-8" in err
+    assert "private" not in err
