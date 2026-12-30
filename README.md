@@ -73,6 +73,12 @@ ordered fills to catch priority errors when the final books agree.
 differently. Comparing their remaining sizes catches it at event 3.
 Sampling events 2 and 4 misses it.
 
+[**Try orders vs totals ↗**](https://taz33m.github.io/tracebook/checkpoints.html) ·
+[View the printed comparison](https://taz33m.github.io/tracebook/pro-rata.html)
+
+Add `--html comparison.html` to the diff command to save your own
+[offline report](docs/snapshots.md#save-a-comparison-for-review) in a new file.
+
 ## Connect your engine
 
 Choose your language, then generate a project in a new directory.
