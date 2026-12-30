@@ -233,9 +233,10 @@ def propose_mapping(
                 if not header_paths:
                     header_paths = tuple(map(pointer, row))
                 items = dict(zip(header_paths, row.values(), strict=True))
+                profile.rows += 1
             else:
                 items = dict(islice(walk(row, paths=paths), MAX_FIELDS + 1))
-            profile.add(items, None if tabular else candidates)
+                profile.add(items, candidates)
             if tabular and profile.rows == 1:
                 candidates.update(path for path in items if _name(path, tabular) in _SELECTORS)
                 if operation_field is None and len(candidates) != 1:
@@ -281,6 +282,12 @@ def propose_mapping(
         except RecordingError as exc:
             raise RecordingError(f"line {number}: {exc}") from None
 
+    if tabular:
+        # Every accepted CSV row belongs to exactly one group. Sum its shape
+        # once per variant, keeping spelling and calendar hints variant-specific.
+        for group in groups.values():
+            for path, counts in group.fields.items():
+                profile.fields.setdefault(path, Counter()).update(counts)
     return {
         "schema_version": 1,
         "reviewed": False,

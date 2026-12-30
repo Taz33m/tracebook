@@ -142,3 +142,21 @@ def test_opposing_flags_remain_ambiguous():
     assert rule["fields"]["side"] is None
     assert rule["fields"]["order_id"] is None
     assert rule["observations"]["field_candidates"]["side"] == ["/is_buy", "/is_sell"]
+
+
+def test_csv_overall_shape_combines_late_variants_without_promoting_variant_hints():
+    draft = inspect(
+        "action,qty,timestamp\n" + "NEW,1.5,2019-05-23T00:00:01\n" * 300 + "CANCEL,,\nREDUCE,2,\n"
+    )
+    profile = draft["observations"]
+    assert profile["rows"] == 302
+    assert profile["fields"] == {
+        "/action": {"missing": 0, "types": {"string": 302}},
+        "/qty": {"missing": 0, "types": {"string": 301, "empty": 1}},
+        "/timestamp": {"missing": 0, "types": {"string": 300, "empty": 2}},
+    }
+    new, cancel, reduce = [item["observations"]["fields"] for item in draft["variants"]]
+    assert new["/timestamp"]["calendar_text"] == 300
+    assert new["/qty"]["numeric_text"] == {"decimal": 300}
+    assert cancel["/qty"] == {"missing": 0, "types": {"empty": 1}}
+    assert reduce["/qty"]["numeric_text"] == {"integer": 1}
