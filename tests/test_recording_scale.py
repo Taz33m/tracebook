@@ -98,3 +98,53 @@ def test_late_error_control_rejects_a_valid_looking_published_prefix(tmp_path, m
     with pytest.raises(ValueError, match="failed late error control invalid_expected_tail"):
         scale._late_controls({"candidate": tmp_path}, data, [])
     assert data.expected.read_bytes() == original
+
+
+def test_scale_cli_alternates_fresh_copies_and_removes_temporary_inputs(monkeypatch, capsys):
+    from integrations.recording_trials import scale
+
+    monkeypatch.setattr(scale.sys, "platform", "linux")
+    monkeypatch.setattr(scale, "nested", lambda root: nested(root, blocks=1))
+    staged = []
+
+    def sample(tree, args, result):
+        staged.append((tree, result.parent))
+        assert (tree / "tracebook" / "conformance" / "cli.py").is_file()
+        assert not list(tree.rglob("__pycache__"))
+        assert (result.parent / "expected.jsonl").is_file()
+        digest = args[-1] if args[0] == "translate" else "matching"
+        return {}, digest, b""
+
+    monkeypatch.setattr(scale, "_sample", sample)
+    monkeypatch.setattr(scale, "_late_controls", lambda *args: [])
+    args = ["--baseline", str(scale._ROOT), "--case", "nested", "--repeats", "2"]
+    assert scale.main(args) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["workloads"]["nested"]["events"] == 64
+    assert report["repeats"] == 2
+    assert [tree.name for tree, _ in staged] == [
+        "baseline",
+        "candidate",
+        "candidate",
+        "baseline",
+    ] * 4
+    assert all(not tree.exists() and not root.exists() for tree, root in staged)
+
+
+@pytest.mark.parametrize(
+    ("args", "reason"),
+    [
+        ([], "--checkout is required"),
+        (["--case", "nested", "--repeats", "0"], "--repeats must be positive"),
+        (["--case", "nested"], "expected a Tracebook source tree"),
+    ],
+)
+def test_scale_cli_reports_invalid_comparisons_without_publishing_measurements(
+    args, reason, tmp_path, monkeypatch, capsys
+):
+    from integrations.recording_trials import scale
+
+    monkeypatch.setattr(scale.sys, "platform", "linux")
+    assert scale.main(["--baseline", str(tmp_path), *args]) == 2
+    out, err = capsys.readouterr()
+    assert not out and reason in err
