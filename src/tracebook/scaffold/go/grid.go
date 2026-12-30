@@ -128,6 +128,10 @@ var ErrOutputPrecision = errors.New("quantity rounds to zero, increase quantity_
 // mutation. For replace, pass the active order's price and REMAINING lots.
 // The returned quantity is the replacement size, never a delta.
 func (g *Grid) Order(e Event, priorPrice, priorRemaining int64) (int64, int64, error) {
+	return g.order(e, priorPrice, priorRemaining, 1)
+}
+
+func (g *Grid) order(e Event, priorPrice, priorRemaining, minLots int64) (int64, int64, error) {
 	switch e.Op {
 	case "new":
 		priorPrice, priorRemaining = 0, 0
@@ -153,6 +157,9 @@ func (g *Grid) Order(e Event, priorPrice, priorRemaining int64) (int64, int64, e
 		if err != nil {
 			return 0, 0, err
 		}
+	}
+	if size < minLots {
+		return 0, 0, fmt.Errorf("order quantity below minimum of %d native lots", minLots)
 	}
 	if g.Quantity(size) == "0" {
 		return 0, 0, ErrOutputPrecision
