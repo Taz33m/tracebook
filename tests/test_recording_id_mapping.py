@@ -181,3 +181,16 @@ def test_unqualified_uuid_and_conflicting_id_columns_stay_unresolved():
     candidates = variant["observations"]["field_candidates"]
     assert candidates["order_id"] == ["/orderId", "/orderUUID"]
     assert candidates["owner"] == ["/ownerId", "/ownerUUID"]
+
+
+@pytest.mark.parametrize(("field", "value"), [("owner", "private"), ("order_id", 1), ("owner", 2)])
+def test_policy_excludes_constants_in_unobserved_variants_before_numeric_conversion(field, value):
+    rules = _mapping(owner="first_seen", order_id="first_seen")
+    add = rules["variants"][0]
+    alternate = {**add, "value": "other", "fields": {**add["fields"], field: {"constant": value}}}
+    rules["variants"].append(alternate)
+    stream = BytesIO(_row("order", "desk"))
+    with pytest.raises(RecordingError) as exc:
+        translate_recording(stream, rules)
+    assert str(exc.value) == f"variants[2]: fields.{field}: first_seen cannot use a constant"
+    assert stream.tell() == 0
