@@ -78,12 +78,14 @@ def measure_semantic_coverage(
     outcomes: Counter[str] = Counter()
     rejection_reasons: Counter[str] = Counter()
     applied_symbols: set[str] = set()
+    paired_symbols: set[str] = set()
     trade_events = 0
     trade_count = 0
     partial_fill_events = 0
     queue_priority_probes = 0
 
     for events in traces:
+        trace_symbols: set[str] = set()
         reference = ReferenceEngineAdapter(config)
         try:
             for index, event in enumerate(events, 1):
@@ -94,7 +96,7 @@ def measure_semantic_coverage(
                 outcomes[observation.outcome.status] += 1
                 if observation.outcome.status == "applied":
                     applied_operations[event.op] += 1
-                    applied_symbols.add(event.symbol)
+                    trace_symbols.add(event.symbol)
                     if event.op == "new":
                         applied_order_types[event.order_type.name] += 1
                 elif observation.outcome.reason is not None:
@@ -115,6 +117,11 @@ def measure_semantic_coverage(
                     }
                     if active_ids & traded_ids:
                         partial_fill_events += 1
+            # A fresh candidate handles each trace. Two single-symbol runs
+            # cannot demonstrate that one instance handled both books.
+            applied_symbols.update(trace_symbols)
+            if len(trace_symbols) >= 2:
+                paired_symbols.update(trace_symbols)
             queue_priority_probes += sum(
                 1
                 for end_index in range(4, len(events) + 1)
@@ -134,7 +141,7 @@ def measure_semantic_coverage(
         "book-clear": applied_operations["clear"],
         "duplicate-active-order-id": rejection_reasons["DUPLICATE_ORDER_ID"],
         "inactive-lifecycle-request": rejection_reasons["ORDER_NOT_ACTIVE"],
-        "multiple-symbols": len(applied_symbols) if len(applied_symbols) >= 2 else 0,
+        "multiple-symbols": len(paired_symbols),
         "market-orders": applied_order_types["MARKET"],
         "immediate-or-cancel": applied_order_types["IOC"],
         "fill-or-kill": applied_order_types["FOK"],
