@@ -51,3 +51,15 @@ def test_fok_rejection_with_same_book_and_empty_fills(tmp_path, capsys):
     a.write_text('[{"status":"rejected"}]')
     assert main(args) == 2
     assert "reason" in capsys.readouterr().err
+
+
+def test_market_constraint_includes_optional_execution_evidence(tmp_path, capsys):
+    book = tmp_path / "book.json"
+    fills = tmp_path / "fills.json"
+    book.write_text('{"bids":[],"asks":[]}')
+    fills.write_text('[{"symbol":"Y","price":1,"quantity":1,"buy_order_id":1,"sell_order_id":2}]')
+    args = ["diff", str(book), str(book), "--fills", str(fills), str(fills), "--symbol"]
+    assert main([*args, "X"]) == 2
+    error = capsys.readouterr()
+    assert "fills.json" in error.err and "[0].symbol" in error.err and not error.out
+    assert main([*args, "Y"]) == 0

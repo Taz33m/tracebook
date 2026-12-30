@@ -29,7 +29,7 @@ def _outcome(item: dict, loc: str) -> dict:
     return dict(status=result.status, reason=result.reason)
 
 
-def _load(path: Path, kind: str) -> list[dict]:
+def _load(path: Path, kind: str, symbol: str | None) -> list[dict]:
     try:
         items = decode(path.read_text(encoding="utf-8-sig"))
         if not isinstance(items, list):
@@ -39,16 +39,21 @@ def _load(path: Path, kind: str) -> list[dict]:
             if not isinstance(item, dict):
                 raise ValueError(f"[{num}]: expected an object")
             parse = _fill if kind == "fills" else _outcome
-            rows.append(parse(item, f"[{num}]"))
+            parsed = parse(item, f"[{num}]")
+            if kind == "fills" and symbol is not None and parsed["symbol"] != symbol:
+                raise ValueError(f"[{num}].symbol: expected --symbol {symbol!r}")
+            rows.append(parsed)
         return rows
     except ValueError as exc:
         raise ValueError(f"{path}: {exc}") from exc
 
 
-def with_log(report: dict, kind: str, expected: Path, actual: Path) -> dict:
+def with_log(
+    report: dict, kind: str, expected: Path, actual: Path, *, symbol: str | None = None
+) -> dict:
     if kind not in ("fills", "outcomes"):
         raise ValueError("expected fills or outcomes")
-    left, right = _load(expected, kind), _load(actual, kind)
+    left, right = _load(expected, kind, symbol), _load(actual, kind, symbol)
     for side, path, rows in (("expected", expected, left), ("actual", actual, right)):
         stop = report.get("checkpoint", {}).get(side)
         if stop is None:
