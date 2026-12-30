@@ -5,7 +5,8 @@ import json
 import re
 from pathlib import Path
 from urllib.parse import quote
-from zipfile import BadZipFile, ZipFile
+from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile
+from zlib import error as CompressionError
 
 ROOT = Path(__file__).resolve().parent
 JAR = ROOT / "adapter.jar"
@@ -46,6 +47,9 @@ def read_build():
             names = archive.namelist()
             if len(set(names)) != len(names):
                 raise ValueError("ambiguous duplicate JAR entries")
+            if any(entry.compress_type not in (ZIP_STORED, ZIP_DEFLATED)
+                   for entry in archive.infolist()):
+                raise ValueError("unsupported JAR compression")
             if archive.read(MANIFEST) != manifest():
                 raise ValueError("JAR manifest does not match the local class path")
             metadata = json.loads(archive.read(RECORD))
@@ -63,7 +67,10 @@ def read_build():
             }
             if actual != metadata["classes"]:
                 raise ValueError("compiled classes changed")
-    except (BadZipFile, KeyError, TypeError, ValueError) as error:
+    except (
+        BadZipFile, CompressionError, EOFError, KeyError, OSError,
+        NotImplementedError, RuntimeError, TypeError, ValueError,
+    ) as error:
         raise RuntimeError("invalid adapter.jar, rerun python build.py") from error
     if metadata.get("inputs") != inputs():
         raise RuntimeError("Java adapter inputs changed, rerun python build.py")

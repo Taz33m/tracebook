@@ -61,3 +61,26 @@ def test_changed_jar_class_path_cannot_redirect_the_jvm(tmp_path):
     archive(adapter, b"Manifest-Version: 1.0\r\nClass-Path: ../other.jar\r\n\r\n")
     with pytest.raises(RuntimeError, match="invalid adapter.jar"):
         adapter.read_build()
+
+
+def test_unsupported_zip_method_reports_invalid_artifact(tmp_path):
+    adapter = project(tmp_path)
+    archive(adapter)
+    data = bytearray(adapter.JAR.read_bytes())
+    for marker, offset in [(b"PK\x03\x04", 8), (b"PK\x01\x02", 10)]:
+        data[data.index(marker) + offset] = 253
+    adapter.JAR.write_bytes(data)
+    with pytest.raises(RuntimeError, match="invalid adapter.jar, rerun python build.py"):
+        adapter.read_build()
+
+
+def test_zip_reader_failure_has_the_same_rebuild_hint(tmp_path, monkeypatch):
+    adapter = project(tmp_path)
+    archive(adapter)
+
+    def unsupported(*args):
+        raise NotImplementedError("unsupported compression")
+
+    monkeypatch.setattr(ZipFile, "read", unsupported)
+    with pytest.raises(RuntimeError, match="invalid adapter.jar, rerun python build.py"):
+        adapter.read_build()
