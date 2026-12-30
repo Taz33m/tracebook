@@ -85,11 +85,11 @@ deliberately wrong mapping. The artifact omits the command rows.
 ```bash
 work=$(mktemp -d)
 capture="$upstream/data/historic_orders/orders-ana-2019-5-23.csv"
-tracebook-conformance record inspect "$capture" --input-format csv-semicolon \\
+tracebook-conformance record inspect "$capture" --input-format csv-semicolon \
   --operation-field /ordtype --output "$work/draft.json"
-python -m integrations.recording_trials "$upstream" --session ana --mode mapping \\
+python -m integrations.recording_trials "$upstream" --session ana --mode mapping \
   > "$work/reviewed.json"
-tracebook-conformance record check "$capture" --input-format csv-semicolon \\
+tracebook-conformance record check "$capture" --input-format csv-semicolon \
   --mapping "$work/reviewed.json"
 ```
 
