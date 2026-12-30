@@ -170,6 +170,7 @@ def compare_frames(
         ),
         unchecked=unchecked,
         schema_version=1,
+        depth_only=depth_only,
         matches=different == 0,
         checkpoints=position,
         different_checkpoints=different,

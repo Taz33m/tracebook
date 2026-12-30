@@ -67,3 +67,37 @@ def test_series_does_not_silently_ignore_log_requests_or_share_stdin(capsys):
         assert main(["diff", "--frames", "a", "b", flag, "c", "d"]) == 2
         out = capsys.readouterr()
         assert "--frames" in out.err and flag in out.err and not out.out
+
+
+def test_differentiate_report_limit_from_per_checkpoint_depth_limit(tmp_path, capsys):
+    a, b = tmp_path / "baseline", tmp_path / "candidate"
+
+    def sample(i, qty):
+        book = dict(bids=[[3, qty], [5, 1]], asks=[[8, 1], [10, qty]])
+        return json.dumps(dict(index=i, book=book)) + "\n"
+
+    a.write_text(sample(1, 2) + sample(2, 3))
+    b.write_text(sample(1, 4) + sample(2, 3))
+    args = ["diff", "--frames", str(a), str(b), "--symbol", "TEST", "--limit", "1"]
+    assert main(args) == 1
+    out = capsys.readouterr().out
+    assert "TEST BID @ 3" in out and "TEST ASK" not in out and "1 more changed" in out
+    assert main([*args, "--json"]) == 1
+    full = json.loads(capsys.readouterr().out)
+    assert full["symbol"] == "TEST" and full["depth_only"] is False
+    assert len(full["first_difference"]["report"]["differences"]) == 2
+
+    args.extend(["--levels-per-side", "1", "--depth-only"])
+    assert main(args) == 0
+    out = capsys.readouterr().out
+    assert "Price-level totals only" in out and "Requested symbol  TEST" in out
+    assert "Omitted levels  expected 4, actual 4" in out
+    assert main([*args, "--json"]) == 0
+    limited = json.loads(capsys.readouterr().out)
+    assert limited["depth_only"] and "deeper_levels" in limited["unchecked"]
+    assert limited["scope"]["expected_omitted_levels"] == 4
+
+    b.write_text(sample(1, 4) + sample(2, 0))
+    assert main(args) == 2
+    error = capsys.readouterr()
+    assert "candidate: line 2:" in error.err and not error.out
