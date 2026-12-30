@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from contextlib import ExitStack
+from contextlib import ExitStack, closing
 from pathlib import Path
 from typing import Iterator
 
@@ -15,6 +15,7 @@ from .logs import with_log
 from .model import Snapshot
 from .read import decode, parse_csv, parse_json
 from .series import compare_frames, read_frames
+from .series_trace import input_events
 
 
 def register(commands) -> None:
@@ -28,6 +29,13 @@ def register(commands) -> None:
         "--input-digests",
         action="store_true",
         help="With --frames, require matching input_sha256 declarations at every checkpoint.",
+    )
+    parser.add_argument(
+        "--input-trace",
+        type=Path,
+        metavar="EVENTS",
+        help="With --frames, rehash normalized events against both input_sha256 declarations. "
+        "Use --expect-last for an intentional prefix.",
     )
     parser.add_argument(
         "--expect-last",
@@ -209,7 +217,15 @@ def describe_series(report: dict, limit: int | None = None) -> str:
         guard = f" (verified --expect-last {report['expected_last_index']})"
     lines.append(f"Last checkpoint {report['last_index']} {result}{guard}")
     if inputs := report.get("input_digests"):
-        lines.append("Input digests  Matched exporter declarations only. No trace was rehashed.")
+        if inputs["mode"] == "rehashed":
+            lines.append(
+                f"Input digests  Rehashed {inputs['hashed_events']} of {inputs['trace_events']} "
+                "supplied events. Engine delivery unverified."
+            )
+        else:
+            lines.append(
+                "Input digests  Matched exporter declarations only. No trace was rehashed."
+            )
         lines.append(f"Input prefix at event {report['last_index']}  {inputs['last_sha256']}")
     sample = report["sampling"]
     lines.append(
@@ -250,6 +266,11 @@ def describe(report: dict, limit: int | None = None) -> str:
 
 def _compare_series(args, expected_map: Projection | None, actual_map: Projection | None) -> dict:
     with ExitStack() as files:
+        trace = None
+        if args.input_trace is not None:
+            trace = files.enter_context(
+                closing(input_events(args.input_trace, args.expected, args.actual))
+            )
 
         def stream(path: Path, spec: Projection | None) -> Iterator[Snapshot]:
             source = (
@@ -262,7 +283,7 @@ def _compare_series(args, expected_map: Projection | None, actual_map: Projectio
                 source=str(path),
                 mapping=spec,
                 symbol=args.symbol,
-                input_digests=args.input_digests,
+                input_digests=args.input_digests or trace is not None,
             )
 
         return compare_frames(
@@ -272,6 +293,7 @@ def _compare_series(args, expected_map: Projection | None, actual_map: Projectio
             levels_per_side=args.levels_per_side,
             expect_last=args.expect_last,
             input_digests=args.input_digests,
+            input_trace=trace,
         )
 
 
@@ -284,6 +306,8 @@ def run(args: argparse.Namespace) -> int:
         raise ValueError("--levels-per-side must be a positive integer")
     if args.expected == args.actual == Path("-"):
         raise ValueError("only one book can come from stdin")
+    if args.input_trace is not None and not args.frames:
+        raise ValueError("--input-trace requires --frames")
     if args.input_digests and not args.frames:
         raise ValueError("--input-digests requires --frames")
     if args.expect_last is not None and not args.frames:

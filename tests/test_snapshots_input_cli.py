@@ -93,3 +93,69 @@ def test_mixed_or_incomplete_declarations_never_fall_back_to_plain_comparison(tm
     assert "--input-digests" in capsys.readouterr().err
     assert main(["diff", str(expected), str(actual), "--input-digests"]) == 2
     assert "--input-digests requires --frames" in capsys.readouterr().err
+
+
+def test_trace_rehashes_canonical_events_across_different_file_representations(tmp_path, capsys):
+    trace = _events(tmp_path / "native.jsonl")
+    independent = tmp_path / "independent.csv"
+    independent.write_text(
+        "symbol,op,order_id,side,price,quantity,owner\n"
+        "TEST,submit,11,sell,100.00,1.000,1\nTEST,cancel,11,,,,-1\nTEST,clear,,,,,-1\n",
+        encoding="utf-8-sig",
+    )
+    series = tmp_path / "frames"
+    series.write_text(_frames(trace, capsys, "--initial", "--every", "2"))
+    args = ["diff", "--frames", str(series), str(series), "--input-trace", str(independent)]
+    assert main(args) == 0
+    text = capsys.readouterr().out
+    assert "Rehashed 3 of 3 supplied events" in text
+    assert "Engine delivery unverified" in text and "Unchecked  engine_inputs" in text
+    assert main([*args, "--input-digests", "--json"]) == 0
+    out = capsys.readouterr().out
+    assert str(tmp_path) not in out
+    report = json.loads(out)
+    assert report["input_digests"] == dict(
+        mode="rehashed",
+        checkpoints=3,
+        last_sha256=trace_sha256(load_market_events(trace)),
+        hashed_events=3,
+        trace_events=3,
+    )
+    assert "engine_inputs" in report["unchecked"] and "unsampled_events" in report["unchecked"]
+
+
+def test_both_exporters_claim_the_wrong_inputs_at_the_same_index(tmp_path, capsys):
+    trace = _events(tmp_path / "events.jsonl")
+    a, b = tmp_path / "a", tmp_path / "b"
+    text = _frames(trace, capsys, "--every", "3")
+    a.write_text(text)
+    b.write_text(text)
+    trace.write_text(trace.read_text().replace('"owner":1', '"owner":3'))
+    args = ["diff", "--frames", str(a), str(b)]
+    assert main([*args, "--input-digests"]) == 0
+    capsys.readouterr()
+    assert main([*args, "--input-trace", str(trace), "--json"]) == 2
+    out, err = capsys.readouterr()
+    assert not out and "checkpoint 3: expected and actual input_sha256" in err
+    assert main(["diff", str(a), str(b), "--input-trace", str(trace)]) == 2
+    assert "--input-trace requires --frames" in capsys.readouterr().err
+
+
+def test_guard_rejects_a_trace_file_alias_even_through_stdin_or_a_hard_link(
+    tmp_path, capsys, monkeypatch
+):
+    trace = _events(tmp_path / "trace.jsonl")
+    path = tmp_path / "frames"
+    path.write_text(_frames(trace, capsys))
+    alias = tmp_path / "alias"
+    alias.hardlink_to(trace)
+    with trace.open() as redirected:
+        monkeypatch.setattr(sys, "stdin", redirected)
+        for frame in (trace, alias, "-"):
+            args = ["diff", "--frames", str(frame), str(path), "--input-trace", str(trace)]
+            assert main(args) == 2
+            out, err = capsys.readouterr()
+            assert not out and "separate from both frame streams" in err
+        assert not redirected.closed and redirected.tell() == 0
+    monkeypatch.setattr(sys, "stdin", io.StringIO(path.read_text()))
+    assert main(["diff", "--frames", str(path), "-", "--input-trace", str(trace)]) == 0
