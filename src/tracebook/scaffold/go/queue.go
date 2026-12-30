@@ -65,10 +65,14 @@ func (q *Queue) appendOrder(o QueueOrder) error {
 	if *total > math.MaxInt64-o.Remaining {
 		return fmt.Errorf("native %s quantity exceeds int64 lots", o.Side)
 	}
+	remaining := q.grid.Quantity(o.Remaining)
+	if remaining == "0" {
+		return ErrOutputPrecision
+	}
 	if q.lastTicks != o.Ticks {
 		q.lastTicks, q.price = o.Ticks, q.grid.Price(o.Ticks)
 	}
-	*side = append(*side, Limit(o.SourceID, o.Owner, q.price, q.grid.Quantity(o.Remaining)))
+	*side = append(*side, Limit(o.SourceID, o.Owner, q.price, remaining))
 	*total += o.Remaining
 	q.orders[o.SourceID], q.sources[o.NativeID] = o, o.SourceID
 	return nil
