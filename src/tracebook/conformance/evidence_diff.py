@@ -10,6 +10,7 @@ from .evidence import (
     PLAN_FILENAME,
     _StoppedRun,
     _check_saved_manifest,
+    _reference_workload,
     _required_text,
     _sha256_id,
     _verify_loaded_plan,
@@ -100,7 +101,24 @@ def source_changes(baseline: Capture, candidate: Capture) -> list[dict]:
 def _summary(capture: Capture) -> dict:
     qualification = capture.qualification
     first = qualification["suite"]["report"]["cases"][0]["report"]
+    campaign = qualification["campaign"]
+    failure = campaign["failure"]
+    relative = f"runs/{capture.failed_run or 'run-1'}/qualification"
     return {
+        "qualification_file": f"{relative}/qualification.json",
+        "reproducer": (
+            {
+                "file": f"{relative}/reduced.jsonl",
+                "events": failure["minimized_event_count"],
+                "sha256": failure["minimized_trace_sha256"],
+                "failure_id": failure["failure_id"],
+                "failure_class": failure["failure_class"],
+            }
+            if failure
+            else None
+        ),
+        "generated_traces": campaign["completed_traces"],
+        "compared_events": campaign["semantic_coverage"]["compared_events"],
         "status": "verified" if capture.manifest else "recorded-failure",
         "failed_run": capture.failed_run,
         "plan_id": capture.plan["plan_id"],
@@ -169,6 +187,47 @@ def _fixed_comparisons(left: dict, right: dict) -> list[dict]:
     return rows
 
 
+def _generated_comparisons(baseline: dict, candidate: dict) -> list[dict]:
+    """Index the whole requested workload, preserving missing observations on either side."""
+    left = {trace["index"]: trace for trace in baseline["traces"]}
+    right = {trace["index"]: trace for trace in candidate["traces"]}
+    rows = []
+    for expected in _reference_workload()["campaign"]["traces"]:
+        index = expected["index"]
+        comparison = _comparison(left.get(index), right.get(index))
+        rows.append(
+            {
+                "index": index,
+                "seed": expected["seed"],
+                "trace_sha256": expected["trace_sha256"],
+                "event_count": expected["event_count"],
+                **comparison,
+            }
+        )
+    return rows
+
+
+def _coverage(rows: list[dict], before: dict, after: dict) -> dict:
+    left = before["semantic_coverage"]
+    right = after["semantic_coverage"]
+    shared = sum(
+        min(row["baseline"]["compared_events"], row["candidate"]["compared_events"]) for row in rows
+    )
+    return {
+        "basis": left["basis"],
+        "shared_events": shared,
+        "same_prefix": shared == left["compared_events"] == right["compared_events"],
+        "capabilities": [
+            {
+                "name": name,
+                "baseline": left["evidence"][name],
+                "candidate": right["evidence"][name],
+            }
+            for name in left["expected_capabilities"]
+        ],
+    }
+
+
 def compare_captures(baseline: Capture, candidate: Capture) -> dict:
     """Separate source and identity changes from observed workload differences."""
     if baseline.root.samefile(candidate.root):
@@ -187,6 +246,12 @@ def compare_captures(baseline: Capture, candidate: Capture) -> dict:
         warnings.append("Both revisions have identical captured source.")
     if left["reference_version"] != right["reference_version"]:
         warnings.append("The captures used different reference versions.")
+    before_campaign = baseline.qualification["campaign"]
+    after_campaign = candidate.qualification["campaign"]
+    generated = _generated_comparisons(before_campaign, after_campaign)
+    coverage = _coverage(generated, before_campaign, after_campaign)
+    if not coverage["same_prefix"]:
+        warnings.append("Coverage counts describe different lengths of the same workload.")
     code = max(exit_code_for_artifact(c.qualification) for c in (baseline, candidate))
     if code:
         warnings.append("Stopped runs provide recorded diagnostics only. The pair did not verify.")
@@ -194,6 +259,8 @@ def compare_captures(baseline: Capture, candidate: Capture) -> dict:
         "schema_version": 1,
         "exit_code": code,
         "both_verified": code == 0,
+        "generated_traces": generated,
+        "coverage": coverage,
         "fixed_cases": _fixed_comparisons(baseline.qualification, candidate.qualification),
         "artifact_type": "tracebook.conformance.evidence-diff",
         "baseline": left,
