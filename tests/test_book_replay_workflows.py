@@ -200,3 +200,30 @@ def test_inspection_localizes_first_capability_events_without_counting_future_ev
         assert set(reached["semantic_coverage"]["capabilities"]) == set(
             reached["first_coverage_events"]
         )
+
+
+def test_revision_file_diagnostic_identifies_the_failing_control(tmp_path, capsys, monkeypatch):
+    from tests.fixtures.faulty_book_replay_adapter import FaultyBookReplayAdapter
+    from tracebook.book_replay import ReferenceBookReplayAdapter, cli
+
+    monkeypatch.setattr(cli, "_control_factory", lambda args: FaultyBookReplayAdapter)
+    monkeypatch.setattr(cli, "_candidate_factory", lambda args: ReferenceBookReplayAdapter)
+    assert main(["sample", str(tmp_path)]) == 0
+    assert (
+        main(
+            [
+                "run",
+                str(tmp_path / f"{PROFILE_NAME}.jsonl"),
+                "--control-cmd",
+                "old",
+                "--candidate-cmd",
+                "new",
+                "--output",
+                str(tmp_path / "report"),
+            ]
+        )
+        == 0
+    )
+    messages = capsys.readouterr().err
+    assert "Revision verdict resolved" in messages
+    assert "Control" in messages and "event 3" in messages

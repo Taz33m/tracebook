@@ -1,0 +1,66 @@
+"""Compare two mirror revisions against the same reference trace."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Iterable
+
+from .compare import BookReplayReport, run_book_replay
+from .minimize import same_book_replay_failure
+from .model import ARTIFACT_SCHEMA_VERSION, BookReplayEvent
+from .protocol import BookReplayAdapterFactory
+
+
+@dataclass(frozen=True)
+class BookReplayRevisionComparison:
+    control: BookReplayReport
+    candidate: BookReplayReport
+
+    @property
+    def verdict(self) -> str:
+        if self.control.operational_failure or self.candidate.operational_failure:
+            return "operational_failure"
+        if self.control.conformant:
+            return "both_conform" if self.candidate.conformant else "regression"
+        if self.candidate.conformant:
+            return "resolved"
+        if (
+            self.control.compared_events == self.candidate.compared_events
+            and same_book_replay_failure(self.control, self.candidate)
+        ):
+            return "same_failure"
+        return "different_failure"
+
+    @property
+    def exit_code(self) -> int:
+        if self.verdict == "operational_failure":
+            return 2
+        return 0 if self.candidate.conformant else 1
+
+    def to_dict(self) -> dict:
+        return {
+            "artifact_type": "tracebook.book-replay.comparison",
+            "schema_version": ARTIFACT_SCHEMA_VERSION,
+            "verdict": self.verdict,
+            "control_report": self.control.to_dict(),
+            "candidate_report": self.candidate.to_dict(),
+        }
+
+
+def compare_book_replay_revisions(
+    events: Iterable[BookReplayEvent],
+    control_factory: BookReplayAdapterFactory,
+    candidate_factory: BookReplayAdapterFactory,
+    *,
+    trace_name: str | None = None,
+    verify_snapshots: bool = False,
+) -> BookReplayRevisionComparison:
+    """Start independent sessions and retain both first-divergence reports."""
+    trace = tuple(events)
+
+    def compare(factory: BookReplayAdapterFactory) -> BookReplayReport:
+        return run_book_replay(
+            trace, factory, trace_name=trace_name, verify_snapshots=verify_snapshots
+        )
+
+    return BookReplayRevisionComparison(compare(control_factory), compare(candidate_factory))
