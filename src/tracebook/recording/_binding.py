@@ -78,6 +78,13 @@ def _normalize(field: str, value: Any) -> Any:
         if isinstance(value, str) and _INTEGER.fullmatch(value):
             value = int(value)
         if type(value) is not int:
+            if (
+                field == "timestamp_ns"
+                and isinstance(value, str)
+                and len(value) >= 19
+                and value[4] == "-"
+            ):
+                raise RecordingError("calendar timestamp requires a reviewed elapsed_since origin")
             raise RecordingError(
                 "expected a canonical integer without padding; "
                 "export the original digits without decimal or scientific notation"
@@ -175,8 +182,14 @@ def bind(field: str, spec: object) -> Binding:
     split_path(path)
     if len(spec.keys() & transforms) > 1:
         raise RecordingError("choose only one of scale, codes and elapsed_since")
-    if "elapsed_since" in spec and field != "timestamp_ns":
-        raise RecordingError("elapsed_since is only valid for timestamp_ns")
+    origin = None
+    if "elapsed_since" in spec:
+        if field != "timestamp_ns":
+            raise RecordingError("elapsed_since is only valid for timestamp_ns")
+        try:
+            origin = Clock.parse(spec["elapsed_since"])
+        except RecordingError as exc:
+            raise RecordingError(f"elapsed_since: {exc}") from None
     optional = spec.get("optional", False)
     if type(optional) is not bool:
         raise RecordingError("optional must be a boolean")
@@ -184,7 +197,7 @@ def bind(field: str, spec: object) -> Binding:
         field,
         path,
         optional=optional,
-        origin=Clock.parse(spec["elapsed_since"]) if "elapsed_since" in spec else None,
+        origin=origin,
         scale=_multiplier(field, spec["scale"]) if "scale" in spec else None,
         codes=_codes(field, spec["codes"]) if "codes" in spec else None,
     )
