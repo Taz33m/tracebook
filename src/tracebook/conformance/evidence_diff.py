@@ -79,3 +79,49 @@ def source_changes(baseline: Capture, candidate: Capture) -> list[dict]:
         for path in sorted(before.keys() | after.keys())
         if before.get(path) != after.get(path)
     ]
+
+
+def _summary(capture: Capture) -> dict:
+    qualification = capture.qualification
+    first = qualification["suite"]["report"]["cases"][0]["report"]
+    return {
+        "status": "verified",
+        "plan_id": capture.plan["plan_id"],
+        "manifest_id": capture.manifest["manifest_id"],
+        "saved_manifest_checked": capture.saved,
+        "candidate": qualification["candidate_engine"],
+        "reference_version": first["reference_engine"]["version"],
+        "qualification_id": qualification["qualification_id"],
+        "campaign_id": qualification["campaign"]["campaign_id"],
+        "suite_hash": qualification["suite"]["suite_hash"],
+    }
+
+
+def compare_captures(baseline: Capture, candidate: Capture) -> dict:
+    """Separate source and identity changes from observed workload differences."""
+    if baseline.root.samefile(candidate.root):
+        raise ConformanceError("baseline and candidate must use distinct evidence workspaces")
+    left, right = _summary(baseline), _summary(candidate)
+    before, after = left["candidate"], right["candidate"]
+    if before["name"] != after["name"]:
+        raise ConformanceError("candidate names differ between captures")
+    if left["campaign_id"] != right["campaign_id"] or left["suite_hash"] != right["suite_hash"]:
+        raise ConformanceError("captures do not describe the same workload")
+    fields = [name for name in sorted(before) if before[name] != after[name]]
+    warnings = []
+    if "revision" not in fields and "snapshot_id" in fields:
+        warnings.append("The same revision label has different source snapshots.")
+    if "revision" in fields and "snapshot_id" not in fields:
+        warnings.append("Both revisions have identical captured source.")
+    if left["reference_version"] != right["reference_version"]:
+        warnings.append("The captures used different reference versions.")
+    return {
+        "schema_version": 1,
+        "artifact_type": "tracebook.conformance.evidence-diff",
+        "baseline": left,
+        "candidate": right,
+        "changed_identity_fields": fields,
+        "source_changes": source_changes(baseline, candidate),
+        "workload": baseline.plan["qualification"],
+        "warnings": warnings,
+    }
