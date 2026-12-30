@@ -101,3 +101,63 @@ def test_differentiate_report_limit_from_per_checkpoint_depth_limit(tmp_path, ca
     assert main(args) == 2
     error = capsys.readouterr()
     assert "candidate: line 2:" in error.err and not error.out
+
+
+def test_native_mappings_keep_queue_and_owner_changes_across_markets(tmp_path, capsys):
+    a, b, mapping = tmp_path / "before", tmp_path / "after", tmp_path / "fields.json"
+    mapping.write_text(
+        json.dumps(
+            {
+                "fields": {"quantity": "left", "side": "dir", "price": "tick"},
+                "price_unit": "0.5",
+                "side_values": {"B": "bid", "S": "ask"},
+            }
+        )
+    )
+    # Source IDs are scoped to their market. The second order in X
+    # retains its quantity while moving to the head and changing owner.
+    rows = [
+        dict(symbol=symbol, order_id=oid, side="buy", owner=oid, price=100, quantity=1)
+        for symbol in ("Y", "X")
+        for oid in (1, 2)
+    ]
+    mapped = [
+        dict(
+            symbol=r["symbol"], order_id=r["order_id"], dir="B", owner=r["owner"], tick=200, left=1
+        )
+        for r in rows
+    ]
+    a.write_text("".join(json.dumps(dict(index=i, book=mapped)) + "\n" for i in (5, 9, 10)))
+    changed = [rows[0], rows[1], dict(rows[3], owner=7), rows[2]]
+    b.write_text(
+        "".join(
+            json.dumps(dict(index=i, book=book)) + "\n"
+            for i, book in [(5, rows), (9, changed), (10, rows)]
+        )
+    )
+    args = ["diff", "--frames", str(a), str(b), "--expected-map", str(mapping)]
+    assert main(args) == 1
+    out = capsys.readouterr().out
+    assert "X BID @ 100" in out and "Y BID" not in out
+    assert "order 2 owner 2 -> 7" in out and "shared position 1  1 -> 2" in out
+    assert main([*args, "--json"]) == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report["projections"] == {"expected": json.loads(mapping.read_text())}
+    assert report["order_coverage"]["shared_priority_queues"] == 6
+    assert report["order_coverage"]["owners_compared"] == 12
+    assert report["first_difference"]["index"] == 9
+    assert report["sampling"]["skipped_events"] == 7
+    assert main([*args, "--depth-only"]) == 0
+
+
+def test_late_identifier_asymmetry_needs_an_explicit_depth_comparison(tmp_path, capsys):
+    a, b = tmp_path / "a", tmp_path / "b"
+    initial = json.dumps(dict(index=0, book=[])) + "\n"
+    row = dict(symbol="X", price=10, quantity=2, side="buy")
+    a.write_text(initial + json.dumps(dict(index=9, book=[dict(row, order_id=1)])))
+    b.write_text(initial + json.dumps(dict(index=9, book=[row])))
+    args = ["diff", "--frames", str(a), str(b)]
+    assert main(args) == 2
+    result = capsys.readouterr()
+    assert not result.out and "event checkpoint 9" in result.err and "--depth-only" in result.err
+    assert main([*args, "--depth-only"]) == 0
