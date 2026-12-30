@@ -78,3 +78,21 @@ def test_three_level_study_control_escapes_both_doctor_suites_but_stops_the_prob
         assert measured["errors"] == 0
         assert [row["first_failure"] for row in measured["checks"]] == [4, 4, None, None]
         assert [row["last_pass"] for row in measured["checks"]] == [3, 3, 16, 16]
+
+
+def test_saved_first_native_price_failure_replays_in_the_ordinary_comparator(native, tmp_path):
+    from tracebook.conformance import run_conformance
+    from tracebook.events import load_market_events
+    from tracebook.scaffold.depth._cases import plan
+    from tracebook.scaffold.depth._trace import save
+
+    factory = native("integrations.adapter_depth.top_prices", "--levels", "3")
+    report = probe(factory, levels=8, orders=12)
+    output = tmp_path / "bids.jsonl"
+    first = report["first_failure"]
+    save(output, plan(**report["limits"]), first)
+    assert first["name"] == "bids-levels"
+    assert first["event_count"] == first["event_index"] == 4
+    replay = run_conformance(load_market_events(output), factory)
+    assert replay.divergence.to_dict() == report["checks"][0]["divergence"]
+    assert replay.to_dict()["trace"]["sha256"] == first["trace_sha256"]
