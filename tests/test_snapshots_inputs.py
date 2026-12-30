@@ -96,3 +96,58 @@ def test_declared_prefix_preserves_strict_frame_envelopes_and_initial_digest():
             list(read_frames([line], source="pipe", input_digests=True))
     with pytest.raises(ValueError, match="--input-digests"):
         list(read_frames([_line(1, digest)], source="pipe"))
+
+
+def _declared(*pairs, protocol=False):
+    from tracebook.snapshots.series import read_frames
+
+    return read_frames(
+        (_line(index, digest, protocol=protocol) for index, digest in pairs),
+        source="stream",
+        input_digests=True,
+    )
+
+
+def test_pairwise_digest_agreement_only_checks_exporter_declarations():
+    from tracebook.snapshots.series import compare_frames
+
+    # Both exporters could claim an unrelated digest.
+    pairs = [(0, trace_sha256([])), (7, "sha256:" + "f" * 64)]
+    result = compare_frames(_declared(*pairs), _declared(*pairs, protocol=True), input_digests=True)
+    assert result["matches"]
+    assert result["input_digests"] == {
+        "mode": "declared",
+        "checkpoints": 2,
+        "last_sha256": pairs[-1][1],
+        "hashed_events": 0,
+    }
+    assert "input_trace" in result["unchecked"]
+    assert "unsampled_events" in result["unchecked"]
+
+
+def test_mismatched_declarations_invalidate_aligned_identical_books_even_in_depth_only_mode():
+    import pytest
+    from tracebook.snapshots.series import compare_frames
+
+    first = (2, "sha256:" + "a" * 64)
+    left = _declared(first, (4, "sha256:" + "b" * 64))
+    right = _declared(first, (4, "sha256:" + "c" * 64))
+    with pytest.raises(
+        ValueError, match="event checkpoint 4: expected and actual input_sha256 differ"
+    ):
+        compare_frames(left, right, input_digests=True, depth_only=True)
+
+
+def test_missing_unchecked_or_stale_declarations_are_not_silently_skipped():
+    import pytest
+    from tracebook.snapshots.series import compare_frames, read_frames
+
+    digest = "sha256:" + "a" * 64
+    plain = read_frames(['{"index":1,"book":[]}'], source="book")
+    with pytest.raises(ValueError, match="both frames require input_sha256"):
+        compare_frames(plain, _declared((1, digest)), input_digests=True)
+    with pytest.raises(ValueError, match="enable input_digests"):
+        compare_frames(_declared((1, digest)), _declared((1, digest)))
+    pairs = [(1, digest), (4, digest)]
+    with pytest.raises(ValueError, match="event checkpoint 4: repeated input_sha256"):
+        compare_frames(_declared(*pairs), _declared(*pairs), input_digests=True)

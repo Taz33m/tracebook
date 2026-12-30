@@ -43,3 +43,34 @@ class DeclaredSnapshot(Snapshot):
             raise ValueError("input_sha256 requires sha256: followed by 64 lowercase hex digits")
         if (self.checkpoint == 0) != (self.input_sha256 == _EMPTY):
             raise ValueError("input_sha256 must identify the empty prefix exactly at index 0")
+
+
+class InputCheck:
+    """Require a matching declaration on both sides at every aligned index."""
+
+    def __init__(self) -> None:
+        self._last: str | None = None
+        self._checked = 0
+
+    def observe(self, index: int, left: Snapshot, right: Snapshot) -> None:
+        if not isinstance(left, DeclaredSnapshot) or not isinstance(right, DeclaredSnapshot):
+            raise ValueError(f"event checkpoint {index}: both frames require input_sha256")
+        if left.input_sha256 != right.input_sha256:
+            raise ValueError(
+                f"event checkpoint {index}: expected and actual input_sha256 differ, "
+                "check the input order or use --input-trace to locate the mismatched export"
+            )
+        if left.input_sha256 == self._last:
+            raise ValueError(
+                f"event checkpoint {index}: repeated input_sha256 despite advancing index"
+            )
+        self._last = left.input_sha256
+        self._checked += 1
+
+    def summary(self) -> dict:
+        return {
+            "mode": "declared",
+            "checkpoints": self._checked,
+            "last_sha256": self._last,
+            "hashed_events": 0,
+        }

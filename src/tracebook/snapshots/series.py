@@ -11,7 +11,7 @@ from .columns import Projection
 from .compare import compare
 from .model import Snapshot
 from .read import decode, parse_document
-from .series_inputs import DeclaredSnapshot
+from .series_inputs import DeclaredSnapshot, InputCheck
 
 
 def _checkpoint(data: object, spec: Projection, symbol: str | None) -> tuple[str, Snapshot]:
@@ -118,10 +118,12 @@ def compare_frames(
     depth_only: bool = False,
     levels_per_side: int | None = None,
     expect_last: int | None = None,
+    input_digests: bool = False,
 ) -> dict:
     """Check every pair, keeping the earliest disagreement even after recovery."""
     if expect_last is not None and (type(expect_last) is not int or expect_last < 0):
         raise ValueError("--expect-last must be a nonnegative integer")
+    inputs = InputCheck() if input_digests else None
     coverage = _Coverage()
     first_difference: dict | None = None
     previous = None
@@ -141,6 +143,10 @@ def compare_frames(
             )
         if previous is not None and index <= previous:
             raise ValueError(f"checkpoint {position}: event indexes must strictly increase")
+        if inputs is not None:
+            inputs.observe(index, left, right)
+        elif isinstance(left, DeclaredSnapshot) or isinstance(right, DeclaredSnapshot):
+            raise ValueError("enable input_digests to compare frames with input_sha256")
         if previous is None:
             first_index = index
         # Count missing post-event states from event 1 up to the last
@@ -198,5 +204,7 @@ def compare_frames(
     )
     if expect_last is not None:
         result["expected_last_index"] = expect_last
+    if inputs is not None:
+        result["input_digests"] = inputs.summary()
     coverage.summarize(result, levels_per_side)
     return result
