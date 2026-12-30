@@ -8,6 +8,7 @@ on:
   pull_request:
     paths:
       - ".github/workflows/python-matching-engine.yml"
+      - "justfile"
       - "pyproject.toml"
       - "MANIFEST.in"
       - "integrations/python_matching_engine/**"
@@ -61,9 +62,13 @@ jobs:
           git -C "$PYTHON_MATCHING_ENGINE_PATH" checkout --detach FETCH_HEAD
           test "$(git -C "$PYTHON_MATCHING_ENGINE_PATH" rev-parse HEAD)" = "$UPSTREAM_COMMIT"
 
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
+        with:
+          just-version: "1.59.0"
+
       - name: Compare two complete sessions against the native Gateway and order book
         run: |
-          python -m integrations.recording_trials "$PYTHON_MATCHING_ENGINE_PATH" --mode live \
+          just recording-check "$PYTHON_MATCHING_ENGINE_PATH" \
             > "$RUNNER_TEMP/recording-results.json"
           cat "$RUNNER_TEMP/recording-results.json"
 
@@ -116,6 +121,7 @@ jobs:
         with:
           name: python-matching-engine-conformance
           path: |
+            ${{ runner.temp }}/recording-results.json
             /tmp/python-matching-engine-compatible.json
             /tmp/python-matching-engine-suite.json
             /tmp/python-matching-engine-campaign

@@ -74,6 +74,12 @@ Mapping a quantity decrement as replacement fails on command 21 for ANA
 and command 139 for SAN. The report records these positions under
 `detected_at_event`.
 
+With the same dependencies installed, `just recording-check "$upstream"`
+runs the live comparison used in CI. The PythonMatchingEngine workflow
+retains `recording-results.json` alongside its conformance reports. Each
+session includes counts, fingerprints and the first event caught by each
+deliberately wrong mapping. The artifact omits the command rows.
+
 ## Inspect and reuse the review
 
 ```bash

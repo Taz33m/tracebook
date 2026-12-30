@@ -68,6 +68,11 @@ Exit 1 means a difference was found. [Compare your own CSV or JSON
 exports](docs/snapshots.md), generate a baseline from a trace, or add
 ordered fills to catch priority errors when the final books agree.
 
+**What if the totals agree at every step?** In a
+[four-event Go example](docs/snapshots-series.md), two orders split a fill
+differently. Comparing their remaining sizes catches it at event 3.
+Sampling events 2 and 4 misses it.
+
 ## Connect your engine
 
 Generate a project in a new directory with `tracebook scaffold rust my-engine`,
@@ -87,6 +92,11 @@ spells out the scope of each comparison.
 [Start from a native command log](docs/recording.md) ·
 [Python](docs/scaffold-python.md) · [Go](docs/scaffold-go.md) ·
 [Rust](docs/scaffold-rust.md) · [C++](docs/scaffold-cpp.md)
+
+In [two historical sessions](docs/recording-trials.md), Tracebook matched
+the native engine’s 302,176 incoming commands and 13,808 ordered fills.
+Both sessions ended empty. The trial checks commands and executions.
+Intermediate queues and other feeds remain untested in that benchmark.
 
 ## Compare two builds
 

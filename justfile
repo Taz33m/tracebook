@@ -151,3 +151,8 @@ cpp-check checkout:
     export TRACEBOOK_TEST_SCAFFOLD_CPP=1
     export TRACEBOOK_LIQUIBOOK_CHECKOUT="$(cd "$1" && pwd)"
     python -m pytest tests/test_scaffold_cpp*.py
+
+# Check actual upstream order callbacks, executions and deliberate translation errors.
+[positional-arguments]
+recording-check checkout:
+    python -m integrations.recording_trials "$1" --mode live
