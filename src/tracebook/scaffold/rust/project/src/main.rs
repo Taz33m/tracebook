@@ -1,6 +1,8 @@
 use tracebook_conformance_protocol as wire;
 
-struct Adapter;
+struct Adapter {
+    _units: tracebook_adapter::units::Units,
+}
 
 impl wire::EngineAdapter for Adapter {
     fn apply(&mut self, _: &wire::MarketEvent, _: u64) -> Result<wire::ObservationFrame, String> {
@@ -17,5 +19,7 @@ fn main() {
         name: env!("CARGO_PKG_NAME"),
         version: env!("CARGO_PKG_VERSION"),
     };
-    std::process::exit(wire::run(identity, |_| Ok(Adapter)));
+    std::process::exit(wire::run(identity, |config| {
+        tracebook_adapter::units::Units::new(config).map(|_units| Adapter { _units })
+    }));
 }
