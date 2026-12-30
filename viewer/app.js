@@ -325,26 +325,46 @@ function columns() {
         ? ["Build A", "Build B"]
         : ["Reference", comparison.pane ? "Build B" : "Build A"];
 }
-function showState(frame, previous) {
+// Filtering must not remove a captured prior state. Use the unfiltered
+// sequence for both the summary cards and the full digest table.
+function prior() {
+    return comparison
+        ? comparison.rows[comparison.rows.indexOf(timeline[index]) - 1]
+        : timeline[index - 1];
+}
+function showState(frame) {
     $("state").hidden = !frame;
     $("digests").replaceChildren();
     if (!frame) return;
-    const { reference: r, candidate: c } = frame;
-    $("agreement").textContent =
-        !c || !r
-            ? "Observation unavailable"
-            : r.state_hash === c.state_hash
-              ? "Hashes match"
-              : "Hashes differ";
-    const eventIndex = timeline[index].reference.index;
+    const previous = prior();
+    const engines = [["Reference", previous?.reference, frame.reference]];
+    if (comparison) {
+        for (const side of [0, 1]) {
+            engines.push([
+                side ? "Build B" : "Build A",
+                previous?.sides[side]?.candidate,
+                frame.sides[side]?.candidate,
+            ]);
+        }
+    } else engines.push(["Candidate", previous?.candidate, frame.candidate]);
+    const complete = engines.every(([, , obs]) => obs);
+    const same = engines.every(
+        ([, , obs]) => obs?.state_hash === frame.reference.state_hash,
+    );
+    $("agreement").textContent = !complete
+        ? "Observation unavailable"
+        : same
+          ? "Hashes match"
+          : "Hashes differ";
+    const eventIndex = frame.reference.index;
     $("before").textContent = "Before event " + eventIndex;
     $("after").textContent = "After event " + eventIndex;
-    for (const key of ["reference", "candidate"]) {
+    for (const [name, before, after] of engines) {
         const row = el("tr");
-        const heading = el("th", columns()[key === "reference" ? 0 : 1]);
+        const heading = el("th", name);
         heading.scope = "row";
         row.append(heading);
-        for (const observation of [previous?.[key], frame[key]]) {
+        for (const observation of [before, after]) {
             const td = el("td");
             if (observation) {
                 const n = observation.resting_order_count;
@@ -485,6 +505,27 @@ function renderFills(chart, frame) {
                     "row",
                 ),
             );
+            if (comparison?.pane === 2 && o) {
+                const box = line.lastChild;
+                const before = prior()?.sides[side]?.candidate;
+                const after = o.resting_order_count;
+                const count =
+                    (before ? before.resting_order_count + " → " : "") + after;
+                const expected = timeline[index].reference;
+                const matches =
+                    after === expected.resting_order_count &&
+                    o.state_hash === expected.state_hash;
+                box.classList.add("resting", matches ? "green" : "orange");
+                box.prepend(el("small", "Resting orders"), el("strong", count));
+                box.append(
+                    el(
+                        "small",
+                        matches
+                            ? "Matches reference state"
+                            : "Different reference state",
+                    ),
+                );
+            }
             if (!side) line.append(el("span"));
         }
         rows.append(line);
@@ -506,7 +547,7 @@ function show(i) {
     const f = frameAt(i),
         chart = $("chart");
     chart.replaceChildren();
-    showState(f, frameAt(i - 1));
+    showState(timeline[i]);
     $("prev").disabled = i <= 0;
     $("next").disabled = i >= timeline.length - 1;
     $("jump").hidden = comparison
