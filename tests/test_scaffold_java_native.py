@@ -356,3 +356,33 @@ def test_native_and_host_detect_a_mislabeled_maker_fill(tmp_path, coral_root):
     diff = run_conformance(case.events, factory).divergence
     assert diff.event_index == 3 and diff.path == "$.observation.trades[0].buy_order_id"
     assert (diff.reference, diff.candidate) == (1, 4)
+
+
+def test_existing_library_jars_work_in_both_runners_and_cannot_drift(tmp_path):
+    source = tmp_path / "upstream"
+    source.mkdir()
+    java = source / "Native.java"
+    java.write_text(
+        'package upstream; public class Native { public static String name() { return "real"; } }'
+    )
+    subprocess.run(["javac", "--release", "17", "-d", source, java], check=True, timeout=30)
+    (tmp_path / "lib").mkdir()
+    lib = tmp_path / "lib" / ("native library " + "a" * 70 + ".jar")
+    with ZipFile(lib, "w") as archive:
+        archive.write(source / "upstream/Native.class", "upstream/Native.class")
+    root = project(tmp_path)
+    engine = root / "Engine.java"
+    engine.write_text(
+        engine.read_text()
+        .replace('"unbound"', "upstream.Native.name()")
+        .replace('"development"', '"1"')
+    )
+    build(root)
+    assert local_checks(root, "identity").returncode == 0
+    ready, _ = session(root, HELLO, {"type": "finish", "event_count": 0}, status=0)
+    assert ready["engine"]["name"] == "real"
+    with ZipFile(root / "adapter.jar") as archive:
+        assert "upstream/Native.class" not in archive.namelist()
+    lib.write_bytes(b"other version")
+    (error,) = session(root, HELLO)
+    assert "inputs changed" in error["message"]
