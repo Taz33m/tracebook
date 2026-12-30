@@ -52,7 +52,7 @@ func TestSupportQueueRejectsContradictions(t *testing.T) {
 		{2, 3, 0, "SELL", -1, 1},
 		{2, 3, 0, "SELL", 1, 0},
 	} {
-		if err := q.Add(bad); err == nil || len(q.orders) != 1 || len(q.book.Asks) != 0 || q.bids != math.MaxInt64 {
+		if err := q.appendOrder(bad); err == nil || len(q.orders) != 1 || len(q.book.Asks) != 0 || q.bids != math.MaxInt64 {
 			t.Errorf("accepted or mutated on %+v", bad)
 		}
 	}

@@ -18,6 +18,7 @@ type QueueOrder struct {
 // Only the indexes survive until the next command. Matching stays in the engine.
 type Queue struct {
 	grid       *Grid
+	fault      error
 	book       Book
 	orders     map[uint64]QueueOrder
 	sources    map[uint64]uint64
@@ -33,12 +34,20 @@ func (q *Queue) reset(symbol string, grid *Grid) {
 	}
 	clear(q.orders)
 	clear(q.sources)
-	q.grid, q.book = grid, Book{Symbol: symbol}
+	q.grid, q.book, q.fault = grid, Book{Symbol: symbol}, nil
 	q.bids, q.asks, q.lastTicks = 0, 0, 0
 }
 
 // Add in native priority order. Never sort rows to repair a broken queue.
 func (q *Queue) Add(o QueueOrder) error {
+	// A callback-based reader may be unable to interrupt its traversal.
+	if q.fault == nil {
+		q.fault = q.appendOrder(o)
+	}
+	return q.fault
+}
+
+func (q *Queue) appendOrder(o QueueOrder) error {
 	if o.SourceID == 0 || o.NativeID == 0 || q.sources[o.NativeID] != 0 || q.orders[o.SourceID].SourceID != 0 {
 		return fmt.Errorf("invalid or duplicate source/native IDs %d/%d", o.SourceID, o.NativeID)
 	}
