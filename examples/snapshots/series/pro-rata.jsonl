@@ -1,0 +1,4 @@
+{"op":"new","symbol":"TEST","order_id":11,"side":"SELL","price":100,"quantity":1,"owner":1}
+{"op":"new","symbol":"TEST","order_id":12,"side":"SELL","price":100,"quantity":2,"owner":2}
+{"op":"new","symbol":"TEST","order_id":13,"side":"BUY","price":100,"quantity":1,"owner":3}
+{"op":"new","symbol":"TEST","order_id":14,"side":"BUY","price":100,"quantity":2,"owner":4}
