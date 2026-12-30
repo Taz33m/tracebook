@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ...conformance.compare import run_conformance
+from ...conformance.compare import Divergence, run_conformance
 from ...conformance.model import BookState, ConformanceConfig, EngineMetadata
 from ...conformance.protocol import AdapterFactory
 from ._cases import Case
@@ -17,6 +17,25 @@ def _sizes(case: Case, state: BookState | None) -> dict | None:
     return {"levels": len({row.price for row in rows}), "orders": len(rows)}
 
 
+def _missing_tail(case: Case, state: BookState | None, diff: Divergence) -> bool:
+    # first_difference walks common list entries before comparing lengths.
+    # Also require exactly this market and no orders on the opposite side:
+    # those fields can sort *after* the shorter queue in the canonical state.
+    index = diff.event_index
+    return (
+        index > 1
+        and diff.category == "book_state"
+        and diff.kind == "length_mismatch"
+        and diff.path == f"$.state.books[0].{case.queue}"
+        and diff.reference == index
+        and diff.candidate == index - 1
+        and state is not None
+        and len(state.books) == 1
+        and state.books[0].symbol == "DEPTH"
+        and state.order_count == index - 1
+    )
+
+
 def measure(case: Case, factory: AdapterFactory) -> tuple[dict, EngineMetadata]:
     reader: Reader | None = None
 
@@ -25,7 +44,8 @@ def measure(case: Case, factory: AdapterFactory) -> tuple[dict, EngineMetadata]:
         reader = Reader(factory(config))
         return reader
 
-    report = run_conformance(case.events(), start)
+    events = case.events()
+    report = run_conformance(events, start)
     if reader is None:
         raise RuntimeError("candidate never started")
     diff = report.divergence
@@ -51,4 +71,13 @@ def measure(case: Case, factory: AdapterFactory) -> tuple[dict, EngineMetadata]:
             last_pass=index - 1 or None,
             divergence=diff.to_dict(),
         )
+        if not report.operational_failure:
+            if _missing_tail(case, reader.state, diff):
+                tail = events[0] if case.dimension == "levels" else events[index - 1]
+                result.update(
+                    reason="missing_tail",
+                    missing={"order_id": tail.order_id, "price": tail.price},
+                )
+            elif index == 1:
+                result["reason"] = "initial_difference"
     return result, report.candidate_engine

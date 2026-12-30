@@ -72,3 +72,49 @@ def test_measure_records_first_different_order_and_highest_confirmed_depth():
             assert row["status"] == "pass" and row["last_pass"] == 6
             assert row["first_failure"] is None
             assert row["observed"] == {"levels": 1, "orders": 6}
+
+
+def test_exact_missing_tail_reports_the_oldest_level_or_newest_fifo_order():
+    from integrations.adapter_depth.control import Control
+    from tracebook.scaffold.depth._measure import measure
+
+    for run in plan(8, 8):
+        row, _ = measure(run, lambda config: Control(config, levels=3, orders=4))
+        assert row["reason"] == "missing_tail"
+        if run.dimension == "levels":
+            assert row["missing"] == {"order_id": 1000, "price": 100}
+            assert row["last_pass"] == 3
+        else:
+            assert row["missing"] == {"order_id": 996, "price": 100}
+            assert row["last_pass"] == 4
+
+
+def test_unknown_market_or_changed_prefix_never_looks_like_a_depth_limit():
+    from dataclasses import replace
+
+    from integrations.adapter_depth.control import Control
+    from tracebook.scaffold.depth._measure import measure
+
+    class Wrong(Control):
+        def books(self):
+            for book in super().books():
+                if len(self.live) > 2:
+                    if wrong_symbol:
+                        book = replace(book, symbol="OTHER")
+                    else:
+                        book = replace(book, asks=book.asks[::-1])
+                yield book
+
+    for wrong_symbol in (True, False):
+        row, _ = measure(plan(4, 1)[1], lambda config: Wrong(config, levels=2))
+        assert row["first_failure"] == 3
+        assert row["reason"] == "other_difference" and "missing" not in row
+
+
+def test_no_successful_baseline_never_implies_a_zero_depth_limit():
+    from integrations.adapter_depth.control import Control
+    from tracebook.scaffold.depth._measure import measure
+
+    row, _ = measure(plan(5, 3)[0], lambda config: Control(config, levels=0))
+    assert row["last_pass"] is None and row["first_failure"] == 1
+    assert row["reason"] == "initial_difference" and "missing" not in row
