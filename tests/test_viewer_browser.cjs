@@ -109,3 +109,46 @@ test("an invalid upload keeps the last good replay and permits recovery", async 
         data.frames.at(-1),
     );
 });
+
+test("a slow file cannot replace a newer selection", async (t) => {
+    const page = await viewer(t);
+    await page.evaluate(() => {
+        const read = File.prototype.text;
+        File.prototype.text = function () {
+            if (this.name === "slow.json")
+                return new Promise((resolve) => {
+                    window.finish = resolve;
+                });
+            return read.call(this);
+        };
+    });
+    await upload(page, affected(), "slow.json");
+    await upload(page, fixed(), "new.json");
+    await page.waitForSelector("#source:text('new.json')");
+    await page.evaluate(() => window.finish("invalid"));
+    assert.equal(await page.innerText("#error"), "");
+    await upload(page, fixed(), "slow.json");
+    await page.click("#affected");
+    await page.evaluate((d) => window.finish(JSON.stringify(d)), fixed());
+    assert.equal(await page.getAttribute("#affected", "aria-pressed"), "true");
+});
+
+test("drop opens one local capture and leaves the page intact for excess files", async (t) => {
+    const page = await viewer(t);
+    const drag = await page.evaluateHandle((data) => {
+        const transfer = new DataTransfer();
+        transfer.items.add(new File([JSON.stringify(data)], "dropped.json"));
+        return transfer;
+    }, fixed());
+    await page.dispatchEvent("body", "dragover", { dataTransfer: drag });
+    assert.ok(await page.isVisible("#drop"));
+    await page.dispatchEvent("body", "drop", { dataTransfer: drag });
+    await page.waitForSelector("#source:text('dropped.json')");
+    assert.ok(await page.isHidden("#drop"));
+    await drag.evaluate((d) => {
+        d.items.add(new File(["bad"], "extra.json"));
+    });
+    await page.dispatchEvent("body", "drop", { dataTransfer: drag });
+    assert.match(await page.innerText("#error"), /one replay/);
+    assert.match(await page.innerText("#source"), /dropped.json/);
+});

@@ -10,8 +10,7 @@ const el = (tag, text, cls) => {
 
 let data, mode, index;
 const fmt = (n) => String(n).padStart(2, "0");
-function load(d, key) {
-    validate(d);
+function load(d, key, filename) {
     const previous = mode;
     data = d;
     mode = key;
@@ -40,7 +39,7 @@ function load(d, key) {
         ? "Captured with orderbook-rs " +
           d.engine.version +
           " · Flash regression"
-        : "Local file · No upload";
+        : filename + " · Local file · No upload";
     $("events").replaceChildren();
     d.frames.forEach(({ event: e, reference: r }, i) => {
         const b = el("button");
@@ -255,17 +254,25 @@ document.addEventListener("keydown", (e) => {
     if (e.key === "ArrowRight") $("next").click();
 });
 $("open").onclick = () => $("file").click();
-$("file").onchange = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    e.target.value = "";
-    if (file.size > 5000000) {
-        $("error").textContent = "Choose a replay smaller than 5 MB.";
+// A file read may finish after another file is selected or the user
+// returns to a captured example. Only the latest selection may commit.
+let selection = 0;
+async function openFile(files) {
+    if (!files.length) return;
+    const request = ++selection;
+    const file = files[0];
+    if (files.length !== 1 || file.size > 5000000) {
+        $("error").textContent = "Choose one replay up to 5 MB.";
         return;
     }
     try {
-        load(JSON.parse(await file.text()), null);
+        const json = await file.text();
+        if (request !== selection) return;
+        const replay = JSON.parse(json);
+        validate(replay);
+        load(replay, null, file.name);
     } catch (error) {
+        if (request !== selection) return;
         $("error").textContent =
             error instanceof ReplayError
                 ? error.message
@@ -273,17 +280,41 @@ $("file").onchange = async (e) => {
                   ? "Invalid JSON. Choose a file generated with --replay-output."
                   : "Could not read this replay. Try another file.";
     }
+}
+$("file").onchange = (e) => {
+    openFile(e.target.files);
+    e.target.value = "";
 };
+document.addEventListener("dragover", (e) => {
+    if (!e.dataTransfer.types.includes("Files")) return;
+    e.preventDefault();
+    $("drop").hidden = false;
+});
+document.addEventListener("dragleave", (e) => {
+    if (!e.relatedTarget) $("drop").hidden = true;
+});
+document.addEventListener("drop", (e) => {
+    if (!e.dataTransfer.types.includes("Files")) return;
+    e.preventDefault();
+    $("drop").hidden = true;
+    openFile(e.dataTransfer.files);
+});
 for (const key of ["affected", "fixed"]) {
-    $(key).disabled = true;
     try {
-        const d = await (await fetch(key + ".json")).json();
+        const response = await fetch(key + ".json");
+        if (!response.ok) throw new Error();
+        const d = await response.json();
         validate(d);
-        $(key).onclick = () => load(d, key);
+        $(key).onclick = () => {
+            ++selection;
+            load(d, key);
+        };
         $(key).disabled = false;
-        if (!data) load(d, key);
+        if (!data && !selection) load(d, key);
     } catch {
-        $("error").textContent =
-            "Example unavailable. Open a local replay or reload.";
+        $(key).title = "Example unavailable";
+        if (!selection && !data)
+            $("error").textContent =
+                "Example unavailable. Open a local replay or reload.";
     }
 }

@@ -349,3 +349,20 @@ footer {
     font: var(--mono);
     color: var(--muted);
 }
+
+#drop {
+    position: fixed;
+    inset: 12px;
+    z-index: 1;
+    margin: 0;
+    pointer-events: none;
+    border: 2px dashed var(--green);
+    color: var(--green);
+    background: rgb(247 247 242 / 94%);
+    font-size: 22px;
+    text-align: center;
+}
+#drop:not([hidden]) {
+    display: grid;
+    place-items: center;
+}

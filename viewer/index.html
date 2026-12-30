@@ -38,17 +38,22 @@
                     >Tracebook</strong
                 >
                 <a href="https://github.com/Taz33m/tracebook">GitHub ↗</a
-                ><button id="open">Open replay ↑</button
+                ><button
+                    id="open"
+                    title="Choose or drop a replay JSON file up to 5 MB"
+                >
+                    Open replay ↑</button
                 ><input hidden id="file" type="file" accept=".json" />
             </div>
         </header>
         <main>
             <p id="error" role="alert"></p>
+            <p id="drop" hidden>Drop one replay to open it locally</p>
             <div class="bar">
                 <span id="case"></span>
                 <div id="modes">
-                    <button id="affected">Affected</button
-                    ><button id="fixed">Fixed</button>
+                    <button id="affected" disabled>Affected</button
+                    ><button id="fixed" disabled>Fixed</button>
                 </div>
             </div>
             <h1 id="title">Matching engine replay</h1>
