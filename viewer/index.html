@@ -60,20 +60,36 @@
             <p id="intro"></p>
             <section>
                 <aside>
-                    <div class="cap">Input events <span id="count"></span></div>
-                    <div id="events"></div>
+                    <div class="cap">
+                        <span id="window">Input events</span>
+                        <span id="count"></span>
+                    </div>
+                    <div
+                        id="events"
+                        role="group"
+                        aria-labelledby="window"
+                    ></div>
+                    <button id="jump" hidden></button>
                 </aside>
                 <article>
                     <div class="cap">
-                        <span id="step"></span>
+                        <span id="step" aria-live="polite"></span>
                         <div>
                             <button
                                 disabled
                                 aria-label="Previous event"
+                                aria-keyshortcuts="ArrowLeft"
+                                title="Previous event (←)"
                                 id="prev"
                             >
                                 ←</button
-                            ><button disabled aria-label="Next event" id="next">
+                            ><button
+                                disabled
+                                aria-label="Next event"
+                                aria-keyshortcuts="ArrowRight"
+                                title="Next event (→)"
+                                id="next"
+                            >
                                 →
                             </button>
                         </div>
@@ -99,7 +115,7 @@
             </details>
             <details>
                 <summary>Inspect event JSON</summary>
-                <pre id="raw"></pre>
+                <pre id="raw" tabindex="0" aria-label="Event JSON"></pre>
             </details>
             <footer>
                 <span id="source"></span

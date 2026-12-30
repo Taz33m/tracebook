@@ -80,6 +80,17 @@ function load(d, key, filename) {
           d.engine.version +
           " · Flash regression"
         : filename + " · Local file · No upload";
+    $("window").textContent =
+        d.compared > d.frames.length
+            ? "Events " + d.frames[0].reference.index + "–" + d.compared
+            : "Input events";
+    $("jump").textContent = d.failure
+        ? "Return to " +
+          (d.failure.operational ? "failure" : "difference") +
+          " · Event " +
+          d.compared +
+          " →"
+        : "Last event · " + d.compared + " →";
     $("events").replaceChildren();
     d.frames.forEach(({ event: e, reference: r }, i) => {
         const b = el("button");
@@ -339,6 +350,10 @@ function show(i) {
     showState(f, data.frames[i - 1]);
     $("prev").disabled = i <= 0;
     $("next").disabled = i >= data.frames.length - 1;
+    $("jump").hidden =
+        Boolean(mode) ||
+        $("next").disabled ||
+        (!data.failure && data.frames.length === data.compared);
     [...$("events").children].forEach((b, j) => {
         b.setAttribute("aria-current", String(i === j));
         if (i === j) {
@@ -423,12 +438,41 @@ function show(i) {
           : "State hashes " +
             (r.state_hash === c.state_hash ? "match." : "differ.");
 }
+function selectEvent(i) {
+    if (i < 0 || i >= data.frames.length) return;
+    show(i);
+    $("events").children[i].focus({ preventScroll: true });
+}
+$("jump").onclick = () => selectEvent(data.frames.length - 1);
 $("prev").onclick = () => show(index - 1);
 $("next").onclick = () => show(index + 1);
 document.addEventListener("keydown", (e) => {
-    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-    if (e.key === "ArrowLeft") $("prev").click();
-    if (e.key === "ArrowRight") $("next").click();
+    if (
+        !data?.frames.length ||
+        e.defaultPrevented ||
+        e.altKey ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.shiftKey
+    )
+        return;
+    if (e.target.closest("pre, input, textarea, select, [contenteditable]"))
+        return;
+    const inList = $("events").contains(e.target);
+    const targets = { ArrowLeft: index - 1, ArrowRight: index + 1 };
+    if (inList)
+        Object.assign(targets, {
+            Home: 0,
+            End: data.frames.length - 1,
+            ArrowUp: index - 1,
+            ArrowDown: index + 1,
+        });
+    if (!Object.hasOwn(targets, e.key)) return;
+    e.preventDefault();
+    const target = targets[e.key];
+    if (target < 0 || target >= data.frames.length) return;
+    if (inList) selectEvent(target);
+    else show(target);
 });
 $("open").onclick = () => $("file").click();
 // A file read may finish after another file is selected or the user

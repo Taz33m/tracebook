@@ -407,3 +407,44 @@ test("event volume counts all pages and distinguishes missing observations from 
     await page.waitForSelector(".label > div:text('Unavailable')");
     assert.equal(await page.locator(".volume").count(), 1);
 });
+
+test("navigate truncated evidence, return to the failure and scroll JSON independently", async (t) => {
+    const page = await viewer(t, 375);
+    const d = affected();
+    d.frames = [...fixed().frames, ...d.frames];
+    d.frames.forEach(
+        (f, i) => (f.reference.index = f.candidate.index = 120 + i),
+    );
+    d.total = 253;
+    d.compared = d.failure.index = 127;
+    await upload(page, d);
+    await page.waitForSelector("#window:text('Events 120–127')");
+    assert.equal(await page.textContent("#count"), "127 / 253 checked");
+    const current = page.locator("#events [aria-current=true]");
+    await current.focus();
+    for (const [key, expected] of [
+        ["Home", 120],
+        ["ArrowDown", 121],
+        ["ArrowRight", 122],
+        ["End", 127],
+        ["ArrowUp", 126],
+        ["ArrowLeft", 125],
+    ]) {
+        await page.keyboard.press(key);
+        assert.equal(
+            await current.locator("b").textContent(),
+            String(expected),
+        );
+        assert.ok(await current.evaluate((n) => n === document.activeElement));
+    }
+    await page.click("#jump");
+    assert.equal(await current.locator("b").textContent(), "127");
+    assert.ok(await page.isHidden("#jump"));
+    await page.getByText("Inspect event JSON").click();
+    await page.focus("#raw");
+    await page.keyboard.press("ArrowLeft");
+    assert.equal(await current.locator("b").textContent(), "127");
+    await page.click("#fixed");
+    assert.equal(await page.textContent("#window"), "Input events");
+    assert.ok(await page.isHidden("#jump"));
+});
