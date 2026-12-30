@@ -83,5 +83,6 @@ Run `native.jsonl` in place of the example trace after binding the engine.
     return {
         **files,
         filename: code.encode(),
+        ".gitignore": files.get(".gitignore", b"") + b"/mapping.json\n/native.jsonl\n",
         "GETTING_STARTED.md": files["GETTING_STARTED.md"] + b"\n" + guide.encode(),
     }
