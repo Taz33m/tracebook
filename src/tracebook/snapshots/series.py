@@ -106,8 +106,11 @@ def compare_frames(
     *,
     depth_only: bool = False,
     levels_per_side: int | None = None,
+    expect_last: int | None = None,
 ) -> dict:
     """Check every pair, keeping the earliest disagreement even after recovery."""
+    if expect_last is not None and (type(expect_last) is not int or expect_last < 0):
+        raise ValueError("--expect-last must be a nonnegative integer")
     coverage = _Coverage()
     first_difference: dict | None = None
     previous = None
@@ -154,6 +157,10 @@ def compare_frames(
         previous = index
     if previous is None:
         raise ValueError("expected at least one checkpoint")
+    if expect_last is not None and previous != expect_last:
+        raise ValueError(
+            f"--expect-last {expect_last}: both streams ended at event index {previous}"
+        )
     unchecked = ["input_trace", "fills", "outcomes", "after_last_checkpoint"]
     if first_index != 0:
         unchecked.append("initial_state")
@@ -178,5 +185,7 @@ def compare_frames(
         last_matches=report["matches"],
         first_difference=first_difference,
     )
+    if expect_last is not None:
+        result["expected_last_index"] = expect_last
     coverage.summarize(result, levels_per_side)
     return result

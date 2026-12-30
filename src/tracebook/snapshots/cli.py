@@ -25,6 +25,12 @@ def register(commands) -> None:
         help="Compare exactly aligned indexed JSONL books. Explain the first differing checkpoint.",
     )
     parser.add_argument(
+        "--expect-last",
+        type=int,
+        metavar="N",
+        help="Require both --frames inputs to end at event index N to detect shared truncation.",
+    )
+    parser.add_argument(
         "--limit",
         type=int,
         default=None,
@@ -187,7 +193,10 @@ def describe_series(report: dict, limit: int | None = None) -> str:
         lines.append(f"First observed difference at event {first['index']}{context}")
         lines.extend(_difference_lines(first["report"], limit))
     result = "matches" if report["last_matches"] else "differs"
-    lines.append(f"Last checkpoint {report['last_index']} {result}")
+    guard = ""
+    if "expected_last_index" in report:
+        guard = f" (verified --expect-last {report['expected_last_index']})"
+    lines.append(f"Last checkpoint {report['last_index']} {result}{guard}")
     sample = report["sampling"]
     lines.append(
         f"Event states through {report['last_index']}  {sample['sampled_events']} sampled, "
@@ -241,6 +250,7 @@ def _compare_series(args, expected_map: Projection | None, actual_map: Projectio
             stream(args.actual, actual_map),
             depth_only=args.depth_only,
             levels_per_side=args.levels_per_side,
+            expect_last=args.expect_last,
         )
 
 
@@ -251,6 +261,8 @@ def run(args: argparse.Namespace) -> int:
         raise ValueError("--levels-per-side must be a positive integer")
     if args.expected == args.actual == Path("-"):
         raise ValueError("only one book can come from stdin")
+    if args.expect_last is not None and not args.frames:
+        raise ValueError("--expect-last requires --frames")
     if args.frames and (args.fills or args.outcomes):
         raise ValueError(
             "--frames compares books only, run --fills or --outcomes with a single book"
