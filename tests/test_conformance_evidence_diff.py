@@ -164,3 +164,26 @@ def test_new_revision_with_identical_source_is_labeled_separately(tmp_path):
     assert report["baseline"]["qualification_id"] != report["candidate"]["qualification_id"]
     assert "identical captured source" in report["warnings"][0]
     assert str(tmp_path) not in json.dumps(report)
+
+
+def test_unfinished_captures_report_the_missing_run_or_publication_marker(tmp_path):
+    import shutil
+
+    path = _capture(tmp_path / "a")
+    run = path.parent / "runs/run-2/qualification"
+    (run / ".tracebook-campaign-reservation").touch()
+    with pytest.raises(ConformanceError, match="run-2 qualification publication is incomplete"):
+        load_capture(path, revision="before")
+    shutil.rmtree(run)
+    with pytest.raises(ConformanceError, match="run-2 qualification is missing"):
+        load_capture(path, revision="before")
+
+
+def test_incomplete_first_run_cannot_hide_a_changed_second_source(tmp_path):
+    import shutil
+
+    path = _capture(tmp_path / "a")
+    shutil.rmtree(path.parent / "runs/run-1/qualification")
+    (path.parent / "runs/run-2/candidate/README.md").unlink()
+    with pytest.raises(ConformanceError, match="run-2 candidate tree changed"):
+        load_capture(path, revision="before")

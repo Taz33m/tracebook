@@ -703,9 +703,10 @@ def _check_saved_manifest(path: Path, manifest: dict) -> None:
         raise ConformanceError("saved manifest bytes are not canonical")
 
 
-def _verify_loaded_plan(
-    plan_path: Path, plan: dict, expected_revision: Optional[str], *, inventory: dict | None = None
-) -> _VerifiedEvidence:
+def _checked_run_directories(
+    plan_path: Path, plan: dict, expected_revision: str | None, inventory: dict | None
+) -> list[Path]:
+    """Check both staged candidate trees, even when qualification stopped early."""
     root = plan_path.parent.resolve()
     expected = PinnedCandidateIdentity.from_dict(plan["candidate"])
     observed_revision = expected.revision
@@ -717,10 +718,7 @@ def _verify_loaded_plan(
             f"evidence revision does not match requested revision: expected {expected_revision!r}, "
             f"observed {expected.revision!r}"
         )
-    parameters = plan["qualification"]
-    run_records = []
-    bundle_contents = []
-    qualification_summaries = []
+    directories = []
     for run in plan["runs"]:
         run_id = run["run_id"]
         prepared_roots = {}
@@ -744,6 +742,30 @@ def _verify_loaded_plan(
             root / _safe_relative_path(run["qualification_dir"], "qualification_dir"),
             "qualification_dir",
         )
+        directories.append(qualification_dir)
+    return directories
+
+
+def _require_complete_bundle(directory: Path, run_id: str) -> None:
+    if not directory.exists():
+        raise ConformanceError(f"{run_id} qualification is missing")
+    marker = directory / ".tracebook-campaign-reservation"
+    if marker.exists() or marker.is_symlink():
+        raise ConformanceError(f"{run_id} qualification publication is incomplete")
+
+
+def _verify_loaded_plan(
+    plan_path: Path, plan: dict, expected_revision: Optional[str], *, inventory: dict | None = None
+) -> _VerifiedEvidence:
+    directories = _checked_run_directories(plan_path, plan, expected_revision, inventory)
+    expected = PinnedCandidateIdentity.from_dict(plan["candidate"])
+    parameters = plan["qualification"]
+    run_records = []
+    bundle_contents = []
+    qualification_summaries = []
+    for run, qualification_dir in zip(plan["runs"], directories):
+        run_id = run["run_id"]
+        _require_complete_bundle(qualification_dir, run_id)
         bundle_record, contents = _bundle_record(qualification_dir)
         qualification = _load_json_object(
             qualification_dir / "qualification.json",
