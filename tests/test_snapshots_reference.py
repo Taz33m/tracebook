@@ -31,3 +31,20 @@ def test_get_a_reference_for_the_go_comparison_without_an_adapter(capsys):
     assert json.loads(capsys.readouterr().out) == {"books": []}
     assert main([*args, "--at", "7"]) == 2
     assert not capsys.readouterr().out
+
+
+def test_single_checkpoint_materializes_the_book_once(monkeypatch, capsys):
+    from tracebook.conformance.reference import ReferenceEngineAdapter
+
+    calls = []
+    original = ReferenceEngineAdapter.snapshot
+
+    def counted(self):
+        calls.append(1)
+        return original(self)
+
+    trace = Path(__file__).parents[1] / "integrations" / "regression_pairs" / "changed-go.jsonl"
+    monkeypatch.setattr(ReferenceEngineAdapter, "snapshot", counted)
+    assert main(["snapshot", str(trace)]) == 0
+    assert json.loads(capsys.readouterr().out)["books"]
+    assert calls == [1]
