@@ -62,6 +62,7 @@ def test_distribution_name_cli_and_typing_metadata_are_release_ready():
 
     assert project["name"] == "tracebook-conformance"
     assert scripts == {
+        "tracebook": "tracebook.conformance.cli:short_main",
         "tracebook-conformance": "tracebook.conformance.cli:main",
     }
     assert package_data["tracebook.corpus.fixtures"] == ["coinbase-btcusd-synthetic-v1/*"]

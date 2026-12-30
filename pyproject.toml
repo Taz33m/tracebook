@@ -59,6 +59,7 @@ dev = [
 ]
 
 [project.scripts]
+tracebook = "tracebook.conformance.cli:short_main"
 tracebook-conformance = "tracebook.conformance.cli:main"
 
 [project.urls]

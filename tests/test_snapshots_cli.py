@@ -61,3 +61,14 @@ def test_independent_column_maps_and_exact_remaining_quantity(tmp_path, capsys):
         mapping.write_text(bad)
         assert main(args) == 2
         assert capsys.readouterr().err
+
+
+def test_preserve_name_of_installed_command_in_help(capsys):
+    from tracebook.conformance.cli import short_main
+    import pytest
+
+    for command, name in [(short_main, "tracebook"), (main, "tracebook-conformance")]:
+        with pytest.raises(SystemExit) as exit:
+            command(["diff", "--help"])
+        assert exit.value.code == 0
+        assert f"usage: {name} diff" in capsys.readouterr().out
