@@ -43,7 +43,15 @@ def _protocol() -> dict[str, bytes]:
     return files
 
 
-_PROJECT = ("Cargo.toml", "Cargo.lock", "src/main.rs", "src/lib.rs", "src/units.rs", "src/input.rs")
+_PROJECT = (
+    "Cargo.toml",
+    "Cargo.lock",
+    "src/main.rs",
+    "src/lib.rs",
+    "src/units.rs",
+    "src/input.rs",
+    "src/output.rs",
+)
 
 
 def render() -> dict[str, bytes]:
