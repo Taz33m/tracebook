@@ -59,9 +59,14 @@ def native_runtime(checkout: Path, captures: dict[Session, bytes]) -> Iterator[t
             path.write_bytes(verified)
         sys.path.insert(0, tmp)
         try:
-            from marketsimulator.gateway import Gateway
-            from marketsimulator.orderbook import Orderbook
-
+            try:
+                from marketsimulator.gateway import Gateway
+                from marketsimulator.orderbook import Orderbook
+            except ModuleNotFoundError as exc:
+                raise ValueError(
+                    f"upstream runtime missing {exc.name!r}. Live and oracle modes require "
+                    "NumPy, pandas and PyYAML. Use --mode pinned for the offline digest check."
+                ) from None
             yield Gateway, Orderbook
         finally:
             sys.path.remove(tmp)

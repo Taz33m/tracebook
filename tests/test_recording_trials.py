@@ -311,3 +311,39 @@ def test_native_run_discards_warmup_and_observes_each_dispatch_once():
     assert [event.timestamp_ns for event in run.prefix] == [1, 2]
     with pytest.raises(ValueError, match="already consumed"):
         measure_native(run)
+
+
+def test_native_runtime_rejects_preloaded_packages_and_cleans_up_missing_dependencies(
+    tmp_path, monkeypatch
+):
+    import sys
+    from integrations.recording_trials import runtime
+
+    # Simulate an isolated upstream package with an unavailable dependency.
+    files = {
+        "marketsimulator/__init__.py": b"",
+        "marketsimulator/gateway.py": b"import missing_recording_trial_dependency\n",
+    }
+    for name, body in files.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(body)
+    monkeypatch.setattr(
+        runtime,
+        "_RUNTIME",
+        {name: hashlib.sha256(body).hexdigest() for name, body in files.items()},
+    )
+    before_path = sys.path.copy()
+    with monkeypatch.context() as patch:
+        patch.setitem(sys.modules, "config", object())
+        with pytest.raises(ValueError, match="cached upstream modules"):
+            with runtime.native_runtime(tmp_path, {}):
+                pytest.fail("cache collision went undetected")
+    for name in tuple(sys.modules):
+        if name.partition(".")[0] in {"marketsimulator", "config"}:
+            monkeypatch.delitem(sys.modules, name)
+    with pytest.raises(ValueError, match="missing_recording_trial_dependency.*--mode pinned"):
+        with runtime.native_runtime(tmp_path, {}):
+            pytest.fail("missing dependency went undetected")
+    assert sys.path == before_path
+    assert "marketsimulator" not in sys.modules
