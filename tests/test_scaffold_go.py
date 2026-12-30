@@ -248,6 +248,19 @@ def test_go_native_reports_rounded_away_quantity_as_an_adapter_fault(binding):
         candidate.close()
 
 
+def test_go_native_reduction_checks_the_remaining_size_at_requested_precision(binding):
+    candidate = binding(ConformanceConfig(quantity_decimal_places=0))
+    try:
+        candidate.apply(MarketEvent("new", "X", 1, OrderSide.BUY, price=10, quantity=1.25), 1)
+        # A small reduction is valid while the resulting resting order is still reportable.
+        first = candidate.apply(MarketEvent("reduce", "X", 1, quantity=0.25), 2)
+        assert first.outcome.status == "applied" and first.resting_order_count == 1
+        with pytest.raises(AdapterProtocolError, match="ADAPTER_ERROR.*quantity_decimal_places"):
+            candidate.apply(MarketEvent("reduce", "X", 1, quantity=0.5), 3)
+    finally:
+        candidate.close()
+
+
 def test_doctor_separates_go_bindings_on_crossing_trade_prices(binding, tmp_path):
     from tracebook.scaffold.checks import fixtures
     from tracebook.scaffold.doctor import diagnose
