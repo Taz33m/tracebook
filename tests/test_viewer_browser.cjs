@@ -531,3 +531,26 @@ test("drop a pair of local files in either order", async (t) => {
         "#185199",
     );
 });
+
+test("compare the actual build executions and pivot to either shared reference", async (t) => {
+    const page = await viewer(t);
+    await openComparison(page);
+    assert.deepEqual(await page.locator(".label strong").allTextContents(), [
+        "Build A",
+        "Build B",
+    ]);
+    assert.deepEqual(
+        await page.locator(".pair").first().locator("strong").allTextContents(),
+        ["#185199", "#146075"],
+    );
+    assert.match(
+        await page.textContent("#note"),
+        /buy order id .*A 185199 .*B 146075/,
+    );
+    await page.click("#prev");
+    assert.match(await page.textContent("#note"), /observations match/);
+    for (const id of ["#left", "#right", "#both"]) {
+        await page.click(id);
+        assert.match(await page.textContent("#step"), /Event 03/);
+    }
+});

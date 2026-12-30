@@ -49,16 +49,17 @@ function describe(e) {
 
 function openPair(files) {
     const [a, b] = files;
-    const pair = { ...compareCaptures(a.run, b.run), files, pane: 0 };
+    const pair = { ...compareCaptures(a.run, b.run), files, pane: 2 };
     const target = pair.first ?? pair.shared.at(-1);
     load(a.run, null, a.name, pair, pair.shared.indexOf(target));
 }
 function chooseSide(side) {
     ++selection;
-    const file = comparison.files[side];
+    const file = comparison.files[side] ?? comparison.files[0];
     comparison.pane = side;
     load(file.run, null, file.name, comparison, index);
 }
+$("both").onclick = () => chooseSide(2);
 $("left").onclick = () => chooseSide(0);
 $("right").onclick = () => chooseSide(1);
 
@@ -114,6 +115,12 @@ function load(d, key, filename, pair = null, target) {
         : "Last event · " + d.compared + " →";
     if (pair) {
         $("case").textContent = "Local comparison";
+        $("both").setAttribute("aria-pressed", String(pair.pane === 2));
+        $("title").textContent = pair.first
+            ? "Builds differ at event " + pair.first.reference.index
+            : "Replay comparison";
+        $("intro").textContent =
+            "A · " + pair.files[0].name + " / B · " + pair.files[1].name;
         $("left").setAttribute("aria-pressed", String(pair.pane === 0));
         $("right").setAttribute("aria-pressed", String(pair.pane === 1));
         $("window").textContent = "Shared events";
@@ -211,24 +218,29 @@ function failureNote(failure, frame) {
     );
 }
 
+function columns() {
+    if (!comparison) return ["Reference", "Candidate"];
+    return comparison.pane === 2
+        ? ["Build A", "Build B"]
+        : ["Reference", comparison.pane ? "Build B" : "Build A"];
+}
 function showState(frame, previous) {
     $("state").hidden = !frame;
     $("digests").replaceChildren();
     if (!frame) return;
     const { reference: r, candidate: c } = frame;
-    $("agreement").textContent = !c
-        ? "Candidate unavailable"
-        : r.state_hash === c.state_hash
-          ? "Hashes match"
-          : "Hashes differ";
-    $("before").textContent = "Before event " + r.index;
-    $("after").textContent = "After event " + r.index;
+    $("agreement").textContent =
+        !c || !r
+            ? "Observation unavailable"
+            : r.state_hash === c.state_hash
+              ? "Hashes match"
+              : "Hashes differ";
+    const eventIndex = timeline[index].reference.index;
+    $("before").textContent = "Before event " + eventIndex;
+    $("after").textContent = "After event " + eventIndex;
     for (const key of ["reference", "candidate"]) {
         const row = el("tr");
-        const heading = el(
-            "th",
-            key === "reference" ? "Reference" : "Candidate",
-        );
+        const heading = el("th", columns()[key === "reference" ? 0 : 1]);
         heading.scope = "row";
         row.append(heading);
         for (const observation of [previous?.[key], frame[key]]) {
@@ -251,7 +263,7 @@ function showState(frame, previous) {
 
 function renderFills(chart, frame) {
     const { reference: r, candidate: c, event: e } = frame;
-    const a = r.trades,
+    const a = r?.trades ?? [],
         b = c?.trades ?? [],
         n = Math.max(a.length, b.length);
     const rows = el("div", null, "fills");
@@ -259,7 +271,7 @@ function renderFills(chart, frame) {
     const { ranks, paired, moved } = alignFills(a, b);
     const linked = paired && n === 2;
     const pageSize = 24;
-    const first = difference(frame)?.fill;
+    const first = r ? difference(frame)?.fill : undefined;
     const controls = el("div", null, "fill-nav");
     const range = el("span");
     range.setAttribute("aria-live", "polite");
@@ -360,7 +372,7 @@ function renderFills(chart, frame) {
     }
     if (!n) {
         const line = el("div", null, "pair");
-        for (const o of [r, c]) {
+        for (const [side, o] of [r, c].entries()) {
             line.append(
                 el(
                     "div",
@@ -372,14 +384,21 @@ function renderFills(chart, frame) {
                     "row",
                 ),
             );
-            if (o === r) line.append(el("span"));
+            if (!side) line.append(el("span"));
         }
         rows.append(line);
     }
 }
 
 function frameAt(i) {
-    return comparison ? timeline[i]?.sides[comparison.pane] : timeline[i];
+    const row = timeline[i];
+    if (!comparison || !row) return row;
+    if (comparison.pane !== 2) return row.sides[comparison.pane];
+    return {
+        event: row.event,
+        reference: row.sides[0].candidate,
+        candidate: row.sides[1].candidate,
+    };
 }
 function show(i) {
     index = i;
@@ -405,13 +424,19 @@ function show(i) {
         }
     });
     $("raw").textContent = JSON.stringify(
-        {
-            trace: data.trace,
-            config: data.config,
-            engine: data.engine,
-            failure: data.failure,
-            frame: f,
-        },
+        comparison?.pane === 2
+            ? {
+                  trace: data.trace,
+                  config: data.config,
+                  frames: timeline[i]?.sides ?? [],
+              }
+            : {
+                  trace: data.trace,
+                  config: data.config,
+                  engine: data.engine,
+                  failure: data.failure,
+                  frame: f,
+              },
         null,
         2,
     );
@@ -423,12 +448,11 @@ function show(i) {
         return;
     }
     const { reference: r, candidate: c, event: e } = f;
-    $("step").textContent = "Event " + fmt(r.index) + " / " + describe(e)[2];
+    $("step").textContent =
+        "Event " + fmt(timeline[i].reference.index) + " / " + describe(e)[2];
     const header = el("div", null, "label");
-    for (const [name, o] of [
-        ["Reference", r],
-        ["Candidate", c],
-    ]) {
+    for (const [side, o] of [r, c].entries()) {
+        const name = columns()[side];
         const h = el(
             "div",
             o
@@ -439,7 +463,7 @@ function show(i) {
                 : "Unavailable",
         );
         h.prepend(el("strong", name));
-        if (o && (r.trades.length || c?.trades.length)) {
+        if (o && (r?.trades.length || c?.trades.length)) {
             const amount = filledQuantity(o.trades, e.symbol);
             h.append(
                 el(
@@ -454,13 +478,27 @@ function show(i) {
                 ),
             );
         }
-        if (o?.outcome.reason && (r.trades.length || c?.trades.length))
+        if (o?.outcome.reason && (r?.trades.length || c?.trades.length))
             h.append(el("span", "Rejected · " + o.outcome.reason, "rejection"));
         header.append(h);
-        if (o === r) header.append(el("span"));
+        if (!side) header.append(el("span"));
     }
     chart.append(header);
     renderFills(chart, f);
+    if (comparison?.pane === 2) {
+        const diff = timeline[i].diff;
+        $("note").textContent =
+            !r || !c
+                ? "Comparison unavailable. An observation is missing."
+                : diff
+                  ? diff.key.replaceAll("_", " ") +
+                    " · A " +
+                    (diff.reference ?? "none") +
+                    " · B " +
+                    (diff.candidate ?? "none")
+                  : "Build observations match at this event.";
+        return;
+    }
     const diff = data.failure;
     const notes = [
         "Buy #146075 takes the first spot at 33532.",
