@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from contextlib import closing
 from dataclasses import dataclass
+from pathlib import Path
 
 from ..conformance.model import canonical_event_jsonl_line
 from ..core.order import NO_OWNER
-from ..snapshots.columns import Projection
+from ..snapshots.columns import Projection, projection
 from ..snapshots.compare import _priority
 from ..snapshots.model import Snapshot
 from ..snapshots.numbers import display
@@ -183,3 +184,50 @@ def _document(snapshot: Snapshot) -> dict:
                 details["owner"] = int(row.owner)
             orders.append(details)
     return {"books": list(books.values())}
+
+
+def reconcile_recording(
+    source: Source,
+    mapping: object,
+    book: Source,
+    *,
+    input_format: str = "jsonl",
+    actual_map: object = None,
+    symbol: str | None = None,
+    anonymous_missing_owner: bool = False,
+    expect_trace: str | None = None,
+    expect_source: str | None = None,
+) -> dict:
+    """Produce an observed book for diff. No matching or comparison happens here."""
+    try:
+        spec = Projection() if actual_map is None else projection(actual_map)
+    except ValueError:
+        raise RecordingError(
+            "invalid --actual-map. Check snapshot fields, columns and units"
+        ) from None
+    numbering = _numbering(
+        source,
+        mapping,
+        input_format=input_format,
+        expect_trace=expect_trace,
+        expect_source=expect_source,
+    )
+    with open_source(book) as stream:
+        try:
+            text = stream.read().decode("utf-8-sig")
+        except UnicodeDecodeError:
+            raise RecordingError("invalid UTF-8 in observed book") from None
+    csv = (
+        Path(book).suffix.lower() == ".csv"
+        if isinstance(book, (str, Path))
+        else not text.lstrip().startswith(("{", "["))
+    )
+    snapshot = _observed(
+        text,
+        numbering,
+        spec,
+        csv=csv,
+        symbol=symbol,
+        anonymous_missing_owner=anonymous_missing_owner,
+    )
+    return _document(snapshot)
