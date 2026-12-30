@@ -89,3 +89,26 @@ class NativeRun:
             # separate integer calendar conversion for these same timestamps.
             elapsed = (self.gateway.ob_time - MIDNIGHT).value
             yield self.dispatch.take(self.symbol, int(elapsed))
+
+
+def measure_native(native: NativeRun) -> dict:
+    """Rebuild oracle digests from upstream dispatches only, without the recording mapper."""
+    import hashlib
+    from collections import Counter
+
+    from tracebook.conformance.model import canonical_event_jsonl_line
+    from .evidence import fill_digest
+
+    digest = hashlib.sha256()
+    operations: Counter[str] = Counter()
+    for event in native.events():
+        digest.update(canonical_event_jsonl_line(event))
+        operations[event.op] += 1
+    return {
+        "commands": sum(operations.values()),
+        "operations": dict(operations),
+        "trace_sha256": "sha256:" + digest.hexdigest(),
+        "fills": len(native.fills),
+        "fills_sha256": fill_digest(native.fills),
+        "active": native.open_orders,
+    }

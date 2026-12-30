@@ -139,3 +139,21 @@ def test_fill_oracle_preserves_execution_order_direction_and_source_command():
         compare_fills(native.fills, swapped)
     with pytest.raises(ValueError, match="expected 3 fills, got 2"):
         compare_fills(native.fills, native.fills[:2])
+
+
+def test_reference_counts_and_digests_are_complete_for_both_pinned_inputs():
+    import json
+    from pathlib import Path
+    from integrations.recording_trials.evidence import compare_evidence
+
+    path = Path(__file__).parents[1] / "integrations" / "recording_trials" / "expected.json"
+    evidence = json.loads(path.read_bytes())
+    assert set(evidence) == {s.ticker for s in SESSIONS}
+    assert sum(v["commands"] for v in evidence.values()) == 302176
+    assert sum(v["fills"] for v in evidence.values()) == 13808
+    for pin in evidence.values():
+        assert sum(pin["operations"].values()) == pin["commands"]
+        for key in ("fills_sha256", "trace_sha256"):
+            assert len(bytes.fromhex(pin[key].removeprefix("sha256:"))) == 32
+            with pytest.raises(ValueError, match=key):
+                compare_evidence(pin, {**pin, key: "changed"})

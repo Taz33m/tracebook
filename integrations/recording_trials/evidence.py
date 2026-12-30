@@ -50,3 +50,13 @@ def compare_fills(expected: list[Fill], actual: list[Fill]) -> None:
             raise ValueError(f"fill {position} differs in {', '.join(changed)}")
     if len(expected) != len(actual):
         raise ValueError(f"expected {len(expected)} fills, got {len(actual)}")
+
+
+def compare_evidence(expected: dict, observed: dict) -> None:
+    if expected != observed:
+        changed = sorted(
+            key
+            for key in expected.keys() | observed.keys()
+            if key not in expected or key not in observed or expected[key] != observed[key]
+        )
+        raise ValueError(f"differs from the native oracle in {', '.join(changed)}")
