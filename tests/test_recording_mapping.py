@@ -100,3 +100,21 @@ def test_all_declared_instruction_codes_must_be_translatable():
         validate_mapping(mapping(item))
     item["fields"]["price"] = {"path": "/px", "optional": True}
     validate_mapping(mapping(item))
+
+
+@pytest.mark.parametrize("input_format", ["csv", "jsonl"])
+def test_one_source_field_cannot_silently_supply_two_distinct_measures(input_format):
+    entry = variant(
+        "replace", order_id="/id", price="/px", quantity={"path": "/px", "scale": "0.1"}
+    )
+    entry["quantity_mode"] = "remaining"
+    with pytest.raises(RecordingError, match="fields.quantity: source /px .*fields.price"):
+        validate_mapping(mapping(entry), input_format=input_format)
+
+
+def test_multiple_variants_can_still_use_the_same_physical_column():
+    amendment = variant("replace", order_id="/id", quantity="/amt")
+    amendment["quantity_mode"] = "remaining"
+    decrement = variant("reduce", order_id="/id", quantity="/amt")
+    decrement["quantity_mode"] = "removed"
+    validate_mapping(mapping(amendment, decrement), input_format="csv")
