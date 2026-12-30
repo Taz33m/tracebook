@@ -35,3 +35,39 @@ SESSIONS = (
     Session("ana", 1_229_346, "21261f1dc8930c7fccfa50ed3f53cf7bbfa97c14925942598f0b6c510c4fbe74"),
     Session("san", 13_435_822, "a54b6e9178433b20f4e0bc2bea6eaab618ec1f628952db35049af94b47020d01"),
 )
+
+
+def reviewed_mapping(session: Session) -> dict:
+    """A single review for both files. Only the externally supplied symbol differs."""
+    shared = {
+        "symbol": {"constant": session.ticker.upper()},
+        "order_id": "/uid",
+        "timestamp_ns": {"path": "/timestamp", "elapsed_since": "2019-05-23T00:00:00"},
+    }
+    return {
+        "schema_version": 1,
+        "reviewed": True,
+        "operation_field": "/ordtype",
+        "variants": [
+            {
+                "value": "new",
+                "op": "new",
+                "quantity_mode": "initial",
+                "fields": {
+                    **shared,
+                    "order_type": {"constant": "LIMIT"},
+                    "side": {"path": "/is_buy", "codes": [["True", "BUY"], ["False", "SELL"]]},
+                    "quantity": "/qty",
+                    "price": "/price",
+                },
+            },
+            {
+                "value": "modif",
+                "op": "reduce",
+                "quantity_mode": "removed",
+                "fields": {**shared, "quantity": "/qty"},
+            },
+            # Gateway.cancel takes only the ID even when the source includes qty.
+            {"value": "cancel", "op": "cancel", "fields": shared},
+        ],
+    }
