@@ -109,3 +109,24 @@ def test_policy_must_select_real_source_fields_and_exclude_raw_constants():
     del fields["owner"]
     with pytest.raises(RecordingError, match="identifiers.owner has no mapped field"):
         validate_mapping(rules)
+
+
+@pytest.mark.parametrize(
+    ("order", "owner", "field"),
+    [
+        ("private-order", 1, "order_id"),
+        ("001", 1, "order_id"),
+        (1, "private-owner", "owner"),
+    ],
+)
+def test_integer_default_names_the_review_option_without_enabling_or_exposing_it(
+    order, owner, field
+):
+    rules = _mapping()
+    del rules["identifiers"]
+    with pytest.raises(RecordingError, match=f"identifiers.{field} = 'first_seen'") as exc:
+        check_recording(BytesIO(_row(order, owner)), rules)
+    assert "private" not in str(exc.value)
+    assert "identifiers" not in rules
+    report = check_recording(BytesIO(_row(201, 901)), rules)
+    assert "identifiers" not in report
