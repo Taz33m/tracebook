@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from ._binding import Binding, bind
-from ._fields import label, split_path
+from ._fields import csv_column, label, split_path
 from ._input import RecordingError
 from ._inspect import MAX_VARIANTS
 from ._operations import OPERATIONS
@@ -65,13 +65,6 @@ class Plan:
     variants: dict[str | int, Variant]
     input_format: str
     columns: tuple[str, ...]
-
-
-def csv_column(path: str) -> str:
-    keys = split_path(path)
-    if len(keys) != 1 or not keys[0] or keys[0].strip() != keys[0]:
-        raise RecordingError(f"CSV needs a single column at {path}; escape literal / as ~1")
-    return keys[0]
 
 
 def _csv_columns(code: str | int, variant: Variant) -> set[str]:

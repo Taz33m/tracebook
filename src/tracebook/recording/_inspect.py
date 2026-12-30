@@ -7,7 +7,7 @@ from decimal import Decimal
 from itertools import islice
 from typing import Any
 
-from ._fields import CSVCell, MAX_FIELDS, label, lookup, split_path, walk
+from ._fields import CSVCell, MAX_FIELDS, csv_column, label, lookup, split_path, walk
 from ._input import RecordingError, Source
 from ._operations import OPERATIONS
 from ._source import commands
@@ -15,6 +15,22 @@ from ._source import commands
 MAX_VARIANTS = 128
 MAX_VARIANT_FIELDS = 4096
 _SELECTORS = {"action", "event", "eventtype", "kind", "msgtype", "op", "operation", "type"}
+_NON_COMMANDS = {
+    "bid",
+    "ask",
+    "buy",
+    "sell",
+    "limit",
+    "market",
+    "ioc",
+    "fok",
+    "trade",
+    "fill",
+    "filled",
+    "snapshot",
+    "depth",
+    "heartbeat",
+}
 _TYPES = {
     int: "integer",
     Decimal: "number",
@@ -133,12 +149,17 @@ def propose_mapping(
     """Return an unreviewed JSON-ready draft in one pass, even for stdin."""
     if operation_field is not None:
         split_path(operation_field)
+    columns = (
+        [csv_column(operation_field)]
+        if input_format == "csv" and operation_field is not None
+        else []
+    )
     profile = _Profile()
     groups: dict[str | int, _Profile] = {}
     candidates: set[str] = set()
     selector = operation_field
     variant_fields = 0
-    for number, row in commands(source, input_format):
+    for number, row in commands(source, input_format, csv_columns=columns):
         try:
             # Walk a row once and stop before a wide object can exhaust the field budget.
             items = dict(islice(walk(row), MAX_FIELDS + 1))
@@ -164,6 +185,15 @@ def propose_mapping(
                     raise RecordingError(f"operation field {selector}: {exc}") from None
                 selector = None
                 continue
+            if (
+                input_format == "csv"
+                and operation_field is None
+                and str(code).strip().casefold() in _NON_COMMANDS
+            ):
+                raise RecordingError(
+                    f"{selector} looks like a side, instruction or non-command event; "
+                    "confirm the command column with --operation-field"
+                )
             if code not in groups:
                 if len(groups) >= MAX_VARIANTS:
                     raise RecordingError(
