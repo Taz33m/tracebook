@@ -150,3 +150,26 @@ jobs:
         run: |
           python -c "from tracebook.visualization.dashboard import create_dashboard; create_dashboard()"
           tracebook-dashboard --demo-simulation --help
+
+  replay-pages:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: replay-pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: node --input-type=module --check < viewer/app.js
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: viewer
+      - id: deployment
+        uses: actions/deploy-pages@v4

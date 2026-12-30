@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta
+            http-equiv="Content-Security-Policy"
+            content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
+        />
+        <title>Tracebook — Matching engine replay</title>
+        <link rel="stylesheet" href="style.css" />
+        <script type="module" src="app.js"></script>
+    </head>
+    <body>
+        <header>
+            <div>
+                <strong
+                    ><svg
+                        viewBox="0 0 32 32"
+                        width="32"
+                        height="32"
+                        aria-hidden="true"
+                    >
+                        <path
+                            d="M1 5h11l4 3 4-3h11v22H20l-4 3-4-3H1Z"
+                            fill="currentColor"
+                        />
+                        <path
+                            d="M5 11h7m-7 5h7m-7 5h7m8-10h7m-7 10h7"
+                            stroke="white"
+                            stroke-width="2"
+                        />
+                        <path
+                            d="M18 16h11"
+                            stroke="#ff7644"
+                            stroke-width="3"
+                        /></svg
+                    >Tracebook</strong
+                >
+                <a href="https://github.com/Taz33m/tracebook">GitHub ↗</a
+                ><button id="open">Open replay ↑</button
+                ><input hidden id="file" type="file" accept=".json" />
+            </div>
+        </header>
+        <main>
+            <p id="error" role="alert"></p>
+            <div class="bar">
+                <span id="case"></span>
+                <div id="modes">
+                    <button id="affected">Affected</button
+                    ><button id="fixed">Fixed</button>
+                </div>
+            </div>
+            <h1 id="title">Matching engine replay</h1>
+            <p id="intro"></p>
+            <section>
+                <aside>
+                    <div class="cap">Input events <span id="count"></span></div>
+                    <div id="events"></div>
+                </aside>
+                <article>
+                    <div class="cap">
+                        <span id="step"></span>
+                        <div>
+                            <button aria-label="Previous event" id="prev">
+                                ←</button
+                            ><button aria-label="Next event" id="next">
+                                →
+                            </button>
+                        </div>
+                    </div>
+                    <div id="chart"></div>
+                    <p id="note" aria-live="polite"></p>
+                </article>
+            </section>
+            <details>
+                <summary>Inspect event JSON</summary>
+                <pre id="raw"></pre>
+            </details>
+            <footer>
+                <span id="source"></span
+                ><a
+                    href="https://github.com/Taz33m/tracebook#replay-your-own-run"
+                    >Export a replay ↗</a
+                >
+            </footer>
+        </main>
+    </body>
+</html>
