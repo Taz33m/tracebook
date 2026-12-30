@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import re
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
+from decimal import Context, Decimal, InvalidOperation
 from typing import Any
 
 from ..core.order import OrderSide, OrderType
@@ -70,12 +70,25 @@ def _normalize(field: str, value: Any) -> Any:
     return value
 
 
+def _scale(field: str, value: Any, scale: Decimal) -> Decimal | int:
+    number = _decimal(value)
+    if abs(number.adjusted()) > 400:
+        raise RecordingError("native number outside supported scaling range")
+    # Inputs have at most 128 digits each. Do not inherit application precision.
+    product = Context(prec=256).multiply(number, scale)
+    if field == "timestamp_ns":
+        if product != product.to_integral_value() or product.adjusted() >= 64:
+            raise RecordingError("scaled timestamp must be integral nanoseconds within 64 digits")
+        return int(product)
+    return product
+
+
 @dataclass(frozen=True)
 class Binding:
     field: str
     path: str | None
     constant: str | int | None = None
-
+    scale: Decimal | None = None
     codes: dict[str | int, str] | None = None
 
     def read(self, row: dict[str, Any]) -> Any:
@@ -87,6 +100,8 @@ class Binding:
             if code not in self.codes:
                 raise RecordingError("unmapped native code; review codes for this field")
             return self.codes[code]
+        if self.scale is not None:
+            value = _scale(self.field, value, self.scale)
         return _normalize(self.field, value)
 
 
@@ -111,11 +126,21 @@ def bind(field: str, spec: object) -> Binding:
         if field not in _CONSTANTS:
             raise RecordingError("this field must come from the recording")
         return Binding(field, None, _normalize(field, spec["constant"]))
+    scale = None
     codes = None
+    if isinstance(spec, dict) and spec.keys() == {"path", "scale"}:
+        if field not in {"quantity", "price", "timestamp_ns"}:
+            raise RecordingError("scaling only applies to quantity, price, and timestamp_ns")
+        if not isinstance(spec["scale"], str):
+            raise RecordingError("scale must be a decimal string")
+        scale = _decimal(spec["scale"])
+        if scale <= 0 or abs(scale.adjusted()) > 400:
+            raise RecordingError("scale must be positive with an adjusted exponent within ±400")
+        spec = spec["path"]
     if isinstance(spec, dict) and spec.keys() == {"path", "codes"}:
         codes = _codes(field, spec["codes"])
         spec = spec["path"]
     if not isinstance(spec, str):
         raise RecordingError("expected a native field path or a supported binding object")
     split_path(spec)
-    return Binding(field, spec, codes=codes)
+    return Binding(field, spec, scale=scale, codes=codes)
