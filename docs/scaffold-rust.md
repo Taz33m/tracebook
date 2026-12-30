@@ -95,7 +95,7 @@ Run the second trial with these flags in a development checkout.
 ```sh
 TRACEBOOK_TEST_SCAFFOLD_RUST=1 TRACEBOOK_TEST_SCAFFOLD_ORDERBOOK=1 \
   python -m pytest tests/test_scaffold_rust_native.py -k second_native
-wc -l integrations/scaffold_rust/{engine,orderbook}.rs
+wc -l integrations/scaffold_rust/engine.rs integrations/scaffold_rust/orderbook.rs
 ```
 
 | Translation | Native fills and snapshots | Original lines | With helpers |
@@ -124,3 +124,60 @@ translation now checks the wire's invalid-input sentinel before submission,
 as the [maintained adapter](../integrations/orderbook_rs/src/adapter.rs)
 does during price conversion. A separate test calls the native API directly
 and keeps its zero-price acceptance visible.
+
+## Capture and recheck two pinned builds
+
+From a development checkout, point `TRACEBOOK_MATCHER_CHECKOUT` at a local
+Git checkout containing commit `b8d48356c8a2677e0d8a1965d754e3c4884bb947`.
+A Cargo Git checkout also works. The [capture command](../integrations/scaffold_rust/capture.py)
+requires cached Rust dependencies and runs Cargo offline. Use a new workspace
+for each trial.
+
+```sh
+export TRACEBOOK_MATCHER_CHECKOUT=/path/to/matcher
+workspace="$(mktemp -d)/evidence"
+python -m integrations.scaffold_rust.capture "$TRACEBOOK_MATCHER_CHECKOUT" "$workspace"
+python -m integrations.scaffold_rust.capture --verify-only "$workspace"
+```
+
+The command exports the 52 committed blobs, omitting local edits and Cargo
+markers. It checks the export against an independently measured snapshot ID,
+then creates a Tracebook evidence plan. Each run gets its own source copy,
+generated adapter and empty temporary Cargo target. The generated crate
+depends directly on `../candidate`. The build sets
+`TRACEBOOK_CANDIDATE_REVISION` and `TRACEBOOK_CANDIDATE_SNAPSHOT` from the
+reviewed revision and each freshly hashed tree. The host independently
+requires the name, revision and snapshot from the plan on all 56 launches.
+
+Inspect each `runs/run-N/build/compile-inputs.json`. The [build check](../integrations/scaffold_rust/build.py)
+requires Cargo to report fresh local compilations, verifies that the binary's
+dependency list includes this run's matching and snapshot code, and records
+the adapter tree, lock, translation and executable digests. Both runs must
+use identical adapter trees. Each binary is checked against its own digest
+because compiled paths can differ.
+
+`--verify-only` recomputes the [evidence manifest](conformance.md#captured-two-run-evidence)
+and checks those local receipts without rebuilding or launching either
+candidate. Receipts are separate from the manifest. A party able to replace
+a binary and its receipt could rewrite both. The process assumes trusted
+source and tooling. It detects ordinary stale builds and source changes and
+makes no claim of independent maintainer validation.
+
+On the rehearsal host, two fresh builds plus both qualifications took
+10.7 seconds with a populated Cargo cache. Each run passed 3/3 fixed cases,
+25/25 traces and 10/10 capabilities. The matcher manifest stayed
+byte-identical after switching to the optional lifecycle helpers.
+
+| Tracebook 0.8.0 record | ID |
+| --- | --- |
+| Committed source snapshot | `sha256:1055904eb895d9768f9084907701e3569917126fcbe4d1fe96be3544e507b645` |
+| Pinned qualification | `sha256:6dc88a6650b1b66fa8070572ac08ad70d8f6381d72d5ddd80c28a49f4b1b221c` |
+| Evidence manifest | `sha256:ff12a727c7ea89a5e73d41d5de266a697662061a8c9dc0c71ccd46ebd42b0f17` |
+
+To exercise the negative controls on a disposable workspace, run the following
+with the same checkout variable. The test changes the expected snapshot during
+a real handshake, then alters a retained test binary and a staged source file.
+
+```sh
+TRACEBOOK_TEST_SCAFFOLD_RUST_CAPTURE=1 python -m pytest tests/test_scaffold_rust_capture.py
+```
