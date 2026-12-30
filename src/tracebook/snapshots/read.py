@@ -12,6 +12,7 @@ from typing import Iterator, Mapping, NoReturn
 from ..conformance.model import BookState
 from .columns import Projection, as_projection, project
 from .model import Row, Snapshot, collect, identifier, row, label
+from .numbers import scaled_units
 
 
 def _object(pairs: list[tuple[str, object]]) -> dict:
@@ -66,6 +67,26 @@ def _order(
     )
 
 
+def _keyed_levels(
+    entries: object, path: str, spec: Projection, symbol: object, side: str
+) -> Iterator[Row]:
+    if not isinstance(entries, dict):
+        raise ValueError(f"{path}: price_keys requires a price-to-level object")
+    seen: set[int] = set()
+    for key, item in entries.items():
+        loc = f"{path}[{key!r}]"
+        price = scaled_units(key, f"{loc} price key", spec.price_unit)
+        if price in seen:
+            raise ValueError(f"{loc}: duplicate numeric price key")
+        seen.add(price)
+        level = _order(item, loc, spec, symbol=symbol, side=side)
+        if level.order_id is not None:
+            raise ValueError(f"{loc}: price_keys cannot represent an order queue")
+        if level.key[2] != price:
+            raise ValueError(f"{loc}: level price disagrees with its price key")
+        yield level
+
+
 def _sides(book: object, path: str, spec: Projection) -> Iterator[Row]:
     if not isinstance(book, dict):
         raise ValueError(f"{path}: expected a book object")
@@ -74,6 +95,9 @@ def _sides(book: object, path: str, spec: Projection) -> Iterator[Row]:
     symbol = _required(book, "symbol", path)
     for side in ("bids", "asks"):
         entries = _required(book, side, path)
+        if spec.price_keys:
+            yield from _keyed_levels(entries, f"{path}.{side}", spec, symbol, side[:-1])
+            continue
         if not isinstance(entries, list):
             raise ValueError(f"{path}.{side}: expected an array")
         for index, item in enumerate(entries):
@@ -190,6 +214,8 @@ def parse_json(
     if spec.rows:
         return _wrapped(data, spec, symbol)
     if isinstance(data, list):
+        if spec.price_keys:
+            raise ValueError("price_keys requires a bid and ask book")
         return _flat(data, "$", spec, symbol)
     if spec.side_values or (spec.fields and {"symbol", "side"}.intersection(spec.fields)):
         raise ValueError("nested bid and ask rows inherit symbol and side, remove those mappings")
@@ -224,8 +250,8 @@ def parse_csv(
     if symbol is not None:
         label(symbol, "--symbol")
     spec = as_projection(mapping)
-    if spec.book or spec.rows:
-        raise ValueError("book or rows requires a JSON object, received CSV")
+    if spec.book or spec.rows or spec.price_keys:
+        raise ValueError("book, rows or price_keys requires a JSON object, received CSV")
     reader = csv.reader(io.StringIO(text, newline=""), strict=True)
     try:
         header = next(reader, [])
