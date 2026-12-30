@@ -166,3 +166,14 @@ java-check checkout:
     export TRACEBOOK_TEST_SCAFFOLD_JAVA=1 TRACEBOOK_TEST_SCAFFOLD_JAVA_CAPTURE=1
     export TRACEBOOK_CORAL_ROOT="$(cd "$1" && pwd)"
     python -m pytest tests/test_scaffold_java*.py
+
+# Check the dependency-free Node starter, then its pinned TypeScript engine.
+node-check:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    trial="$(mktemp -d)"
+    trap 'rm -rf "$trial"' EXIT
+    cp integrations/scaffold_node/{package.json,package-lock.json} "$trial"
+    (cd "$trial" && npm ci --ignore-scripts --no-audit --no-fund)
+    export TRACEBOOK_TEST_SCAFFOLD_NODE=1 TRACEBOOK_NODE_TRIAL_MODULES="$trial/node_modules"
+    python -m pytest tests/test_scaffold_node*.py
