@@ -35,6 +35,8 @@ public final class Checks {
         expect(book.submit(duplicate, at(2)), rejected(DUPLICATE_ORDER_ID));
         expect(book.submit(new Limit(1, SELL, 0, 1, 4), at(3)), rejected(INVALID_ORDER));
         expect(book.snapshot(), List.of(BID));
+        expect(book.submit(new Limit(2, SELL, 100, 0, 4), at(4)), rejected(INVALID_ORDER));
+        expect(book.snapshot(), List.of(BID));
     }
 
     private static void checkCancel(Book book) {
