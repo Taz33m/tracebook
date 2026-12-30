@@ -13,6 +13,8 @@ on:
       - "integrations/intrepid_orderbook/**"
       - "integrations/scaffold_go/**"
       - "integrations/starter_coverage/**"
+      - "integrations/adapter_depth/**"
+      - "tests/test_scaffold_depth*.py"
       - "integrations/snapshot_exports/**"
       - "examples/snapshots/**"
       - "src/tracebook/snapshots/**"
@@ -65,6 +67,10 @@ jobs:
           (cd integrations/intrepid_orderbook && GOWORK=off go mod download)
           (cd integrations/scaffold_go/crypton && GOWORK=off go mod download && go mod verify)
           TRACEBOOK_TEST_GO_NATIVE=1 python -m pytest -q tests/test_scaffold_go*.py tests/test_snapshots*.py tests/test_starter_coverage*.py
+
+      - name: Reproduce the three-level limit missed by the extended fixtures
+        run: |
+          TRACEBOOK_TEST_DEPTH_GO=1 python -m pytest -q tests/test_scaffold_depth_native.py -k three_level_study
 
       - name: Build and test the pinned adapter
         working-directory: integrations/intrepid_orderbook
