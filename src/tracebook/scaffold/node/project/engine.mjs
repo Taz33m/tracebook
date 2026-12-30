@@ -1,5 +1,5 @@
 // @ts-check
-/** @import { At, Change, Hooks, Limit, Result } from './types.d.ts' */
+/** @import { At, Change, Hooks, Limit, Result } from './types.js' */
 import { applied, rejected } from './reply.mjs';
 
 export const identity = { name: 'unbound', version: 'development', language: 'JavaScript' };

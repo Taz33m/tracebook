@@ -349,3 +349,48 @@ def test_safe_integer_helpers_prevent_number_based_engine_truncation(project):
         }
         """,
     )
+
+
+def test_typescript_strict_hooks_survive_recording_annotations(project):
+    compiler = os.environ.get("TRACEBOOK_NODE_TSC")
+    if not compiler:
+        pytest.skip("set TRACEBOOK_NODE_TSC to the optional TypeScript compiler")
+    engine = project / "engine.mjs"
+    scope = "  submit("
+    annotated = engine.read_text().replace(
+        scope, "  // Review mapping.json variant indexes 0 here.\n" + scope
+    )
+    engine.write_text(annotated)
+    (project / "consumer.mts").write_text(
+        """
+        import type { Hooks, Limit } from './types.d.ts';
+        import { Book } from './engine.mjs';
+        import { applied } from './reply.mjs';
+        const book: Hooks = new Book('TEST');
+        const order: Limit = {id:1n, ticks:1n, lots:1n, owner:-1n, side:'SELL'};
+        book.submit(order, {index:1n, timestampNs:null});
+        applied({buyId:1n, sellId:2n, ticks:1n, lots:1n});
+        // @ts-expect-error implicit floats are forbidden in fills
+        applied({buyId:1, sellId:2, ticks:1, lots:1});
+        // @ts-expect-error replacement requires explicit nulls
+        book.replace({id:1n}, {index:1n,timestampNs:null});
+        """
+    )
+    subprocess.run(
+        [
+            compiler,
+            "--noEmit",
+            "--allowJs",
+            "--checkJs",
+            "--strict",
+            "--target",
+            "ES2022",
+            "--module",
+            "NodeNext",
+            "consumer.mts",
+            "integer.mjs",
+        ],
+        cwd=project,
+        timeout=30,
+        check=True,
+    )
