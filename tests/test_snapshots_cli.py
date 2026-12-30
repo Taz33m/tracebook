@@ -132,3 +132,42 @@ def test_depth_cutoff_validates_every_row_and_keeps_same_price_orders(tmp_path, 
     b.write_text(json.dumps([*original, dict(original[-1], price=1)]))
     assert main(args) == 2
     assert "duplicate order_id" in capsys.readouterr().err
+
+
+def test_native_units_round_trip_as_decimal_text_without_local_paths(tmp_path, capsys):
+    actual, expected = tmp_path / "native", tmp_path / "market"
+    spec = tmp_path / "source-layout.json"
+    actual.write_text('{"data":{"symbol":"X","asks":[{"price":4,"qty":23}],"bids":[]}}')
+    expected.write_text('{"symbol":"X","asks":[[1,"0.0023"]],"bids":[]}')
+    spec.write_text(
+        '{"book":"data","fields":{"quantity":"qty"},"price_unit":0.25,"quantity_unit":1e-4}'
+    )
+    args = ["diff", str(expected), str(actual), "--actual-map", str(spec)]
+    assert main([*args, "--json"]) == 0
+    out = capsys.readouterr().out
+    assert str(tmp_path) not in out
+    options = json.loads(out)["projections"]
+    assert options == {
+        "actual": {
+            "fields": {"quantity": "qty"},
+            "book": "data",
+            "price_unit": "0.25",
+            "quantity_unit": "0.0001",
+        }
+    }
+    spec.write_text(json.dumps(options["actual"]))
+    assert main(args) == 0
+    assert (
+        "Actual  quantity from qty, price_unit 0.25, quantity_unit 0.0001"
+        in capsys.readouterr().out
+    )
+
+
+def test_bad_map_points_to_its_own_file(tmp_path, capsys):
+    source = tmp_path / "source.json"
+    source.write_text("[]")
+    bad_map = tmp_path / "bad-map.json"
+    bad_map.write_text('{"quantity_unit":1,"quantity_unit":2}')
+    assert main(["diff", str(source), str(source), "--actual-map", str(bad_map)]) == 2
+    error = capsys.readouterr()
+    assert "bad-map.json" in error.err and "duplicate field" in error.err and not error.out

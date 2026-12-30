@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Mapping
 
 from .model import label
-from .numbers import UNIT, units
+from .numbers import UNIT, display, units
 
 FIELDS = {"symbol", "side", "price", "quantity", "order_id", "owner"}
 OPTIONS = {
@@ -84,6 +84,23 @@ class Projection:
     symbol_field: str | None = None
     null_rows_empty: bool = False
     side_values: dict[str, str] | None = None
+
+    def to_dict(self) -> dict:
+        """Serialize effective map options without exposing paths or decimal objects."""
+        result: dict = {}
+        for name in ("fields", "side_values", "book", "rows", "symbol_field"):
+            value = getattr(self, name)
+            if value is not None:
+                result[name] = value
+        if self.price_keys:
+            result["price_keys"] = True
+        if self.null_rows_empty:
+            result["null_rows_empty"] = True
+        if self.price_unit != UNIT:
+            result["price_unit"] = display(self.price_unit)
+        if self.quantity_unit != UNIT:
+            result["quantity_unit"] = display(self.quantity_unit)
+        return result
 
 
 def _side_values(value: object) -> dict[str, str]:
