@@ -509,3 +509,24 @@ def test_java_cleanup_runs_for_every_symbol_and_logs_stay_off_stdout(tmp_path):
     assert error["code"] == "ADAPTER_ERROR"
     assert "close 'A'" in error["message"] and "native flush failed" in error["message"]
     assert proc.stderr.splitlines()[-4:] == ["opened A", "opened B", "closed A", "closed B"]
+
+
+@pytest.mark.parametrize("changed", ["stale class", "partial pin", "missing class"])
+def test_repacked_java_classes_cannot_silently_reuse_the_old_build_record(
+    starter, tmp_path, changed
+):
+    root = project(tmp_path)
+    with ZipFile(starter / "adapter.jar") as original, ZipFile(root / "adapter.jar", "w") as jar:
+        for path in original.namelist():
+            data = original.read(path)
+            if path == "starter/Engine.class":
+                if changed == "stale class":
+                    data = data.replace(b"unbound", b"changed")
+                if changed == "missing class":
+                    continue
+            if path == "META-INF/tracebook.json" and changed == "partial pin":
+                data = json.dumps(dict(json.loads(data), revision="b" * 40)).encode()
+            jar.writestr(path, data)
+    (error,) = session(root, HELLO)
+    assert error["code"] == "ADAPTER_ERROR"
+    assert "invalid adapter.jar" in error["message"]

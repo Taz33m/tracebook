@@ -1,6 +1,7 @@
 """Compile this starter for Java 17 without a build tool or a network request."""
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -81,15 +82,16 @@ def build(args, work):
     archive = work / JAR.name
     with ZipFile(archive, "w") as jar:
         jar.writestr(ZipInfo("META-INF/MANIFEST.MF"), manifest())
-        jar.writestr(ZipInfo(RECORD), json.dumps(record, sort_keys=True))
-        seen = set()
+        record["classes"] = {}
         for classes in groups:
             for file in sorted(classes.rglob("*.class")):
                 name = file.relative_to(classes).as_posix()
-                if name in seen:
+                if name in record["classes"]:
                     raise ValueError(f"conflicting compiled classes for {name}")
-                seen.add(name)
-                jar.writestr(ZipInfo(name), file.read_bytes())
+                data = file.read_bytes()
+                record["classes"][name] = hashlib.sha256(data).hexdigest()
+                jar.writestr(ZipInfo(name), data)
+        jar.writestr(ZipInfo(RECORD), json.dumps(record, sort_keys=True))
 
     if pin:
         pin.verify(work / "engine", archive, tool("jdeps"))

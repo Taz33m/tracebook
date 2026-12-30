@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
@@ -30,9 +31,26 @@ def read_build():
         raise RuntimeError("missing adapter.jar, run python build.py")
     try:
         with ZipFile(JAR) as archive:
+            names = archive.namelist()
+            if len(set(names)) != len(names):
+                raise ValueError("ambiguous duplicate JAR entries")
             metadata = json.loads(archive.read(RECORD))
-    except (BadZipFile, KeyError, ValueError) as error:
+            if not isinstance(metadata, dict):
+                raise ValueError("invalid build record")
+            if "revision" in metadata or "snapshot_id" in metadata:
+                if not re.fullmatch("[0-9a-f]{40}|[0-9a-f]{64}", metadata.get("revision", "")):
+                    raise ValueError("invalid revision")
+                if not re.fullmatch("sha256:[0-9a-f]{64}", metadata.get("snapshot_id", "")):
+                    raise ValueError("invalid snapshot")
+            actual = {
+                name: hashlib.sha256(archive.read(name)).hexdigest()
+                for name in names
+                if name.endswith(".class")
+            }
+            if actual != metadata["classes"]:
+                raise ValueError("compiled classes changed")
+    except (BadZipFile, KeyError, TypeError, ValueError) as error:
         raise RuntimeError("invalid adapter.jar, rerun python build.py") from error
-    if metadata["inputs"] != inputs():
+    if metadata.get("inputs") != inputs():
         raise RuntimeError("Java adapter inputs changed, rerun python build.py")
     return metadata
