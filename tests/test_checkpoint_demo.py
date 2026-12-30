@@ -1,0 +1,15 @@
+from tools.checkpoint_demo import case
+
+
+def test_only_the_order_by_order_series_shows_a_different_split():
+    for every in (1, 2):
+        for depth in (True, False):
+            sample = case(every, depth)
+            rows = sample["frames"]
+            assert [row["index"] for row in rows] == list(range(every, 5, every))
+            assert sample["different"] == int(every == 1 and not depth)
+            assert all(("orders" in f["native"]) != depth for f in rows)
+            assert rows[-1]["native"]["total"] == "0"
+    _, _, changed, _ = case(1, False)["frames"]
+    assert changed["native"]["total"] == changed["reference"]["total"] == "2"
+    assert changed["native"]["orders"] == [["11", "0.666666"], ["12", "1.333334"]]

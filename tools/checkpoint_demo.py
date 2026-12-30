@@ -1,0 +1,70 @@
+"""Rebuild the four-event educational replay from checked-in native exports."""
+
+from __future__ import annotations
+
+import io
+import json
+from contextlib import redirect_stdout
+from pathlib import Path
+
+from tracebook.conformance.cli import main
+from tracebook.snapshots.columns import projection
+from tracebook.snapshots.model import Snapshot
+from tracebook.snapshots.numbers import UNIT, display
+from tracebook.snapshots.series import compare_frames, read_frames
+
+ROOT = Path(__file__).resolve().parents[1]
+EXAMPLES = ROOT / "examples/snapshots"
+TRADES = EXAMPLES / "series/pro-rata.jsonl"
+
+
+def books(every: int) -> tuple[list[Snapshot], list[Snapshot]]:
+    sample = {1: "fine", 2: "coarse"}[every]
+    stream = io.StringIO()
+    with redirect_stdout(stream):
+        code = main(
+            [
+                "snapshot",
+                str(TRADES),
+                "--emit",
+                "frames",
+                "--algorithm",
+                "pro_rata",
+                "--every",
+                str(every),
+            ]
+        )
+    if code != 0:
+        raise ValueError("cannot reproduce reference series")
+    stream.seek(0)
+    expected = list(read_frames(stream, source="reference"))
+    path = EXAMPLES / f"series/{sample}.jsonl"
+    mapping = projection(json.loads((EXAMPLES / "go/checkpoint-map.json").read_bytes()))
+    with path.open("rb") as raw:
+        actual = list(read_frames(raw, source=str(path), mapping=mapping))
+    return expected, actual
+
+
+def inventory(book: Snapshot) -> dict:
+    key = ("TEST", "ask", 100 * UNIT)
+    if set(book.levels) - {key}:
+        raise ValueError("the demo expects one ask level at 100")
+    queue = book.levels.get(key, ())
+    return {
+        "total": display(sum(item.quantity for item in queue)),
+        "orders": [[item.order_id, display(item.quantity)] for item in queue],
+    }
+
+
+def case(every: int, depth: bool) -> dict:
+    expected, actual = books(every)
+    report = compare_frames(expected, actual, depth_only=depth, expect_last=4)
+    frames = []
+    for ref, native in zip(expected, actual, strict=True):
+        left, right = inventory(ref), inventory(native)
+        if depth:
+            del left["orders"], right["orders"]
+        frames.append({"index": ref.checkpoint, "reference": left, "native": right})
+    if report["different_checkpoints"] != sum(f["reference"] != f["native"] for f in frames):
+        raise ValueError("the demo would lose a compared field")
+    return {"frames": frames, "different": report["different_checkpoints"]}
