@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import os
 import re
 import shutil
 import sys
@@ -11,6 +10,7 @@ import tempfile
 from pathlib import Path
 from typing import Iterable
 
+from .._file_output import publish_new
 from ._input import RecordingError
 
 
@@ -41,13 +41,7 @@ def publish(lines: Iterable[bytes], output: str | None) -> None:
             staged.seek(0)
             shutil.copyfileobj(staged, sys.stdout.buffer)
         return
-    destination = Path(output).expanduser()
-    if os.path.lexists(destination):
-        raise RecordingError(f"output already exists: {destination}")
-    with tempfile.NamedTemporaryFile(dir=destination.parent, prefix=".tracebook-") as pending:
-        pending.writelines(lines)
-        pending.flush()
-        try:
-            os.link(pending.name, destination)
-        except FileExistsError:
-            raise RecordingError(f"output already exists: {destination}") from None
+    try:
+        publish_new(Path(output).expanduser(), lines)
+    except FileExistsError as exc:
+        raise RecordingError(str(exc)) from None
