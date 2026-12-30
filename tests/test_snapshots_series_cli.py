@@ -161,3 +161,43 @@ def test_late_identifier_asymmetry_needs_an_explicit_depth_comparison(tmp_path, 
     result = capsys.readouterr()
     assert not result.out and "event checkpoint 9" in result.err and "--depth-only" in result.err
     assert main([*args, "--depth-only"]) == 0
+
+
+def test_guard_detects_identical_truncation_even_after_matching_states(tmp_path, capsys):
+    a, b = tmp_path / "left", tmp_path / "right"
+    for path in (a, b):
+        path.write_text(_sample(2) + _sample(4))
+    args = ["diff", "--frames", str(a), str(b), "--json"]
+    assert main(args) == 0
+    prefix = json.loads(capsys.readouterr().out)
+    assert prefix["last_index"] == 4 and "expected_last_index" not in prefix
+    assert "after_last_checkpoint" in prefix["unchecked"]
+
+    for n in (2, 6):
+        assert main([*args, "--expect-last", str(n)]) == 2
+        result = capsys.readouterr()
+        assert not result.out and f"--expect-last {n}" in result.err
+        assert "both streams ended at event index 4" in result.err
+
+    assert main([*args, "--expect-last", "4"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["expected_last_index"] == report["last_index"] == 4
+    assert {"input_trace", "unsampled_events", "after_last_checkpoint"} <= set(report["unchecked"])
+
+    b.write_text(_sample(2, 9) + _sample(4))
+    assert main([*args, "--expect-last", "6"]) == 2
+    assert not capsys.readouterr().out
+    assert main([*args, "--expect-last", "4"]) == 1
+    assert json.loads(capsys.readouterr().out)["first_difference"]["index"] == 2
+
+
+def test_end_guard_accepts_index_zero_only_as_an_explicit_series_boundary(tmp_path, capsys):
+    path = tmp_path / "initial"
+    path.write_text(_sample(0))
+    args = ["diff", str(path), str(path), "--expect-last"]
+    assert main([*args, "0"]) == 2
+    assert "--expect-last requires --frames" in capsys.readouterr().err
+    assert main([*args, "-1", "--frames"]) == 2
+    assert "--expect-last must be a nonnegative integer" in capsys.readouterr().err
+    assert main([*args, "0", "--frames"]) == 0
+    assert "Last checkpoint 0 matches (verified --expect-last 0)" in capsys.readouterr().out
