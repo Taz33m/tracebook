@@ -43,10 +43,18 @@ def _variant(item: dict) -> Variant:
         expected = repr(mode) if mode else "null"
         raise RecordingError(f"{op} requires quantity_mode {expected}")
     bindings = {}
+    sources: dict[str, str] = {}
     for field, path in fields.items():
         try:
-            bindings[field] = bind(field, path)
-            if bindings[field].optional and field not in operation.optional:
+            binding = bind(field, path)
+            bindings[field] = binding
+            if binding.path is not None:
+                if binding.path in sources:
+                    raise RecordingError(
+                        f"source {binding.path} is already mapped to fields.{sources[binding.path]}"
+                    )
+                sources[binding.path] = field
+            if binding.optional and field not in operation.optional:
                 raise RecordingError(f"{op} requires this field on every row")
         except RecordingError as exc:
             raise RecordingError(f"fields.{field}: {exc}") from None
