@@ -73,12 +73,33 @@ def _sides(book: object, path: str) -> Iterator[Row]:
                 raise ValueError(f"{loc}: expected [price, quantity] or an order")
 
 
-def parse_json(text: str, mapping: dict[str, str] | None = None) -> Snapshot:
+def _market(
+    item: object, symbol: str | None, loc: str, mapping: dict[str, str] | None = None
+) -> object:
+    if symbol is None or not isinstance(item, dict):
+        return item
+    name = (mapping or {}).get("symbol", "symbol")
+    if name in item and item[name] != symbol:
+        raise ValueError(f"{loc}: symbol does not agree with --symbol {symbol!r}")
+    return {**item, name: symbol}
+
+
+def parse_json(
+    text: str, mapping: dict[str, str] | None = None, symbol: str | None = None
+) -> Snapshot:
+    if symbol is not None:
+        label(symbol, "--symbol")
     data = decode(text)
     if isinstance(data, list):
         return collect(
-            _order(project(item, mapping, f"$[{idx}]"), f"$[{idx}]")
-            for idx, item in enumerate(data)
+            (
+                _order(
+                    project(_market(item, symbol, f"$[{idx}]", mapping), mapping, f"$[{idx}]"),
+                    f"$[{idx}]",
+                )
+                for idx, item in enumerate(data)
+            ),
+            [symbol] if symbol else [],
         )
     if mapping:
         raise ValueError("column mapping requires a flat JSON row array or CSV")
@@ -92,6 +113,7 @@ def parse_json(text: str, mapping: dict[str, str] | None = None) -> Snapshot:
     def entries() -> Iterator[Row]:
         for index, book in enumerate(books):
             path = f"$.books[{index}]"
+            book = _market(book, symbol, path)
             if not isinstance(book, dict):
                 raise ValueError(f"{path}: expected a book object")
             name = label(_required(book, "symbol", path), path + ".symbol")
@@ -103,13 +125,20 @@ def parse_json(text: str, mapping: dict[str, str] | None = None) -> Snapshot:
     return collect(entries(), symbols)
 
 
-def parse_csv(text: str, mapping: dict[str, str] | None = None) -> Snapshot:
+def parse_csv(
+    text: str, mapping: dict[str, str] | None = None, symbol: str | None = None
+) -> Snapshot:
+    if symbol is not None:
+        label(symbol, "--symbol")
     reader = csv.reader(io.StringIO(text, newline=""), strict=True)
     try:
         header = next(reader, [])
         if not header or len(set(header)) != len(header) or not all(h.strip() for h in header):
             raise ValueError("expected unique CSV column names")
-        fields = project(dict.fromkeys(header), mapping, "CSV header")
+        header_fields = dict.fromkeys(header, "")
+        if symbol:
+            header_fields[(mapping or {}).get("symbol", "symbol")] = symbol
+        fields = project(header_fields, mapping, "CSV header")
         missing = {"symbol", "side", "price"} - set(fields)
         if missing or not {"quantity", "remaining_quantity"}.intersection(fields):
             raise ValueError("CSV requires symbol, side, price, quantity or remaining_quantity")
@@ -121,8 +150,9 @@ def parse_csv(text: str, mapping: dict[str, str] | None = None) -> Snapshot:
                 loc = f"line {reader.line_num}"
                 if len(fields) != len(header):
                     raise ValueError(f"{loc}: expected {len(header)} fields, got {len(fields)}")
-                yield _order(project(dict(zip(header, fields)), mapping, loc), loc)
+                item = _market(dict(zip(header, fields)), symbol, loc, mapping)
+                yield _order(project(item, mapping, loc), loc)
 
-        return collect(entries())
+        return collect(entries(), [symbol] if symbol else [])
     except csv.Error as exc:
         raise ValueError(f"line {reader.line_num}: {exc}") from exc
