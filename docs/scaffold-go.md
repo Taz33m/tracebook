@@ -16,7 +16,31 @@ a quantity without losing priority`. Each missing callback has a separate
 subtest. A ten-event FIFO test also checks the actual book and fills, so
 returning success for every event still fails on the first submission.
 
-## What to implement
+## Choose the smaller interface when it fits
+
+For a serial FIFO engine with an independent instance per symbol and
+self-trade policy `NONE`, see [BindFIFO](../src/tracebook/scaffold/go/fifo.go).
+A constructor and two methods replace the individual operation hooks.
+Use this path only if the live book cannot change between commands,
+including through background expiry.
+
+* `Execute(Command)` receives tick and lot counts. The helper validates
+  inputs, scopes IDs to each symbol, rejects missing and duplicate IDs
+  and uses exact remaining lots for omitted replacement sizes. Use the
+  native result to populate fills and decisions. For a reduce, the size
+  is the number of lots to subtract.
+* `Read(*Queue)` visits **every** live order in price and queue priority.
+  Supply source ID, native ID, owner, side, ticks and remaining lots via
+  `Queue.Add`. A new snapshot rebuilds both ID indexes and side totals.
+  `Command.Fill` can then resolve the IDs of makers removed by a trade.
+
+This path assumes integer ticks and lots, with signed 64-bit limits
+on each price, size and total lots per side. Each symbol starts empty.
+Clear replaces its instance, calling `Close() error` when provided.
+See the [generated instructions](../src/tracebook/scaffold/go/README.md#fifo-shortcut)
+and [two real bindings](scaffold-go-trials.md).
+
+## Individual operation hooks
 
 Start in [engine.go](../src/tracebook/scaffold/go/engine.go). Bind a fresh
 native instance or connection per process. The generated server negotiates
@@ -39,7 +63,8 @@ A Go error aborts the session. The server uses the
 [result.go](../src/tracebook/scaffold/go/result.go).
 Write logs to stderr. Keep stdout exclusively for protocol frames.
 
-Order IDs and owners use signed 64-bit integers. The anonymous owner
+Order IDs use positive unsigned 64-bit integers. Owners use signed
+64-bit integers. The anonymous owner
 `-1` never triggers self-trade prevention. Timestamps are optional unsigned
 64-bit integers. Price and quantity retain their normalized JSON tokens.
 For an integer engine, `config.Grid(nativePlaces)` provides checked tick and
@@ -54,7 +79,8 @@ generated Go file. It uses the
 [maintained integration's dependency pins](../integrations/intrepid_orderbook/go.mod)
 for `intrepidkarthi/orderbook` v0.26.0, which requires Go 1.23.5 or newer.
 It calls the native matching engine, maps order IDs using the native
-client order field, and reads `RestingOrders` for snapshots.
+client order field, and consumes `Book().Orders()` in native priority
+order. The engine and its borrowed pointers stay on one goroutine.
 
 Run these commands from the repository root.
 
@@ -85,23 +111,18 @@ tracebook-conformance run integrations/intrepid_orderbook/regressions/fok-reject
   --candidate "$project/adapter"
 ```
 
-## Repeat the trial
+## Repeat the trials
 
-The binding takes 193 lines including comments and blanks after `gofmt`.
-That count covers engine translation only. The generated protocol,
-numeric helpers and test code are separate. An agent wrote this binding locally
-using a known engine and existing pins. It does not measure first-time
-onboarding by an independent developer.
+The [second binding and benchmark](scaffold-go-trials.md) use Go 1.24
+or newer. To run both bindings from rendered bytes, first cache the two
+pinned module graphs. Tests disable Go module downloads.
 
 ```sh
 (cd integrations/intrepid_orderbook && GOWORK=off go mod download)
+(cd integrations/scaffold_go/crypton && GOWORK=off go mod download)
 TRACEBOOK_TEST_GO_NATIVE=1 python -m pytest -q tests/test_scaffold_go.py
 ```
 
-The [test](../tests/test_scaffold_go.py) builds from rendered bytes with
-module downloads disabled. It runs the generated tests, three profile
-qualifications with seed 42 and the retained FOK difference. Locally, each
-of `fifo-limit-v1`, `fifo-decimal-v1` and `fifo-partial-fill-v1` passed
-three fixed cases and 25 generated traces of 200 events, with all ten
-profile capabilities observed. These results apply to the pinned binding
-and those profiles only.
+Both engines pass the eight starter checks. Only the Intrepid binding
+qualified on the three tested profiles. The tests keep the other engine's
+execution-price differences visible.
