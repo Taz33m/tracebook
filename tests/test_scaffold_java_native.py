@@ -334,3 +334,25 @@ def test_only_direct_dependencies_can_claim_a_java_source_pin(tmp_path, name, di
     (library / "Market.java").write_text("stale")
     failed = build(root, *args, check=False)
     assert failed.returncode == 2 and "reviewed snapshot" in failed.stderr
+
+
+def test_native_and_host_detect_a_mislabeled_maker_fill(tmp_path, coral_root):
+    from integrations.scaffold_java.coral import PINS
+    from tracebook.conformance import ExternalProcessAdapterFactory, run_conformance
+    from tracebook.scaffold.checks import cases
+
+    root = project(tmp_path)
+    original = (ROOT / "integrations/scaffold_java/Engine.java").read_text()
+    changed = original.replace("new Fill(maker.id(), taker,", "new Fill(taker, taker,")
+    assert original != changed
+    (root / "Engine.java").write_text(changed)
+    build(root, *(item for pin in PINS for item in ("--sources", pin.verify(coral_root))))
+    result = local_checks(root, "priority")
+    assert result.returncode == 1
+    assert "expected Reply" in result.stderr and "buyId=31" in result.stderr
+
+    case = next(check for check in cases() if check.name == "fifo")
+    factory = ExternalProcessAdapterFactory([sys.executable, str(root / "adapter.py")])
+    diff = run_conformance(case.events, factory).divergence
+    assert diff.event_index == 3 and diff.path == "$.observation.trades[0].buy_order_id"
+    assert (diff.reference, diff.candidate) == (1, 4)
