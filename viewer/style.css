@@ -603,3 +603,45 @@ footer {
 #identity dt {
     color: var(--muted);
 }
+
+#views button:focus-visible,
+#manage button:focus-visible {
+    outline: 2px solid var(--rust);
+    outline-offset: 2px;
+}
+@media (max-width: 800px) {
+    #views,
+    #manage {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        width: 100%;
+    }
+    #views button,
+    #manage button {
+        min-height: 40px;
+        padding: 4px 2px;
+        font-size: 12px;
+    }
+    #views {
+        grid-template-columns: 0.6fr 1fr 1fr;
+    }
+    #manage {
+        gap: 4px;
+    }
+    #manage button {
+        height: 100%;
+    }
+    .diagnosis {
+        font-size: 11px;
+    }
+    .diagnosis code {
+        display: block;
+        font: inherit;
+    }
+    .run {
+        min-width: 0;
+    }
+    .workspace-tools {
+        margin-bottom: 12px;
+    }
+}
