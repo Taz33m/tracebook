@@ -9,6 +9,7 @@ import subprocess  # nosec B404
 import tempfile
 from pathlib import Path
 
+from integrations.scaffold_rust.build import Build, compile_pinned, verify_receipt
 from tracebook.conformance import (
     ExternalProcessAdapterFactory,
     run_qualification,
@@ -18,10 +19,10 @@ from tracebook.conformance.evidence import (
     candidate_snapshot_id,
     load_evidence_plan,
     prepare_evidence_workspace,
+    verify_evidence_manifest,
     write_evidence_manifest,
 )
 from tracebook.conformance.model import ConformanceError, PinnedCandidateIdentity
-from integrations.scaffold_rust.build import Build, compile_pinned
 from tracebook.scaffold.rust import render
 
 ENGINE = "gocronx/matcher (scaffold trial)"
@@ -145,13 +146,42 @@ def trial(checkout: Path, workspace: Path) -> Path:
     )
 
 
+def recheck(workspace: Path) -> Path:
+    """Revalidate both qualification bundles and the separate local build receipts."""
+    manifest_path = workspace.resolve() / "evidence-manifest.json"
+    manifest = verify_evidence_manifest(manifest_path, expected_revision=REVISION)
+    if manifest["candidate"] != PinnedCandidateIdentity(ENGINE, REVISION, SNAPSHOT).to_dict():
+        raise ConformanceError("saved trial does not match the reviewed matcher pin")
+    builds = [
+        verify_receipt(manifest_path.parent / "runs" / record["run_id"], REVISION, SNAPSHOT)
+        for record in manifest["runs"]
+    ]
+    if builds[0].adapter_snapshot != builds[1].adapter_snapshot:
+        raise ConformanceError("saved runs used different adapters or lockfiles")
+    return manifest_path
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("checkout", type=Path, help="Local matcher Git checkout containing the pin")
-    parser.add_argument("workspace", type=Path, help="New evidence directory for both builds")
+    parser.add_argument(
+        "--verify-only",
+        action="store_true",
+        help="Recheck a retained trial without running candidates",
+    )
+    parser.add_argument(
+        "checkout", nargs="?", type=Path, help="Local matcher Git checkout containing the pin"
+    )
+    parser.add_argument("workspace", type=Path, help="Evidence directory for both builds")
     args = parser.parse_args()
+    if args.verify_only and args.checkout is not None:
+        parser.error("--verify-only expects only the retained workspace")
+    if not args.verify_only and args.checkout is None:
+        parser.error("a new trial needs both a local matcher checkout and a new workspace")
     try:
-        manifest = trial(args.checkout, args.workspace)
+        if args.verify_only:
+            manifest = recheck(args.workspace)
+        else:
+            manifest = trial(args.checkout, args.workspace)
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         parser.error(str(exc))
     print(f"Verified {manifest}")

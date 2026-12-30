@@ -6,6 +6,7 @@ import pytest
 
 from integrations.scaffold_rust import capture
 from integrations.scaffold_rust.build import checked_binary
+from tracebook.conformance import AdapterProtocolError, ConformanceConfig, ExternalProcessAdapter
 from tracebook.conformance.evidence import candidate_snapshot_id, load_evidence_plan
 from tracebook.conformance.model import ConformanceError
 
@@ -240,6 +241,21 @@ def test_pinned_trial_builds_twice_and_validates_every_bundle_byte(tmp_path, che
         receipt = json.loads((run / "build/compile-inputs.json").read_bytes())
         assert receipt["snapshot_id"] == capture.SNAPSHOT
         assert "candidate/src/book/matching.rs" in receipt["checked_dependencies"]
+
+    assert capture.recheck(workspace) == path
+    # Real retained binaries must reject an expectation from a different tree.
+    binary = workspace / "runs/run-2/build/tracebook-adapter"
+    other = capture.PinnedCandidateIdentity(capture.ENGINE, capture.REVISION, "sha256:" + "0" * 64)
+    with pytest.raises(AdapterProtocolError, match="candidate snapshot_id does not match"):
+        ExternalProcessAdapter([str(binary)], ConformanceConfig(), expected_identity=other)
+    saved_manifest = path.read_bytes()
+    binary.write_bytes(b"stale binary")
+    with pytest.raises(ConformanceError, match="run-2 build"):
+        capture.recheck(workspace)
+    assert path.read_bytes() == saved_manifest
+    (workspace / "runs/run-1/candidate/src/lib.rs").write_bytes(b"changed source")
+    with pytest.raises(ConformanceError, match="run-1 candidate tree changed"):
+        capture.recheck(workspace)
 
 
 @pytest.mark.parametrize(
