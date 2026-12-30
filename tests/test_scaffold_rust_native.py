@@ -61,3 +61,18 @@ def test_unfinished_project_never_observes_success(binary):
     assert ready["type"] == "ready"
     assert error["type"] == "error"
     assert error["code"] == "ADAPTER_ERROR"
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        {"tick_size": "0"},
+        {"quantity_decimal_places": 19},
+        {"self_trade_policy": "CANCEL_RESTING"},
+        {"matching_algorithm": "pro_rata"},
+    ],
+)
+def test_unsupported_config_fails_before_ready(binary, config):
+    (error,) = session(binary, dict(HELLO, config=config))
+    assert error["code"] == "PROTOCOL_ERROR"
+    assert next(iter(config)) in error["message"]
