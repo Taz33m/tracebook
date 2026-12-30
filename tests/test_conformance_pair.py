@@ -233,3 +233,66 @@ def test_terminating_cli_stops_active_build(candidate, tmp_path):
         finally:
             if cli.poll() is None:
                 cli.kill()
+
+
+@pytest.mark.parametrize("through_parent_alias", [False, True])
+def test_pair_rejects_a_workspace_that_git_would_split_before_checkout(
+    candidate, tmp_path, monkeypatch, capsys, through_parent_alias
+):
+    parent = candidate[0] / f"local{os.pathsep}captures"
+    if through_parent_alias:
+        parent.mkdir()
+        alias = tmp_path / "alias"
+        alias.symlink_to(parent, target_is_directory=True)
+        workspace = alias / "results"
+    else:
+        workspace = parent
+    adapter = tmp_path / "adapter"
+    adapter_script(adapter)
+
+    def unexpected_checkout(*args, **kwargs):
+        pytest.fail("Git checkout started with an ambiguous workspace ceiling")
+
+    monkeypatch.setattr("tracebook.conformance.pair._checkout", unexpected_checkout)
+    assert main(pair_args(candidate, adapter, workspace)) == 2
+    assert f"path separator {os.pathsep!r}" in capsys.readouterr().err
+    assert not workspace.exists()
+
+
+@pytest.mark.parametrize("hook_environment", [False, True])
+def test_build_and_launch_do_not_resolve_the_callers_working_tree(
+    candidate, tmp_path, monkeypatch, capsys, hook_environment
+):
+    repo, _ = candidate
+    workspace = repo / "results"
+    adapter = tmp_path / "bundle"
+    adapter.mkdir()
+    adapter_script(adapter / "program", stale=True)
+    if hook_environment:
+        monkeypatch.setenv("GIT_DIR", str(repo / ".git"))
+        monkeypatch.setenv("GIT_WORK_TREE", str(repo))
+        monkeypatch.setenv("GIT_INDEX_FILE", str(repo / ".git" / "index"))
+        monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+        monkeypatch.setenv("GIT_CONFIG_KEY_0", "example.local")
+        monkeypatch.setenv("GIT_CONFIG_VALUE_0", "unrelated")
+    monkeypatch.setenv("CAPTURE_TOOLCHAIN", "preserved")
+    checks = """#!/bin/sh
+set -eu
+test -z "${GIT_DIR-}${GIT_WORK_TREE-}${GIT_INDEX_FILE-}"
+test -z "${GIT_CONFIG_COUNT-}${GIT_CONFIG_KEY_0-}${GIT_CONFIG_VALUE_0-}"
+test "$CAPTURE_TOOLCHAIN" = preserved
+if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then exit 8; fi
+"""
+    build = adapter / "build"
+    build.write_text(checks + 'cp -p launch "$TRACEBOOK_BUILD_DIR/adapter"\n')
+    build.chmod(0o755)
+    launch = adapter / "launch"
+    launch.write_text(checks + 'touch "$TRACEBOOK_BUILD_DIR/launched"\nexec ./program\n')
+    launch.chmod(0o755)
+
+    assert main(pair_args(candidate, adapter, workspace)) == 2
+    assert "candidate revision does not match" in capsys.readouterr().err
+    assert (workspace / "runs/run-1/build/launched").is_file()
+    if hook_environment:
+        assert os.environ["GIT_DIR"] == str(repo / ".git")
+        assert os.environ["GIT_CONFIG_VALUE_0"] == "unrelated"
