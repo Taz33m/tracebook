@@ -157,3 +157,27 @@ def test_binary_must_come_from_the_same_build(compiled):
     records[1]["executable"] = str(stale)
     with pytest.raises(ConformanceError, match="outside this build"):
         checked(compiled)
+
+
+def test_failed_build_discards_only_its_private_target(tmp_path, monkeypatch):
+    from integrations.scaffold_rust import build
+
+    run = tmp_path / "run-1"
+    for name in ("cache", "adapter", "build"):
+        (run / name).mkdir(parents=True)
+    existing = run / "cache/preserve"
+    existing.touch()
+
+    def interrupted(args, *, env, **kwargs):
+        assert "--offline" in args
+        assert env["TRACEBOOK_CANDIDATE_REVISION"] == capture.REVISION
+        assert env["TRACEBOOK_CANDIDATE_SNAPSHOT"] == capture.SNAPSHOT
+        assert Path(env["CARGO_TARGET_DIR"]).parent == run / "cache"
+        raise TimeoutError
+
+    monkeypatch.setattr(build.shutil, "which", lambda _: "cargo")
+    monkeypatch.setattr(build.subprocess, "run", interrupted)
+    with pytest.raises(TimeoutError):
+        build.compile_pinned(run, capture.REVISION, capture.SNAPSHOT)
+    assert list((run / "cache").iterdir()) == [existing]
+    assert not list((run / "build").iterdir())
