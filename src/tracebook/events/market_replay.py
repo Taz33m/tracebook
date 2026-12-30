@@ -201,6 +201,21 @@ class MarketEvent:
         )
 
     def to_dict(self) -> dict:
+        # The base event has only normalized scalar fields. Avoid recursively
+        # copying enum members that will be replaced by their names anyway.
+        if type(self) is MarketEvent:
+            return {
+                "op": self.op,
+                "symbol": self.symbol,
+                "order_id": self.order_id,
+                "side": self.side.name if self.side is not None else None,
+                "order_type": self.order_type.name,
+                "price": self.price,
+                "quantity": self.quantity,
+                "owner": self.owner,
+                "timestamp_ns": self.timestamp_ns,
+            }
+        # A dataclass subclass may carry extra fields, including mutable ones.
         data = asdict(self)
         data["side"] = self.side.name if self.side is not None else None
         data["order_type"] = self.order_type.name
