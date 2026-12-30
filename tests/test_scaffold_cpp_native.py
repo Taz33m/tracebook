@@ -240,3 +240,42 @@ def test_local_checks_detect_implemented_but_invalid_submission(rejecting):
     result = native_checks(rejecting, "Hooks.test_submit")
     assert result.returncode == 1
     assert "INVALID_ORDER" in result.stderr
+
+
+@pytest.fixture(scope="module")
+def liquibook(tmp_path_factory):
+    checkout = os.environ.get("TRACEBOOK_LIQUIBOOK_CHECKOUT")
+    if not checkout:
+        pytest.skip("set TRACEBOOK_LIQUIBOOK_CHECKOUT for the pinned C++ trial")
+    include = Path(checkout).resolve() / "src"
+    from tracebook.conformance.evidence import candidate_snapshot_id
+
+    snapshot = "sha256:c72080ae58ba0f646da1af631cdbbecda4df12de6d76f5266fc1b39a274bfdd1"
+    assert candidate_snapshot_id(include / "book") == snapshot
+    root = project(tmp_path_factory.mktemp("cpp Liquibook"))
+    translation = Path(__file__).resolve().parents[1] / "integrations/scaffold_cpp/liquibook.hpp"
+    (root / "engine.hpp").write_bytes(translation.read_bytes())
+    build(root, "-I", include)
+    assert candidate_snapshot_id(include / "book") == snapshot
+    return root
+
+
+def test_liquibook_public_replace_loses_priority_on_partial_reduction(liquibook):
+    from tracebook.conformance import ExternalProcessAdapterFactory
+    from tracebook.scaffold.checks import fixtures
+    from tracebook.scaffold.doctor import diagnose
+
+    for path, content in fixtures().items():
+        file = liquibook / path
+        file.parent.mkdir(exist_ok=True)
+        file.write_bytes(content)
+    factory = ExternalProcessAdapterFactory([sys.executable, str(liquibook / "adapter.py")])
+    report = diagnose(liquibook, factory)
+    assert report["engine"]["version"] == "c2bc8e6541e4"
+    assert not report["errors"]
+    (difference,) = [row for row in report["checks"] if row["status"] != "pass"]
+    assert difference["name"] == "reduce"
+    diff = difference["divergence"]
+    assert diff["event_index"] == 3
+    assert diff["path"] == "$.state.books[0].bids[0].order_id"
+    assert (diff["reference"], diff["candidate"]) == (1, 2)
