@@ -1,7 +1,9 @@
 import os
+from pathlib import Path
 
 import pytest
 
+from integrations.starter_coverage.__main__ import describe
 from integrations.starter_coverage.native import native_engine
 from integrations.starter_coverage.study import compare_sets, measure
 from tracebook.conformance.reference import ReferenceEngineAdapter
@@ -29,6 +31,8 @@ def crypton():
 def test_complete_control_matrix_reproduces_on_pinned_intrepid(intrepid):
     live = compare_sets(intrepid)
     assert live["engine"] == dict(name="intrepidkarthi/orderbook", version="v0.26.0", language="Go")
+    guide = Path(__file__).resolve().parents[1] / "docs" / "starter-coverage.md"
+    assert f"```text\n{describe(live)}\n```" in guide.read_text(encoding="utf-8")
     dry = compare_sets(ReferenceEngineAdapter)
     for key in ("groups", "excluded", "evidence", "canonical_trace_sha256"):
         assert live[key] == dry[key]

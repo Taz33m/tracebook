@@ -147,3 +147,19 @@ def test_incomplete_checkout_cannot_silently_reduce_the_challenge_set(tmp_path, 
     monkeypatch.setattr(holdout, "_ROOT", tmp_path)
     with pytest.raises(ValueError, match="Event file not found.*amend.jsonl"):
         holdout.challenges()
+
+
+def test_public_first_witness_table_covers_each_translation_fault_once():
+    from pathlib import Path
+
+    from integrations.starter_coverage.study import compare_sets
+
+    report = compare_sets(ReferenceEngineAdapter)
+    first: dict[str, list[str]] = {}
+    for fault in BINDING:
+        name = next(iter(report["evidence"][fault]))
+        first.setdefault(name, []).append(f"`{fault}`")
+    guide = Path(__file__).resolve().parents[1] / "docs" / "starter-coverage.md"
+    text = guide.read_text(encoding="utf-8").split("| First witness |", 1)[1]
+    rows = text.split("\n\n", 1)[0].splitlines()[2:]
+    assert sorted(rows) == sorted(f"| `{k}` | {', '.join(v)} |" for k, v in first.items())
