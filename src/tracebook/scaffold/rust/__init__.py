@@ -7,7 +7,7 @@ from pathlib import Path
 
 from tracebook.conformance.model import ConformanceError
 
-_CRATE = ("Cargo.toml", "src/lib.rs", "src/quantity.rs", "src/server.rs")
+_CRATE = ("Cargo.toml", "src/lib.rs", "src/quantity.rs", "src/server.rs", "src/identity.rs")
 
 
 def _sources() -> tuple[Path, Path]:
