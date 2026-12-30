@@ -64,3 +64,14 @@ def test_native_amendment_can_preserve_quantity_and_still_lose_priority():
     assert report.divergence.event_index == 3
     assert report.divergence.path == "$.state.books[0].bids[0].order_id"
     assert _check("reduce", "partial-reduce-as-replace").conformant
+
+
+def test_partial_fill_control_does_not_mistake_an_earlier_reduction_for_a_fill():
+    buy, peer, reduce, sell = next(c.events for c in cases() if c.name == "reduce")
+
+    def candidate(cfg):
+        return Control(cfg, ReferenceEngineAdapter, "partial-reduce-as-replace")
+
+    assert run_conformance((buy, peer, reduce, reduce), candidate).conformant
+    report = run_conformance((buy, peer, sell), candidate)
+    assert report.conformant

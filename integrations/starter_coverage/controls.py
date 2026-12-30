@@ -12,9 +12,9 @@ from tracebook.conformance.model import (
     ConformanceConfig,
     EngineMetadata,
     Outcome,
+    RestingOrder,
     TradeFill,
     canonical_decimal,
-    RestingOrder,
 )
 from tracebook.conformance.protocol import AdapterFactory
 from tracebook.events import MarketEvent
@@ -117,6 +117,7 @@ class Control(Binding):
         self.native = BookState()
         self.index = 0
         self.submitted: dict[tuple[str, int], float] = {}
+        self.filled: set[tuple[str, int]] = set()
         self.last: MarketEvent | None = None
         self.times: dict[tuple[str, int], int] = {}
 
@@ -139,7 +140,7 @@ class Control(Binding):
         if key in live:
             left = Decimal(live[key].remaining_quantity)
             submitted = self.submitted[key]
-            partial = Decimal(str(submitted)) > left
+            partial = key in self.filled
             quantity = Decimal(str(event.quantity)) if event.quantity is not None else None
             if event.op == "replace":
                 if fault == "cancel-before-validation" and (event.price == 0 or quantity == 0):
@@ -181,8 +182,13 @@ class Control(Binding):
         ):
             stamp = command.timestamp_ns if command.timestamp_ns is not None else self.index
             self.times[command.symbol, command.order_id] = stamp
+            self.filled.discard((command.symbol, command.order_id))
             if command.quantity is not None:
                 self.submitted[command.symbol, command.order_id] = command.quantity
+        for fill in observation.trades:
+            self.filled.update(
+                ((fill.symbol, fill.buy_order_id), (fill.symbol, fill.sell_order_id))
+            )
         return _result(self.fault, event, override or observation.outcome, observation.trades)
 
     submit = cancel = reduce = replace = clear = _execute
