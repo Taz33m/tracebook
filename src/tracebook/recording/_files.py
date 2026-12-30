@@ -49,7 +49,7 @@ class _ExpectedFile:
     def __iter__(self) -> Generator[MarketEvent, None, None]:
         try:
             yield from iter_market_events(self.path)
-        except MarketReplayError:
+        except (MarketReplayError, RecursionError):
             raise RecordingError("cannot load --expected as a normalized replay fixture") from None
 
 
