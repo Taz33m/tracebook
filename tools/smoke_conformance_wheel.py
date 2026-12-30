@@ -118,24 +118,24 @@ def _assert_qualification(report_path: Path) -> None:
             raise RuntimeError(f"unexpected {name}: expected {expected!r}, got {actual!r}")
 
 
-def _recording_round_trip(root: Path, cli: Path) -> None:
+def _recording_round_trip(root: Path, cli: Path, language: str, mapping: Path) -> None:
     """Exercise CSV translation from the installed wheel, using independent expected bytes."""
-    fixture = Path(__file__).resolve().parents[1] / "examples/recording"
+    fixture = mapping.parent
     commands = str(fixture / "commands.csv")
-    guide = root / "recorded"
+    guide = root / f"recorded {language}"
     expected = fixture / "expected.jsonl"
     _run(
         [
             str(cli),
             "scaffold",
-            "python",
+            language,
             str(guide),
             "--from-recording",
             commands,
             "--recording-format",
             "csv",
             "--reviewed-map",
-            str(fixture / "reviewed-csv.json"),
+            str(mapping),
             "--expected",
             str(expected),
         ]
@@ -159,7 +159,7 @@ def _recording_round_trip(root: Path, cli: Path) -> None:
         ]
     )
     if replay.read_bytes() != expected.read_bytes() or not receipt["expected_trace_checked"]:
-        raise RuntimeError("installed CSV translation changed the seven-event trace")
+        raise RuntimeError(f"installed {language} CSV translation changed the expected trace")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -204,7 +204,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         _assert_lightweight_environment(python)
         _assert_script_ownership(environment)
         short = _environment_script(environment, "tracebook")
-        _recording_round_trip(root, short)
+        recordings = Path(__file__).resolve().parents[1] / "examples/recording"
+        _recording_round_trip(root, short, "python", recordings / "reviewed-csv.json")
+        _recording_round_trip(root, short, "node", recordings / "ids/reviewed.json")
         baseline = root / "before.csv"
         actual = root / "after.json"
         baseline.write_text("symbol,side,price,quantity\nX,bid,2,0.1\nX,bid,2,0.2\n")
