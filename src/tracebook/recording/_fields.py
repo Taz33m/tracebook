@@ -42,10 +42,14 @@ def lookup(row: dict[str, Any], path: str, *, optional: bool = False) -> Any:
     return value
 
 
+def pointer(key: str) -> str:
+    return "/" + key.replace("~", "~0").replace("/", "~1")
+
+
 def walk(row: dict[str, Any], parent: str = "") -> Iterator[tuple[str, Any]]:
     """Keep arrays opaque. An order command must correspond to one row."""
     for key, value in row.items():
-        path = parent + "/" + key.replace("~", "~0").replace("/", "~1")
+        path = parent + pointer(key)
         split_path(path)
         yield path, value
         if isinstance(value, dict):
