@@ -13,6 +13,7 @@ from ._check import check_recording
 from ._input import RecordingError, decode_object, open_source
 from ._inspect import propose_mapping
 from ._output import publish
+from ._source import INPUT_FORMATS
 from ._translate import translate_recording
 
 MAX_MAPPING = 8 * 1024 * 1024
@@ -27,7 +28,13 @@ def _read_mapping(path: Path) -> dict:
 
 
 def _paths(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("input", metavar="INPUT", help="Native JSONL file, or - for stdin.")
+    parser.add_argument("input", metavar="INPUT", help="Native command file, or - for stdin.")
+    parser.add_argument(
+        "--input-format",
+        choices=INPUT_FORMATS,
+        default="jsonl",
+        help="Native encoding (default jsonl). Select csv explicitly, including for .csv files.",
+    )
     parser.add_argument("--output", help="New file to create. Defaults to stdout.")
 
 
@@ -37,7 +44,7 @@ def add_commands(commands: argparse._SubParsersAction) -> None:
     actions = parser.add_subparsers(dest="record_action", required=True)
     inspect = actions.add_parser(
         "inspect",
-        help="Propose an unreviewed mapping from local JSONL.",
+        help="Propose an unreviewed mapping from native commands.",
         description="Draft a mapping containing field names, operation labels, and counts.",
     )
     _paths(inspect)
@@ -75,7 +82,9 @@ def run(args: argparse.Namespace) -> int:
     """Dispatch a record subcommand inside the shared CLI error handler."""
     source = sys.stdin.buffer if args.input == "-" else args.input
     if args.record_action == "inspect":
-        draft = propose_mapping(source, operation_field=args.operation_field)
+        draft = propose_mapping(
+            source, operation_field=args.operation_field, input_format=args.input_format
+        )
         rows = draft["observations"]["rows"]
         if args.mapping_only:
             if draft["operation_field"] is None:
@@ -106,11 +115,15 @@ def run(args: argparse.Namespace) -> int:
             expected = load_market_events(args.expected) if args.expected is not None else None
         except MarketReplayError:
             raise RecordingError("cannot load --expected as a normalized replay fixture") from None
-        summary = check_recording(source, _read_mapping(args.mapping), expected=expected)
+        summary = check_recording(
+            source, _read_mapping(args.mapping), input_format=args.input_format, expected=expected
+        )
         publish([(json.dumps(summary, indent=2, sort_keys=True) + "\n").encode()], args.output)
         return 0
     if args.record_action == "translate":
-        events = translate_recording(source, _read_mapping(args.mapping))
+        events = translate_recording(
+            source, _read_mapping(args.mapping), input_format=args.input_format
+        )
         publish((canonical_event_jsonl_line(event) for event in events), args.output)
         return 0
     raise ValueError("unknown recording action")
