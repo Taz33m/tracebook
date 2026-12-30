@@ -97,21 +97,28 @@ tracebook doctor . --only limit --candidate ./adapter
 The project builds with working protocol framing. Its first test identifies
 the missing engine translation.
 
-A [working Rust binding](integrations/scaffold_rust/engine.rs) took 122
-lines of translation. Two independent local builds each matched 5,000
-generated FIFO limit events. The [second Rust trial](docs/scaffold-rust.md#compare-two-native-translations)
-took 163 lines and exposed a price validation difference. These counts
-exclude generated code. The [trial table](docs/adapters.md#what-the-trials-measured)
-spells out the scope of each comparison.
+**How much code do you write?** The original adapter for
+[geseq/orderbook](docs/scaffold-go-adoption.md) took 865 Go lines.
+With the starter, the engine-specific file took **174 lines**.
+Tracebook generated 1,186 more runtime lines. Both bindings passed the
+same 21 checks and three 5,000-event FIFO campaigns. Three precision
+tests outside those campaigns showed where the translations disagree.
+
+The [Rust examples](docs/scaffold-rust.md#compare-two-native-translations)
+used 122 and 163 lines of translation.
+[Compare all nine bindings](docs/adapters.md#what-the-trials-measured).
 
 [**Run the 11 adapter checks**](docs/adapters.md) ·
 [Try the 21-case suite](docs/starter-coverage.md) ·
+[Probe visible depth](docs/adapter-depth.md) ·
 [Start from a native command log](docs/recording.md)
 
 In [two historical sessions](docs/recording-trials.md), Tracebook matched
 the native engine’s 302,176 incoming commands and 13,808 ordered fills.
 Both sessions ended empty. The trial checks commands and executions.
-Intermediate queues and other feeds remain untested in that benchmark.
+A [separate check at event 2,048](docs/recording-reconciliation.md)
+matched 82 resting orders and caught two same-price bids swapped in the
+export. The session left owner IDs untested.
 
 ## Compare two builds
 
