@@ -64,3 +64,55 @@ def test_native_counters_are_exact_integers(idx):
 def test_empty_export_cannot_become_a_pass():
     with pytest.raises(ValueError, match="at least one checkpoint"):
         list(read_frames([], source="file"))
+
+
+def _series(values):
+    return read_frames(
+        (_frame(i, {"symbol": "X", "bids": [[1, q]], "asks": []}) for i, q in values),
+        source="dump",
+    )
+
+
+def test_first_observed_change_survives_a_later_match_and_a_second_difference():
+    from tracebook.snapshots.series import compare_frames
+
+    expected = _series([(2, 2), (5, 2), (6, 2), (7, 2), (9, 2)])
+    actual = _series([(2, 2), (5, 3), (6, 4), (7, 2), (9, 3)])
+    report = compare_frames(expected, actual)
+    assert report["checkpoints"] == 5 and report["different_checkpoints"] == 3
+    assert not report["matches"] and not report["last_matches"]
+    first = report["first_difference"]
+    assert first["position"] == 2 and first["index"] == 5
+    assert first["previous_match"] == 2 and first["next_match"] == 7
+    assert first["report"]["differences"][0]["actual"]["quantity"] == "3"
+
+
+@pytest.mark.parametrize(
+    "left,right,diagnostic",
+    [
+        ([(1, 1)], [(1, 2), (3, 1)], "expected stream ended"),
+        ([(1, 1), (2, 1)], [(1, 2)], "actual stream ended"),
+        ([(1, 1), (3, 1)], [(1, 2), (2, 2)], "expected event index 3, actual 2"),
+    ],
+)
+def test_incomplete_alignment_after_a_real_difference_is_an_input_error(left, right, diagnostic):
+    from tracebook.snapshots.series import compare_frames
+
+    with pytest.raises(ValueError, match=diagnostic):
+        compare_frames(_series(left), _series(right))
+
+
+def test_read_in_lockstep_without_materializing_either_series():
+    from tracebook.snapshots.series import compare_frames
+
+    reads = [0, 0]
+
+    def events(side):
+        for frame in _series((i, 1) for i in range(1, 501)):
+            reads[side] += 1
+            assert abs(reads[0] - reads[1]) <= 1
+            yield frame
+
+    report = compare_frames(events(0), events(1))
+    assert report["matches"] and report["first_difference"] is None
+    assert reads == [500, 500]

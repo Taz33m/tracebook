@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from itertools import zip_longest
 from typing import Iterable, Iterator
 
 from .columns import Projection
+from .compare import compare
 from .model import Snapshot
 from .read import decode, parse_document
 
@@ -57,3 +59,59 @@ def read_frames(
         yield book
     if previous < 0:
         raise ValueError(f"{source}: expected at least one checkpoint")
+
+
+def compare_frames(
+    expected: Iterable[Snapshot],
+    actual: Iterable[Snapshot],
+    *,
+    depth_only: bool = False,
+    levels_per_side: int | None = None,
+) -> dict:
+    """Check every pair, keeping the earliest disagreement even after recovery."""
+    first_difference: dict | None = None
+    previous = None
+    different = 0
+    for position, (left, right) in enumerate(zip_longest(expected, actual), 1):
+        if left is None:
+            raise ValueError(f"checkpoint {position}: expected stream ended before actual")
+        if right is None:
+            raise ValueError(f"checkpoint {position}: actual stream ended before expected")
+        index = left.checkpoint
+        if type(index) is not int or index < 0 or type(right.checkpoint) is not int:
+            raise ValueError(f"checkpoint {position}: missing or invalid event index")
+        if index != right.checkpoint:
+            raise ValueError(
+                f"checkpoint {position}: expected event index {index}, actual {right.checkpoint}"
+            )
+        if previous is not None and index <= previous:
+            raise ValueError(f"checkpoint {position}: event indexes must strictly increase")
+        try:
+            report = compare(left, right, depth_only=depth_only, levels_per_side=levels_per_side)
+        except ValueError as exc:
+            raise ValueError(f"event checkpoint {index}: {exc}") from exc
+        if not report["matches"]:
+            different += 1
+            if first_difference is None:
+                first_difference = dict(
+                    index=index,
+                    position=position,
+                    previous_match=previous,
+                    next_match=None,
+                    report=report,
+                )
+        elif first_difference is not None and first_difference["next_match"] is None:
+            first_difference["next_match"] = index
+        previous = index
+    if previous is None:
+        raise ValueError("expected at least one checkpoint")
+    return dict(
+        artifact_type="tracebook.snapshot.series_diff",
+        schema_version=1,
+        matches=different == 0,
+        checkpoints=position,
+        different_checkpoints=different,
+        last_index=previous,
+        last_matches=report["matches"],
+        first_difference=first_difference,
+    )
