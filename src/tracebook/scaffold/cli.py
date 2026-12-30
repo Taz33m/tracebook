@@ -1,0 +1,65 @@
+"""Language starters share the same fixtures and on-disk handoff."""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+from . import go, rust
+from .checks import cases, fixtures
+from .project import combine, publish
+
+RENDERERS = {"go": go.render, "rust": rust.render}
+COMMANDS = {
+    "go": ("go build -o adapter .", "./adapter", "engine.go"),
+    "rust": ("cargo build --locked", "target/debug/tracebook-adapter", "src/engine.rs"),
+}
+
+
+def register(commands) -> None:
+    parser = commands.add_parser(
+        "scaffold", help="Create a compilable adapter and failing native checks."
+    )
+    parser.add_argument("language", choices=sorted(RENDERERS))
+    parser.add_argument("destination", type=Path, help="New project directory.")
+
+
+def guide(language: str) -> bytes:
+    build, adapter, edit = COMMANDS[language]
+    rows = "\n".join(f"| [`{c.name}`]({c.path}) | {c.expectation} |" for c in cases())
+    return f"""# Run your first adapter check
+
+Run these commands from the generated directory. Keep the Python environment
+where you installed Tracebook active.
+
+```sh
+{build}
+tracebook doctor . --candidate {adapter}
+```
+
+The new project builds before you bind the engine. Its checks should fail
+until you implement the hooks in [`{edit}`]({edit}). Follow the [native
+guide](README.md), rebuild and rerun. Each case uses a fresh engine.
+
+| Trace | Expected behavior |
+| --- | --- |
+{rows}
+
+To inspect a single case or adapt a copy to your engine, run it directly.
+
+```sh
+tracebook run checks/fifo.jsonl --candidate {adapter}
+```
+
+Keep the original checks unchanged for `doctor`. A green diagnosis covers
+these examples only. Qualify the profile your engine implements separately.
+""".encode()
+
+
+def run(args: argparse.Namespace) -> int:
+    language = args.language
+    parts = combine(RENDERERS[language](), fixtures(), {"GETTING_STARTED.md": guide(language)})
+    target = publish(args.destination, parts)
+    print(f"Created {language} adapter in {target}")
+    print(f"Open {target/'GETTING_STARTED.md'} to run the checks and bind your engine.")
+    return 0
