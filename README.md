@@ -88,7 +88,7 @@ took 163 lines and exposed a price validation difference. These counts
 exclude generated code. The [trial table](docs/adapters.md#what-the-trials-measured)
 spells out the scope of each comparison.
 
-[**Run the eight adapter checks**](docs/adapters.md) ·
+[**Run the 11 adapter checks**](docs/adapters.md) ·
 [Start from a native command log](docs/recording.md) ·
 [Python](docs/scaffold-python.md) · [Go](docs/scaffold-go.md) ·
 [Rust](docs/scaffold-rust.md) · [C++](docs/scaffold-cpp.md)
