@@ -10,6 +10,7 @@ def render() -> dict[str, bytes]:
         for name in (
             "README.md",
             "engine.mjs",
+            "checks.test.mjs",
             "reply.mjs",
             "types.d.ts",
         )
