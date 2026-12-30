@@ -19,3 +19,11 @@ def test_published_demo_matches_measured_cli_inputs():
     from tools.checkpoint_demo import ROOT, bundle
 
     assert (ROOT / "viewer/checkpoints.json").read_bytes() == bundle().encode()
+
+
+def test_public_receipt_is_byte_identical_to_the_local_command():
+    from tools.checkpoint_demo import ROOT, receipt
+
+    report = receipt()
+    assert b"First difference at event 3" in report and b"Final match" in report
+    assert (ROOT / "viewer/pro-rata.html").read_bytes() == report

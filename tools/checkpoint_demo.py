@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import tempfile
 from contextlib import redirect_stdout
 from pathlib import Path
 
@@ -91,5 +92,34 @@ def bundle() -> str:
     return json.dumps(data, ensure_ascii=False, indent=2) + "\n"
 
 
+def receipt() -> bytes:
+    """Publish the same standalone four-frame report a local user can request."""
+    with tempfile.TemporaryDirectory() as tmp:
+        reference = Path(tmp) / "frames.jsonl"
+        output = Path(tmp) / "report.html"
+        with reference.open("w", encoding="utf-8") as stream, redirect_stdout(stream):
+            if main(["snapshot", str(TRADES), "--emit", "frames", "--algorithm", "pro_rata"]):
+                raise ValueError("could not generate the report baseline")
+        with redirect_stdout(io.StringIO()):
+            code = main(
+                [
+                    "diff",
+                    "--frames",
+                    "--expect-last",
+                    "4",
+                    str(reference),
+                    str(EXAMPLES / "series/fine.jsonl"),
+                    "--actual-map",
+                    str(EXAMPLES / "go/checkpoint-map.json"),
+                    "--html",
+                    str(output),
+                ]
+            )
+        if code != 1:
+            raise ValueError("expected a measurable order-level difference")
+        return output.read_bytes()
+
+
 if __name__ == "__main__":
+    (ROOT / "viewer/pro-rata.html").write_bytes(receipt())
     (ROOT / "viewer/checkpoints.json").write_bytes(bundle().encode())
