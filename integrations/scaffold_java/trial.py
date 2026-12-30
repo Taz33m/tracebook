@@ -49,7 +49,7 @@ def compile_adapter(run: Path, checkouts: Path) -> Path:
         args.extend(["--sources", str(copy.resolve())])
     check_sources(run)
 
-    files = combine(render(), fixtures())
+    files = combine(render(), fixtures(extended=True))
     files["Engine.java"] = Path(__file__).with_name("Engine.java").read_bytes()
     for name, data in files.items():
         path = root / name
