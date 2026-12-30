@@ -50,6 +50,7 @@ def test_miniature_scale_trial_uses_real_isolated_cli_processes(tmp_path):
     tree = _stage_tree(_ROOT, tmp_path / "candidate")
     result = measure({"candidate": tree}, data, repeats=1)
     assert result["events"] == 64
+    assert result["late_errors_verified"] == ["invalid_expected_tail", "stale_trace"]
     commands = result["commands"]
     assert set(commands) == {"inspect", "check", "check_expected", "translate_pinned"}
     assert commands["translate_pinned"]["output_sha256"] == data.trace_sha256
@@ -77,3 +78,23 @@ def test_changed_output_or_diagnostics_invalidate_comparison(tmp_path, monkeypat
     monkeypatch.setattr(scale, "_sample", sample)
     with pytest.raises(ValueError, match="inspect output or diagnostics differ"):
         scale.measure(trees, data, repeats=1)
+
+
+def test_late_error_control_rejects_a_valid_looking_published_prefix(tmp_path, monkeypatch):
+    from subprocess import CompletedProcess
+    from integrations.recording_trials import scale
+
+    data = nested(tmp_path, blocks=1)
+    original = data.expected.read_bytes()
+
+    def partial(tree, args, target):
+        target.write_bytes(original)
+        failure = (
+            b"Conformance operation failed: cannot load --expected as a normalized replay fixture\n"
+        )
+        return {}, CompletedProcess(args, 2, b"123\n", failure)
+
+    monkeypatch.setattr(scale, "_launch", partial)
+    with pytest.raises(ValueError, match="failed late error control invalid_expected_tail"):
+        scale._late_controls({"candidate": tmp_path}, data, [])
+    assert data.expected.read_bytes() == original
