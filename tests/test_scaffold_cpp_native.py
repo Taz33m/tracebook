@@ -439,3 +439,32 @@ def test_malformed_native_rows_fail_with_exact_event_and_position(
     assert "event 1" in error["message"]
     assert where in error["message"]
     assert reason in error["message"]
+
+
+def test_linking_a_native_archive_with_spaces_and_no_python_dependency(tmp_path):
+    lib = tmp_path / "compiled matcher"
+    lib.mkdir()
+    (lib / "engine_api.hpp").write_text("unsigned long long engine_cancel(unsigned long long id);")
+    source = lib / "engine_api.cpp"
+    source.write_text("unsigned long long engine_cancel(unsigned long long id) { return id + 99; }")
+    obj = lib / "engine_api.o"
+    archive = lib / "lib matcher.a"
+    subprocess.run(
+        [os.environ.get("CXX", "c++"), "-fPIC", "-c", source, "-o", obj],
+        check=True,
+        timeout=60,
+    )
+    subprocess.run(["ar", "rcs", archive, obj], check=True, timeout=60)
+    root = project(tmp_path)
+    path = root / "engine.hpp"
+    text = path.read_text().replace(
+        '#include "native.hpp"', '#include "native.hpp"\n#include <engine_api.hpp>'
+    )
+    text = text.replace(
+        'throw std::logic_error("engine.hpp: implement Book::cancel");',
+        'throw std::runtime_error("engine result " + std::to_string(engine_cancel(id)));',
+    )
+    path.write_text(text)
+    build(root, "-I", lib, "--archive", archive)
+    _, error = session(root, HELLO, event("cancel", order_id=5))
+    assert "engine result 104" in error["message"]
