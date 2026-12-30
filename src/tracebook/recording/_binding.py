@@ -86,9 +86,12 @@ def _normalize(field: str, value: Any) -> Any:
                 and value[4] == "-"
             ):
                 raise RecordingError("calendar timestamp requires a reviewed elapsed_since origin")
+            hint = ""
+            if field in {"order_id", "owner"} and isinstance(value, str):
+                hint = f". For an opaque text ID, review identifiers.{field} = 'first_seen'"
             raise RecordingError(
                 "expected a canonical integer without padding; "
-                "export the original digits without decimal or scientific notation"
+                f"export the original digits without decimal or scientific notation{hint}"
             )
         if field == "order_id" and value <= 0:
             raise RecordingError("expected a positive order ID")
