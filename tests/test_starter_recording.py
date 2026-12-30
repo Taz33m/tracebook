@@ -212,3 +212,31 @@ def test_reject_non_independent_or_mismatched_replay_before_publishing(tmp_path,
     assert "event 2" in capsys.readouterr().err
     assert main([*args[:5], "--expected", str(partial)]) == 2
     assert not dest.exists()
+
+
+def test_replaying_a_changed_capture_never_publishes_a_partial_result(tmp_path, capsys):
+    out = tmp_path / "project"
+    assert main(_reviewed(out)) == 0
+    receipt = json.loads((out / "recording-check.json").read_bytes())
+    source = tmp_path / "input"
+    data = (FIXTURES / "commands.jsonl").read_bytes()
+    source.write_bytes(data)
+    capsys.readouterr()
+    args = [
+        "record",
+        "translate",
+        str(source),
+        "--mapping",
+        str(out / "mapping.json"),
+        "--expect-trace",
+    ]
+    digest = receipt["trace_sha256"]
+    assert main([*args, digest]) == 0
+    assert capsys.readouterr().out.encode() == (FIXTURES / "expected.jsonl").read_bytes()
+    source.write_bytes(data + data.splitlines(keepends=True)[-1])
+    for invalid in [digest, "", digest[:-1], digest + "z"]:
+        assert main([*args, invalid]) == 2
+        assert not capsys.readouterr().out
+        dest = out / "native.jsonl"
+        assert main([*args, invalid, "--output", str(dest)]) == 2
+        assert not dest.exists()
