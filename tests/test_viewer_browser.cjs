@@ -656,3 +656,26 @@ test("staggered captures keep both tails and distinguish stopped runs from earli
         await page.evaluate(() => document.body.scrollWidth <= innerWidth),
     );
 });
+
+test("restrict stepping to shared events and jump back to the first observed build difference", async (t) => {
+    const page = await viewer(t, 375);
+    await openComparison(page, ...staggered());
+    await page.locator("#events button").first().click();
+    await page.check("#shared");
+    assert.equal(await page.locator("#events button").count(), 2);
+    assert.match(await page.textContent("#step"), /Event 03/);
+    assert.ok(await page.isDisabled("#prev"));
+    await page.click("#right");
+    await page.click("#jump");
+    assert.equal(await page.getAttribute("#both", "aria-pressed"), "true");
+    assert.match(await page.textContent("#step"), /Event 04/);
+    assert.ok(await page.isDisabled("#next"));
+    assert.ok(
+        await page.locator("#events [aria-current=true] .drift").isVisible(),
+    );
+    await page.uncheck("#shared");
+    assert.match(await page.textContent("#step"), /Event 04/);
+    assert.ok(await page.isEnabled("#next"));
+    await page.click("#fixed");
+    assert.ok(await page.isHidden("#filter"));
+});
