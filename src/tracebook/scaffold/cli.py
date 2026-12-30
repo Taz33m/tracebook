@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
 
 from . import go, rust, python
 from .checks import cases, fixtures
+from .recording import recording_files
 from .project import combine, publish
 
 RENDERERS = {"go": go.render, "rust": rust.render, "python": python.render}
@@ -23,6 +25,15 @@ def register(commands) -> None:
     )
     parser.add_argument("language", choices=sorted(RENDERERS))
     parser.add_argument("destination", type=Path, help="New project directory.")
+    parser.add_argument(
+        "--from-recording",
+        type=Path,
+        metavar="JSONL",
+        help="Draft a mapping from local native commands (use - for stdin).",
+    )
+    parser.add_argument(
+        "--operation-field", metavar="POINTER", help="Path to the native operation label."
+    )
 
 
 def guide(language: str) -> bytes:
@@ -60,7 +71,14 @@ these examples only. Qualify the profile your engine implements separately.
 def run(args: argparse.Namespace) -> int:
     language = args.language
     parts = combine(RENDERERS[language](), fixtures(), {"GETTING_STARTED.md": guide(language)})
+    if args.from_recording is not None:
+        source = sys.stdin.buffer if args.from_recording == Path("-") else args.from_recording
+        parts = combine(parts, recording_files(source, args.operation_field))
+    elif args.operation_field is not None:
+        raise ValueError("--operation-field requires --from-recording")
     target = publish(args.destination, parts)
+    if args.from_recording is not None:
+        print("Review mapping.json before translation. Operation labels and field names are local.")
     print(f"Created {language} adapter in {target}")
     print(f"Open {target/'GETTING_STARTED.md'} to run the checks and bind your engine.")
     return 0
