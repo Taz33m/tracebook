@@ -9,7 +9,7 @@ from .model import label
 from .numbers import UNIT, units
 
 FIELDS = {"symbol", "side", "price", "quantity", "order_id", "owner"}
-OPTIONS = {"fields", "price_unit", "quantity_unit", "rows", "symbol_field"}
+OPTIONS = {"fields", "price_unit", "quantity_unit", "rows", "symbol_field", "null_rows_empty"}
 
 
 def columns(value: object) -> dict[str, str]:
@@ -70,6 +70,7 @@ class Projection:
     quantity_unit: int = UNIT
     rows: str | None = None
     symbol_field: str | None = None
+    null_rows_empty: bool = False
 
 
 def projection(value: object) -> Projection:
@@ -85,12 +86,16 @@ def projection(value: object) -> Projection:
         raise ValueError(f"unknown mapping options {sorted(unknown)!r}")
     rows = label(value["rows"], "rows") if "rows" in value else None
     market = label(value["symbol_field"], "symbol_field") if "symbol_field" in value else None
+    nullable = value.get("null_rows_empty", False)
+    if not isinstance(nullable, bool) or ("null_rows_empty" in value and not market):
+        raise ValueError("null_rows_empty requires a boolean and a symbol_field")
     if market and not rows:
         raise ValueError("symbol_field requires rows")
     if rows and rows in {"bids", "asks", "books", "symbol", "Symbol", market}:
         raise ValueError("rows must name a distinct array of flat orders")
     return Projection(
         rows=rows,
+        null_rows_empty=nullable,
         symbol_field=market,
         fields=columns(value["fields"]) if "fields" in value else None,
         price_unit=units(value.get("price_unit", 1), "price_unit"),

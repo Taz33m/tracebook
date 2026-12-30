@@ -126,6 +126,8 @@ def _wrapped(data: object, spec: Projection, symbol: str | None) -> Snapshot:
             raise ValueError(f"$.{market}: symbol does not agree with --symbol {symbol!r}")
         symbol = name
     rows = _required(data, field, "$")
+    if rows is None and spec.null_rows_empty:
+        rows = []
     if not isinstance(rows, list):
         raise ValueError(f"$.{field}: expected an array of orders")
     return _flat(rows, f"$.{field}", spec, symbol)
