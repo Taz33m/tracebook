@@ -7,6 +7,8 @@ from pathlib import Path
 import pytest
 
 from tracebook.conformance.cli import main
+from tracebook.recording._source import INPUT_FORMATS
+from tracebook.scaffold.cli import RENDERERS
 
 BASE = Path(__file__).resolve().parents[1] / "examples/recording/ids"
 MAPPING = BASE / "reviewed.json"
@@ -14,16 +16,8 @@ EXPECTED = BASE / "expected.jsonl"
 TOKENS = (b"c019b003-4c6d-4dcc-9800-6d3e3fdf1edf", b"Desk-A", b"Desk-B")
 
 
-@pytest.mark.parametrize(
-    ("language", "kind"),
-    [
-        ("python", "jsonl"),
-        ("rust", "csv"),
-        ("go", "csv-semicolon"),
-        ("java", "jsonl"),
-        ("cpp", "csv"),
-    ],
-)
+@pytest.mark.parametrize("language", sorted(RENDERERS))
+@pytest.mark.parametrize("kind", INPUT_FORMATS)
 def test_starter_guide_reproduces_the_same_checked_identifier_trace(
     tmp_path, monkeypatch, capsysbinary, language, kind
 ):
