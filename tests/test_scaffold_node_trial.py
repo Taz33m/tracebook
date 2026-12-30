@@ -39,3 +39,20 @@ def test_pinned_node_book_exposes_priority_loss_in_native_modify(trial):
     assert divergence["event_index"] == 3
     assert divergence["path"] == "$.state.books[0].bids[0].order_id"
     assert (divergence["reference"], divergence["candidate"]) == (1, 2)
+
+
+def test_direct_checks_detect_native_priority_and_validate_maker_fills(trial):
+    import subprocess
+
+    project, _ = trial
+    result = subprocess.run(
+        ["node", "--test", "--test-reporter=tap", "checks.test.mjs"],
+        cwd=project,
+        text=True,
+        capture_output=True,
+        timeout=10,
+    )
+    assert result.returncode == 1
+    failures = [line for line in result.stdout.splitlines() if line.startswith("not ok ")]
+    assert len(failures) == 1 and "reduce priority" in failures[0], result.stdout
+    assert "maker sequence" in result.stdout and "crossing replacement" in result.stdout

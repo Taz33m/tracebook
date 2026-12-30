@@ -68,3 +68,32 @@ check('clear', async (book, at) => {
   expect(await book.clear(at()), applied());
   expect(await book.snapshot(), []);
 });
+
+const peer = { ...bid, id: 2n, lots: 2n, owner: 5n };
+const ask = { ...bid, id: 9n, side: 'SELL', ticks: 99n, lots: 5n };
+
+check('reduce priority', async (book, at) => {
+  expect(await book.submit(bid, at()), applied());
+  expect(await book.submit(peer, at()), applied());
+  expect(await book.reduce(bid.id, 1n, at()), applied());
+  expect(await book.snapshot(), [{ ...bid, lots: 3n }, peer]);
+});
+
+check('maker sequence', async (book, at) => {
+  expect(await book.submit(bid, at()), applied());
+  expect(await book.submit(peer, at()), applied());
+  expect(await book.submit(ask, at()), applied(
+    { buyId: bid.id, sellId: ask.id, ticks: 100n, lots: 4n },
+    { buyId: peer.id, sellId: ask.id, ticks: 100n, lots: 1n },
+  ));
+  expect(await book.snapshot(), [{ ...peer, lots: 1n }]);
+});
+
+check('crossing replacement', async (book, at) => {
+  expect(await book.submit(bid, at()), applied());
+  expect(await book.submit({ ...ask, ticks: 101n }, at()), applied());
+  expect(await book.replace({ id: bid.id, ticks: 102n, lots: null }, at()), applied(
+    { buyId: bid.id, sellId: ask.id, ticks: 101n, lots: 4n },
+  ));
+  expect(await book.snapshot(), [{ ...ask, ticks: 101n, lots: 1n }]);
+});

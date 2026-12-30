@@ -20,3 +20,7 @@ Expect one difference on `reduce` at event 3. The library's public
 native queue and every maker fill, including the last partially filled maker.
 The library accepts source IDs and owners as strings. Price ticks and size
 lots go through checked safe integers, with six fractional quantity places.
+
+The direct check `node --test checks.test.mjs` should report only
+`reduce priority` as failing. Both `maker sequence` and
+`crossing replacement` should pass.
