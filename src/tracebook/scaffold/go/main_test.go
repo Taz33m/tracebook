@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -57,5 +58,62 @@ func TestSupportSession(t *testing.T) {
 	}
 	if trades, ok := frames[1]["trades"].([]any); !ok || len(trades) != 0 {
 		t.Fatal("empty trades must be an array")
+	}
+}
+
+func TestSupportSessionErrors(t *testing.T) {
+	for _, tc := range []struct {
+		name, code, detail string
+		change             func(*Hooks)
+		lines              []string
+	}{
+		{"invalid hello", "PROTOCOL_ERROR", "expected hello", nil, []string{`{}`}},
+		{"missing finish", "PROTOCOL_ERROR", "before finish", nil, []string{hello}},
+		{"broken frame", "PROTOCOL_ERROR", "event", nil, []string{hello, `{"type":"event","index":1}`}},
+		{"incomplete", "ADAPTER_ERROR", "implement Clear", func(h *Hooks) { h.Clear = nil }, []string{hello, firstEvent}},
+		{"snapshot", "ADAPTER_ERROR", "implement Snapshot", func(h *Hooks) { h.Snapshot = nil }, []string{hello, firstEvent}},
+		{"zero result", "ADAPTER_ERROR", "Applied", func(h *Hooks) {
+			h.Clear = func(Event) (Result, error) { return Result{}, nil }
+		}, []string{hello, firstEvent}},
+		{"unsupported", "ADAPTER_ERROR", "profile", func(h *Hooks) {
+			h.Open = func() error { return errors.New("unsupported profile") }
+		}, []string{hello}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := testHooks()
+			if tc.change != nil {
+				tc.change(&h)
+			}
+			frames := testSession(t, h, 2, tc.lines...)
+			last := frames[len(frames)-1]
+			if last["type"] != "error" || last["code"] != tc.code ||
+				!strings.Contains(last["message"].(string), tc.detail) {
+				t.Fatal(frames)
+			}
+		})
+	}
+}
+
+func TestSupportShutdown(t *testing.T) {
+	for _, tc := range []struct {
+		lines []string
+		err   error
+		code  int
+		last  string
+	}{
+		{[]string{hello, firstEvent, finishOne}, nil, 0, "complete"},
+		{[]string{hello, firstEvent, finishOne}, errors.New("engine still busy"), 2, "error"},
+		{[]string{hello, finishOne}, nil, 2, "error"},
+		{[]string{hello, firstEvent}, nil, 2, "error"},
+	} {
+		closes := 0
+		h := testHooks()
+		h.Close = func() error { closes++; return tc.err }
+		frames := testSession(t, h, tc.code, tc.lines...)
+		last := frames[len(frames)-1]
+		if closes != 1 || last["type"] != tc.last ||
+			(tc.err != nil && last["code"] != "ADAPTER_ERROR") {
+			t.Fatalf("Close called %d times, frames: %+v", closes, frames)
+		}
 	}
 }
