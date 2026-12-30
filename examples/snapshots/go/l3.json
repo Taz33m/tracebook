@@ -1,0 +1,37 @@
+{
+  "symbol": "TEST",
+  "bids": [
+    {
+      "order_id": 1,
+      "user_id": "7",
+      "price": 10025,
+      "quantity": 1750000,
+      "sequence_num": 1
+    },
+    {
+      "order_id": 2,
+      "user_id": "8",
+      "price": 10025,
+      "quantity": 2750000,
+      "sequence_num": 2
+    },
+    {
+      "order_id": 3,
+      "user_id": "9",
+      "price": 10000,
+      "quantity": 1000000,
+      "sequence_num": 3
+    }
+  ],
+  "asks": [
+    {
+      "order_id": 4,
+      "user_id": "4",
+      "price": 10150,
+      "quantity": 125000,
+      "sequence_num": 4
+    }
+  ],
+  "sequence_num": 4,
+  "timestamp": "1970-01-01T00:00:00Z"
+}
