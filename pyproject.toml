@@ -84,6 +84,11 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 tracebook = ["py.typed"]
+"tracebook.scaffold.go" = ["go.mod", "*.go", "README.md"]
+"tracebook.scaffold.rust" = [
+  "project/Cargo.toml", "project/Cargo.lock", "project/README.md",
+  "project/src/*.rs", "project/tests/*.rs",
+]
 "tracebook.corpus.fixtures" = ["coinbase-btcusd-synthetic-v1/*"]
 "tracebook.conformance.fixtures" = ["flash/*.gz", "flash/*.txt"]
 "tracebook.conformance.fixtures.v1" = ["*.json", "*.jsonl"]
