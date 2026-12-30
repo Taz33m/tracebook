@@ -135,3 +135,32 @@ def test_source_delta_tracks_modes_and_link_changes_without_exposing_contents(tm
     assert changes[0]["candidate"]["kind"] == "file-executable"
     assert changes[1]["candidate"]["kind"] == "symlink"
     assert "private engine" not in json.dumps(changes)
+
+
+def test_same_revision_does_not_imply_same_source_or_independent_inputs(tmp_path):
+    from tracebook.conformance.evidence_diff import compare_captures
+
+    first = load_capture(_capture(tmp_path / "a"), revision="before")
+    second = load_capture(_capture(tmp_path / "b", engine="changed"), revision="before")
+    diff = compare_captures(first, second)
+    assert diff["changed_identity_fields"] == ["snapshot_id"]
+    assert "same revision" in diff["warnings"][0]
+    assert diff["source_changes"][0]["path"] == "src/engine.txt"
+    with pytest.raises(ConformanceError, match="distinct"):
+        compare_captures(first, first)
+    other = load_capture(_capture(tmp_path / "c", name="other"), revision="before")
+    with pytest.raises(ConformanceError, match="names differ"):
+        compare_captures(first, other)
+
+
+def test_new_revision_with_identical_source_is_labeled_separately(tmp_path):
+    from tracebook.conformance.evidence_diff import compare_captures
+
+    first = load_capture(_capture(tmp_path / "a"), revision="before")
+    second = load_capture(_capture(tmp_path / "b", "after"), revision="after")
+    report = compare_captures(first, second)
+    assert report["source_changes"] == []
+    assert report["changed_identity_fields"] == ["revision"]
+    assert report["baseline"]["qualification_id"] != report["candidate"]["qualification_id"]
+    assert "identical captured source" in report["warnings"][0]
+    assert str(tmp_path) not in json.dumps(report)
