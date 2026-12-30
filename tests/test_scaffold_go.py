@@ -116,6 +116,8 @@ def _native(tmp_path_factory, pins, binding, minimum):
         shutil.copyfile(pins / name, project / name)
     shutil.copyfile(binding / "engine.go", project / "engine.go")
     _go(project, "mod", "edit", "-module=example.com/tracebook-adapter")
+    if (binding / "native_test.go").exists():
+        shutil.copyfile(binding / "native_test.go", project / "native_test.go")
     _go(project, "test", "-mod=readonly", "./...")
     _go(project, "vet", "-mod=readonly", "./...")
     _go(project, "build", "-mod=readonly", "-o", "adapter", ".")

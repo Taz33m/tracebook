@@ -85,7 +85,12 @@ func (b *bridge) units(v m.Uint) int64 {
 	return int64(n.Lo / step)
 }
 
-func (b *bridge) OnExecuteTrade(_ *m.OrderBook, maker, taker m.OrderUpdate, price, qty, _ m.Uint) {
+func (b *bridge) OnExecuteTrade(book *m.OrderBook, maker, taker m.OrderUpdate, price, qty, quote m.Uint) {
+	if book != b.book || maker.Quantity != qty || taker.Quantity != qty ||
+		maker.QuoteQuantity != quote || taker.QuoteQuantity != quote {
+		b.fault = errors.New("trade callback disagrees with order updates or market")
+		return
+	}
 	c := b.command
 	buy, sell := maker.ID, taker.ID
 	if c.Side == "BUY" {
