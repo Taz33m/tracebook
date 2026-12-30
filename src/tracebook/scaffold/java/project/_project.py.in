@@ -10,6 +10,7 @@ from zlib import error as CompressionError
 
 ROOT = Path(__file__).resolve().parent
 JAR = ROOT / "adapter.jar"
+SOURCE_PATHS = ROOT / ".tracebook-sources.json"
 RECORD = "META-INF/tracebook.json"
 MANIFEST = "META-INF/MANIFEST.MF"
 
@@ -28,15 +29,51 @@ def manifest():
     return (text + "\r\n").encode("ascii")
 
 
-def inputs():
-    digests = {}
-    for file in [*sorted(ROOT.glob("*.java")), *libraries()]:
+def sources(path):
+    # Match candidate_snapshot_id: Git metadata is not part of the pinned tree.
+    root = path.resolve()
+    files = sorted(
+        file
+        for file in root.rglob("*.java")
+        if file.is_file() and ".git" not in file.relative_to(root).parts
+    )
+    if not files:
+        raise ValueError(f"no Java sources found under {path}")
+    return files
+
+
+def digests(root, files):
+    values = {}
+    for file in files:
         digest = hashlib.sha256()
         with file.open("rb") as stream:
             while chunk := stream.read(1024 * 1024):
                 digest.update(chunk)
-        digests[file.relative_to(ROOT).as_posix()] = digest.hexdigest()
-    return digests
+        values[file.relative_to(root).as_posix()] = digest.hexdigest()
+    return values
+
+
+def inputs():
+    return digests(ROOT, [*sorted(ROOT.glob("*.java")), *libraries()])
+
+
+def source_inputs(roots):
+    return [digests(path.resolve(), sources(path)) for path in roots]
+
+
+def check_dependencies(record):
+    expected = record["sources"]
+    if not isinstance(expected, list):
+        raise ValueError("invalid dependency record")
+    if not expected:
+        return
+    locations = json.loads(SOURCE_PATHS.read_text(encoding="utf-8"))
+    if not isinstance(locations, list) or len(locations) != len(expected):
+        raise ValueError("missing dependency roots")
+    if any(not isinstance(path, str) or Path(path).is_absolute() for path in locations):
+        raise ValueError("expected relative dependency roots")
+    if source_inputs([ROOT / path for path in locations]) != expected:
+        raise ValueError("Java dependency sources changed")
 
 
 def read_build():
@@ -72,6 +109,10 @@ def read_build():
         NotImplementedError, RuntimeError, TypeError, ValueError,
     ) as error:
         raise RuntimeError("invalid adapter.jar, rerun python build.py") from error
-    if metadata.get("inputs") != inputs():
-        raise RuntimeError("Java adapter inputs changed, rerun python build.py")
+    try:
+        if metadata.get("inputs") != inputs():
+            raise ValueError("Java adapter files changed")
+        check_dependencies(metadata)
+    except (KeyError, OSError, TypeError, ValueError) as error:
+        raise RuntimeError(f"Java adapter inputs changed, rerun python build.py: {error}") from error
     return metadata

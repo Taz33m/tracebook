@@ -10,7 +10,10 @@ import subprocess
 import tempfile
 from zipfile import ZipFile, ZipInfo
 
-from _project import JAR, MANIFEST, RECORD, ROOT, inputs, libraries, manifest
+from _project import (
+    JAR, MANIFEST, RECORD, ROOT, SOURCE_PATHS, inputs, libraries, manifest,
+    source_inputs, sources,
+)
 
 
 def tool(name):
@@ -19,19 +22,6 @@ def tool(name):
     if not binary:
         raise ValueError(f"missing {name}, install JDK 17 or newer and set JAVA_HOME")
     return binary
-
-
-def sources(path):
-    # Match candidate_snapshot_id: Git metadata is not part of the pinned tree.
-    root = path.resolve()
-    files = sorted(
-        file
-        for file in root.rglob("*.java")
-        if file.is_file() and ".git" not in file.relative_to(root).parts
-    )
-    if not files:
-        raise ValueError(f"no Java sources found under {path}")
-    return files
 
 
 def compile_into(output, files, dependencies=()):
@@ -54,7 +44,7 @@ def compile_into(output, files, dependencies=()):
 
 
 def build(args, work):
-    record = {"inputs": inputs()}
+    record = {"inputs": inputs(), "sources": source_inputs(args.sources)}
     pin = None
     if args.pin_sources:
         from _pin import Pin
@@ -90,8 +80,16 @@ def build(args, work):
 
     if pin:
         pin.verify(work / "engine", archive, tool("jdeps"))
-    if record["inputs"] != inputs():
+    if record["inputs"] != inputs() or record["sources"] != source_inputs(args.sources):
         raise ValueError("Java inputs changed during compilation, rerun python build.py")
+    # Keep machine-specific locations out of the reproducible JAR.
+    if args.sources:
+        paths = [os.path.relpath(path, ROOT) for path in args.sources]
+        index = work / SOURCE_PATHS.name
+        index.write_text(json.dumps(paths), encoding="utf-8")
+        index.replace(SOURCE_PATHS)
+    else:
+        SOURCE_PATHS.unlink(missing_ok=True)
     archive.replace(JAR)
 
 
