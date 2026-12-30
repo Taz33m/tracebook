@@ -490,3 +490,44 @@ test("pair selection is atomic and switches builds at the same event", async (t)
     await page.click("#affected");
     assert.ok(await page.isHidden("#comparison"));
 });
+
+test("add a second capture later and keep the first after incompatible input", async (t) => {
+    const page = await viewer(t);
+    await upload(page, affected(), "initial.json");
+    await page.waitForSelector("#add");
+    const choose = async (data) => {
+        const picked = page.waitForEvent("filechooser");
+        await page.click("#add");
+        await (await picked).setFiles(localFile(data, "extra.json"));
+    };
+    await choose({ ...fixed(), trace: "sha256:" + "f".repeat(64) });
+    await page.waitForSelector("#error:text('trace hashes')");
+    assert.match(await page.textContent("#source"), /initial.json/);
+    await choose(fixed());
+    await page.waitForSelector("#comparison");
+    assert.ok(await page.isHidden("#add"));
+    assert.match(
+        await page.textContent("#source"),
+        /initial.json .*extra.json/,
+    );
+});
+
+test("drop a pair of local files in either order", async (t) => {
+    const page = await viewer(t);
+    const drag = await page.evaluateHandle(
+        (items) => {
+            const dt = new DataTransfer();
+            for (const d of items)
+                dt.items.add(new File([JSON.stringify(d)], "run.json"));
+            return dt;
+        },
+        [fixed(), affected()],
+    );
+    await page.dispatchEvent("body", "drop", { dataTransfer: drag });
+    await page.waitForSelector("#comparison");
+    await page.click("#right");
+    assert.equal(
+        await page.locator(".row strong").nth(1).innerText(),
+        "#185199",
+    );
+});
