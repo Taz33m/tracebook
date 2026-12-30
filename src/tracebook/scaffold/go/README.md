@@ -15,7 +15,48 @@ in `engine.go`. The lifecycle test stops at the first missing hook. Once
 you implement the hooks, rerun it to check all ten FIFO events.
 The untouched binary reports `ADAPTER_ERROR` during the handshake.
 
-## Edit engine.go
+## Choose a binding in engine.go
+
+For a serial FIFO engine with integer ticks and lots, no self-trade
+prevention, and one independent instance per symbol, use `BindFIFO`.
+When orders can expire or change between commands, use the individual
+hooks below.
+
+### FIFO shortcut
+
+Replace the body of `bind` with a call like this once `openMarket` is
+defined. Use the real engine identity and native scale.
+
+```go
+id := Identity{Name: "my-engine", Version: "1.0.0", Language: "Go"}
+return BindFIFO(config, id, 6, openMarket)
+```
+
+Implement `openMarket(symbol string) (FIFOMarket, error)` to return a
+fresh native market. Clear closes that instance and opens a new one.
+An optional `Close() error` also runs at session shutdown.
+
+* `Execute(c Command) (Result, error)` calls the engine. For new and
+  replace, `c.Ticks` and `c.Lots` give the full requested price and size.
+  For reduce, `c.Lots` gives the amount to remove. `c.Active` contains
+  the original, unrounded observation for amendments and cancellation.
+  Check native limits before mutation. Use `c.Fill(incomingNativeID,
+  buyNativeID, sellNativeID, ticks, lots)` on each actual execution and
+  pass the returned fills to `Applied` in execution order.
+* `Read(q *Queue) error` visits the live native orders in price and time
+  priority. Call `q.Add(QueueOrder{SourceID: id, NativeID: token, Owner:
+  owner, Side: "BUY", Ticks: ticks, Remaining: lots})` for each resting
+  limit. Use the actual side, either `"BUY"` or `"SELL"`. Return any
+  error. Both IDs must be positive uint64 values and unique within this
+  symbol. If the engine uses client IDs directly, supply that ID twice.
+
+Each observation rebuilds the ID indexes from the live book. The helper
+uses them to find active orders, reject duplicates and fill in omitted
+replacement fields. Never retain a borrowed `Command` or `Queue` for
+asynchronous work. Integer values and total lots per side must fit
+positive int64. See `command.go`, `queue.go` and their tests.
+
+### Individual hooks
 
 1. Pin your dependency. In `bind`, allocate a fresh adapter for each session
    and set its actual engine name, version and language. Assign methods or

@@ -3,6 +3,8 @@ package main
 // Start here. Keep the native engine and any source-ID mappings local to
 // this session. Attach methods or closures to the callbacks below.
 // e.g. n := &nativeAdapter{config: config} and Submit: n.submit.
+// For a serial, per-symbol integer FIFO engine, see BindFIFO in fifo.go.
+// It needs a market constructor plus Execute(Command) and Read(*Queue).
 func bind(config Config) Hooks {
 	return Hooks{
 		Identity: Identity{Name: "", Version: "", Language: "Go"},
