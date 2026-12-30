@@ -13,6 +13,8 @@ on:
       - "src/tracebook/_paths.py"
       - "src/tracebook/conformance/**"
       - "src/tracebook/core/**"
+      - "src/tracebook/snapshots/**"
+      - "tests/test_snapshots*.py"
       - "src/tracebook/events/**"
       - "tests/test_paired_minimize.py"
       - "tests/test_revisions.py"
