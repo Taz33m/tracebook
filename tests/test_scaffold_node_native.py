@@ -223,3 +223,41 @@ def test_node_digest_matches_host_for_unicode_priority_and_wide_ids(project):
     assert book.bids[0].owner == -9007199254740993
     assert book.bids[0].price == "1.025"
     assert book.bids[0].remaining_quantity == "0.14"
+
+
+def test_per_symbol_async_lifecycle_keeps_rejected_mutations_visible(project):
+    evaluate(
+        project,
+        """
+        import { Grid } from './grid.mjs';
+        import { Session } from './session.mjs';
+        import { applied, rejected } from './reply.mjs';
+        const closed = [];
+        class Probe {
+          constructor(symbol) { this.symbol = symbol; }
+          async cancel(id) {
+            if (this.symbol === 'B') this.order = {id, side:'BUY', ticks:1n, lots:1n, owner:-1n};
+            return rejected('ORDER_NOT_ACTIVE');
+          }
+          async snapshot() { return this.order ? [this.order] : []; }
+          async clear() { return applied(); }
+          async close() {
+            closed.push(this.symbol);
+            if (this.symbol === 'B') throw new Error('release failed');
+          }
+        }
+        const session = new Session(Probe, new Grid('0.01', 0, 0));
+        const cancel = {op: 'cancel', order_id: 1n};
+        await session.apply({...cancel, symbol:'A'}, 1n);
+        assert.deepEqual(await session.read(), {books: []});
+        assert.deepEqual(closed, ['A']);
+        const result = await session.apply({...cancel, symbol:'B'}, 2n);
+        assert.equal(result.outcome.status, 'rejected');
+        assert.equal(result.resting_order_count, 1);
+        await session.apply({op:'clear', symbol:'A'}, 3n);
+        assert.deepEqual((await session.read()).books.map(b => b.symbol), ['A', 'B']);
+        await assert.rejects(session.close(), /release failed/);
+        await session.close();
+        assert.deepEqual(closed, ['A', 'B', 'A']);
+        """,
+    )
