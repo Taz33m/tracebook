@@ -1,10 +1,12 @@
 """Compare visible depth in packaged and price-keyed native exports."""
 
 import json
+import os
 from pathlib import Path
 
 import pytest
 
+from tracebook.conformance.cli import main
 from tracebook.snapshots.compare import compare
 from tracebook.snapshots.read import parse_csv, parse_json
 
@@ -102,3 +104,59 @@ def test_ambiguous_price_keys_fail_validation(data, reason):
 def test_price_keyed_depth_cannot_be_order_level_evidence(config):
     with pytest.raises(ValueError, match="price_keys"):
         parse_json('{"symbol":"X","bids":{},"asks":{}}', config)
+
+
+@pytest.mark.skipif(
+    not os.environ.get("TRACEBOOK_ORDERBOOK_RS_FIXTURES"), reason="needs cached Rust test exports"
+)
+def test_orderbook_rs_published_export_pairs(capsys):
+    directory = Path(os.environ["TRACEBOOK_ORDERBOOK_RS_FIXTURES"])
+    serde = directory / "book_serde_0_13_1.json"
+    v3 = directory / "snapshot_v3_0_13_1.json"
+    v4 = directory / "snapshot_v4_0_14_pre286.json"
+    visible = str(MAPS / "snapshot-map.json")
+    args = [
+        "diff",
+        str(serde),
+        str(v3),
+        "--expected-map",
+        str(MAPS / "serde-map.json"),
+        "--actual-map",
+        visible,
+    ]
+    assert main(args) == 0
+    assert capsys.readouterr().out.count("quantity from visible_quantity") == 2
+    assert main([*args, "--json"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["checked"] == ["depth"] and report["levels"] == 3
+    assert (
+        main(
+            ["diff", str(v3), str(v4), "--expected-map", visible, "--actual-map", visible, "--json"]
+        )
+        == 1
+    )
+    changed = json.loads(capsys.readouterr().out)
+    assert changed["differences"] == [
+        dict(
+            symbol="BTC/USD",
+            side="ask",
+            price="100",
+            expected={"quantity": "3"},
+            actual={"quantity": "6"},
+        )
+    ]
+
+    # The other two packages have different stop-order metadata. These checks
+    # exercise only the visible price levels in the serialized bid/ask arrays.
+    for name, expected in [
+        (
+            "snapshot_v4_resting_trailing_stop.json",
+            '{"symbol":"BTC/USD","bids":[[99,9]],"asks":[[105,5]]}',
+        ),
+        (
+            "snapshot_v5_0_14_0_pending_stops.json",
+            '{"symbol":"STOP/USD","bids":[[90,20]],"asks":[[104,5]]}',
+        ),
+    ]:
+        actual = parse_json((directory / name).read_text(), _map("snapshot"))
+        assert compare(parse_json(expected), actual)["matches"]
