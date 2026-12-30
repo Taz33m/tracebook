@@ -83,9 +83,12 @@ def test_top_comparison_does_not_match_a_best_price_to_a_deeper_price():
     b = collect([row("X", "buy", 2, 1, "first")])
     diff = compare(a, b, levels_per_side=1)
     assert [d["price"] for d in diff["differences"]] == ["3", "2"]
-    for limit in (0, -1, True, 1.0):
-        with pytest.raises(ValueError, match="positive integer"):
-            compare(a, b, levels_per_side=limit)
+
+
+@pytest.mark.parametrize("limit", [0, -1, True, 1.0])
+def test_invalid_depth_cutoff_cannot_hide_a_comparison(limit):
+    with pytest.raises(ValueError, match="positive integer"):
+        compare(collect([]), collect([]), levels_per_side=limit)
 
 
 def test_count_only_comparable_owners_and_queues_in_the_selected_window():

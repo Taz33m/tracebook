@@ -59,7 +59,8 @@ def project(
     if {"bids", "asks", "books"}.intersection(record):
         raise ValueError(f"{loc}: a price or order row cannot also contain a book")
     mapping = mapping or {}
-    if isinstance(record.get("orders"), list) and "quantity" not in mapping:
+    aggregate = isinstance(record.get("orders"), list)
+    if aggregate and "quantity" not in mapping:
         raise ValueError(f"{loc}: map the aggregate quantity explicitly to ignore nested orders")
     output = {}
     for field in sorted(FIELDS - {"symbol", "side"} if nested else FIELDS):
@@ -70,6 +71,8 @@ def project(
             output[field] = record[column]
         elif field not in ("order_id", "owner") or field in mapping:
             raise ValueError(f"{loc}: missing source column {column!r} for {field}")
+    if aggregate and {"order_id", "owner"}.intersection(output):
+        raise ValueError(f"{loc}: a level containing orders cannot also be a single order")
     return output
 
 
