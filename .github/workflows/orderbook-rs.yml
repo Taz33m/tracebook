@@ -11,6 +11,7 @@ on:
       - "pyproject.toml"
       - "MANIFEST.in"
       - "docs/case-studies/issue-88/**"
+      - "viewer/*.json"
       - "integrations/flash_benchmark/**"
       - "integrations/orderbook_rs/**"
       - "integrations/rust_protocol/**"
@@ -85,9 +86,10 @@ jobs:
             status=0
             replay="$RUNNER_TEMP/$version.md"
             tracebook-conformance run integrations/orderbook_rs/regressions/flash-issue-88-reduced.jsonl \
-              --tick-size 1 --quantity-decimal-places 0 --markdown-output "$replay" \
+              --tick-size 1 --quantity-decimal-places 0 --markdown-output "$replay" --replay-output "$RUNNER_TEMP/$version.replay.json" \
               --output "$RUNNER_TEMP/$version.json" --candidate "$adapter" || status=$?
             test "$status" -eq "$expected"
+            diff -u "viewer/$version.json" "$RUNNER_TEMP/$version.replay.json"
             # The archived footer identifies the tool version used for that recording.
             diff -u <(sed '/^## Run details$/,$d' "docs/case-studies/issue-88/$version.md") \
                     <(sed '/^## Run details$/,$d' "$replay")

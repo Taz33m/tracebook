@@ -1,0 +1,210 @@
+{
+  "format": "tracebook.replay.v1",
+  "trace": "sha256:71ddb3f8d9c987b634bf0fed9a3fec688caaf7cb8a264a971037e5a8cf00d59d",
+  "engine": {
+    "name": "orderbook-rs FIFO adapter",
+    "version": "0.12.0",
+    "language": "Rust"
+  },
+  "config": {
+    "matching_algorithm": "fifo",
+    "tick_size": "1",
+    "self_trade_policy": "NONE",
+    "quantity_decimal_places": 0
+  },
+  "compared": 4,
+  "total": 4,
+  "failure": null,
+  "frames": [
+    {
+      "event": {
+        "op": "new",
+        "symbol": "FLASH",
+        "order_id": "146075",
+        "side": "BUY",
+        "order_type": "LIMIT",
+        "price": 33532.0,
+        "quantity": 68.0,
+        "owner": "-1",
+        "timestamp_ns": null
+      },
+      "reference": {
+        "index": 1,
+        "outcome": {
+          "status": "applied",
+          "reason": null,
+          "message": null
+        },
+        "trades": [],
+        "state_hash": "2680363850493cbdb6fbd1dde2db7d649941ab32ebdea7e50c2041feded95004",
+        "resting_order_count": 1
+      },
+      "candidate": {
+        "index": 1,
+        "outcome": {
+          "status": "applied",
+          "reason": null,
+          "message": null
+        },
+        "trades": [],
+        "state_hash": "2680363850493cbdb6fbd1dde2db7d649941ab32ebdea7e50c2041feded95004",
+        "resting_order_count": 1
+      },
+      "reordered": false
+    },
+    {
+      "event": {
+        "op": "new",
+        "symbol": "FLASH",
+        "order_id": "185199",
+        "side": "BUY",
+        "order_type": "LIMIT",
+        "price": 33532.0,
+        "quantity": 14.0,
+        "owner": "-1",
+        "timestamp_ns": null
+      },
+      "reference": {
+        "index": 2,
+        "outcome": {
+          "status": "applied",
+          "reason": null,
+          "message": null
+        },
+        "trades": [],
+        "state_hash": "304614250df3ad47e3e8675ebc7eee28f5cbbd6a73811913e9752920981b0bae",
+        "resting_order_count": 2
+      },
+      "candidate": {
+        "index": 2,
+        "outcome": {
+          "status": "applied",
+          "reason": null,
+          "message": null
+        },
+        "trades": [],
+        "state_hash": "304614250df3ad47e3e8675ebc7eee28f5cbbd6a73811913e9752920981b0bae",
+        "resting_order_count": 2
+      },
+      "reordered": false
+    },
+    {
+      "event": {
+        "op": "new",
+        "symbol": "FLASH",
+        "order_id": "925044",
+        "side": "SELL",
+        "order_type": "LIMIT",
+        "price": 33531.0,
+        "quantity": 13.0,
+        "owner": "-1",
+        "timestamp_ns": null
+      },
+      "reference": {
+        "index": 3,
+        "outcome": {
+          "status": "applied",
+          "reason": null,
+          "message": null
+        },
+        "trades": [
+          {
+            "symbol": "FLASH",
+            "buy_order_id": "146075",
+            "sell_order_id": "925044",
+            "price": "33532",
+            "quantity": "13"
+          }
+        ],
+        "state_hash": "52138faaad12ef08364bc2e6e3094544d9a64f74370352ee57667052973a2267",
+        "resting_order_count": 2
+      },
+      "candidate": {
+        "index": 3,
+        "outcome": {
+          "status": "applied",
+          "reason": null,
+          "message": null
+        },
+        "trades": [
+          {
+            "symbol": "FLASH",
+            "buy_order_id": "146075",
+            "sell_order_id": "925044",
+            "price": "33532",
+            "quantity": "13"
+          }
+        ],
+        "state_hash": "52138faaad12ef08364bc2e6e3094544d9a64f74370352ee57667052973a2267",
+        "resting_order_count": 2
+      },
+      "reordered": false
+    },
+    {
+      "event": {
+        "op": "new",
+        "symbol": "FLASH",
+        "order_id": "933919",
+        "side": "SELL",
+        "order_type": "IOC",
+        "price": 33517.0,
+        "quantity": 75.0,
+        "owner": "-1",
+        "timestamp_ns": null
+      },
+      "reference": {
+        "index": 4,
+        "outcome": {
+          "status": "applied",
+          "reason": null,
+          "message": null
+        },
+        "trades": [
+          {
+            "symbol": "FLASH",
+            "buy_order_id": "146075",
+            "sell_order_id": "933919",
+            "price": "33532",
+            "quantity": "55"
+          },
+          {
+            "symbol": "FLASH",
+            "buy_order_id": "185199",
+            "sell_order_id": "933919",
+            "price": "33532",
+            "quantity": "14"
+          }
+        ],
+        "state_hash": "a50badb85137b93a48d3665acdb5be2d0513c3a1e754d1891c69f4e5d47e255e",
+        "resting_order_count": 0
+      },
+      "candidate": {
+        "index": 4,
+        "outcome": {
+          "status": "applied",
+          "reason": null,
+          "message": null
+        },
+        "trades": [
+          {
+            "symbol": "FLASH",
+            "buy_order_id": "146075",
+            "sell_order_id": "933919",
+            "price": "33532",
+            "quantity": "55"
+          },
+          {
+            "symbol": "FLASH",
+            "buy_order_id": "185199",
+            "sell_order_id": "933919",
+            "price": "33532",
+            "quantity": "14"
+          }
+        ],
+        "state_hash": "a50badb85137b93a48d3665acdb5be2d0513c3a1e754d1891c69f4e5d47e255e",
+        "resting_order_count": 0
+      },
+      "reordered": false
+    }
+  ]
+}

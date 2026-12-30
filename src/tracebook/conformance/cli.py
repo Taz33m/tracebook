@@ -36,6 +36,7 @@ from .model import (
 )
 from .pair import qualify_pair
 from .qualification import _QualificationOutputReservation, run_qualification
+from .replay import render_window
 from .replay_markdown import REPLAY_WINDOW, render_replay
 from .reproduce import (
     load_failure_metadata,
@@ -123,6 +124,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "--markdown-output",
         help="Write a GitHub-readable replay of the last eight compared events.",
     )
+    run.add_argument("--replay-output", help="Write the last eight comparisons as viewer JSON.")
     _add_config_arguments(run)
     _add_candidate_arguments(run)
 
@@ -407,7 +409,11 @@ def main(argv: Optional[List[str]] = None) -> int:
             return 0
         if args.command == "run":
             _require_distinct_paths(
-                args.events, args.output, args.junit_output, args.markdown_output
+                args.events,
+                args.output,
+                args.junit_output,
+                args.markdown_output,
+                args.replay_output,
             )
             steps: deque[ReplayStep] = deque(maxlen=REPLAY_WINDOW)
             single_report = run_conformance(
@@ -415,11 +421,19 @@ def main(argv: Optional[List[str]] = None) -> int:
                 _candidate_factory(args),
                 config=_config(args),
                 trace_name=str(Path(args.events)),
-                on_step=steps.append if args.markdown_output else None,
+                on_step=steps.append if args.markdown_output or args.replay_output else None,
             )
             payload = single_report.to_dict()
             _emit_report(payload, args.output)
             _emit_junit(payload, args.junit_output)
+            if args.replay_output:
+                viewer = Path(args.replay_output).expanduser()
+                viewer.parent.mkdir(parents=True, exist_ok=True)
+                viewer.write_text(
+                    json.dumps(render_window(single_report, steps), indent=2, allow_nan=False)
+                    + "\n",
+                    encoding="utf-8",
+                )
             if args.markdown_output:
                 replay_path = Path(args.markdown_output).expanduser()
                 replay_path.parent.mkdir(parents=True, exist_ok=True)

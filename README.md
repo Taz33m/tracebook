@@ -20,18 +20,49 @@ reference engine and your Rust, C++, Java, Python, or other candidate. It stops
 at the first semantic difference, explains what drifted, and reduces the
 failure to a deterministic JSONL reproducer.
 
-**[Step through a real four-event FIFO failure](https://github.com/Taz33m/tracebook/blob/main/docs/case-studies/issue-88/affected.md)** ·
-[Compare the fixed engine](https://github.com/Taz33m/tracebook/blob/main/docs/case-studies/issue-88/fixed.md)
+### Same fills. Wrong order.
 
-Two buy orders rest at the same price. After a partial fill, the next sell
-should fill the older maker’s remaining 55 units first. The historical Rust
-engine fills the newer maker’s 14 units first. Expand event 4 in either replay
-to inspect the actual fills. Flash discovered this defect in `orderbook-rs`;
-Tracebook reduced the 15,739-event prefix to these four inputs.
+Both engines traded 69 units at the same price and ended with empty books.
+Only one respected the queue. After a partial fill, the older buyer still
+had 55 units ahead of the newer buyer’s 14. The affected engine filled the
+14 first.
+
+[**Step through the four events ↗**](https://taz33m.github.io/tracebook/) ·
+[Affected run](docs/case-studies/issue-88/affected.md) ·
+[Fixed run](docs/case-studies/issue-88/fixed.md)
+
+[![Two crossing lines show the 55-unit fill and 14-unit fill changing places between engines](docs/replay.png)](https://taz33m.github.io/tracebook/)
+
+Flash discovered this defect in `orderbook-rs`. Tracebook reduced the
+15,739-event prefix to four inputs. Switch from **Affected** to **Fixed**
+at event 4 to compare the recorded Rust runs.
 
 [Quick start](#quick-start) · [Real failure](#a-real-four-event-rust-failure) ·
 [Profiles](#portable-semantic-profiles) · [Qualification](#profile-qualification) · [Adapters](#engine-adapters) ·
 [CI](#continuous-integration) · [Architecture](#architecture) · [Research](#research-and-citation)
+
+## Replay your own run
+
+From a checkout, create a fresh environment with Python 3.10–3.13. The viewer export
+is available on `main` ahead of the next PyPI release.
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python3 -m pip install -e .
+tracebook-conformance run integrations/orderbook_rs/regressions/flash-issue-88-reduced.jsonl \
+  --tick-size 1 --quantity-decimal-places 0 --replay-output replay.json \
+  --candidate python3 examples/conformance_adapter.py
+```
+
+Choose **Open replay** in the [viewer](https://taz33m.github.io/tracebook/)
+and select `replay.json`. Use the arrow keys to step through the last eight
+comparisons. Replace the input and candidate above to inspect your own run.
+The viewer reads captures up to 5 MB locally and displays the recorded
+verdict. It does not execute adapters or verify the file’s authenticity.
+Review event and adapter data before sharing. For offline use, serve
+`python3 -m http.server 8000 --bind 127.0.0.1 --directory viewer` and
+open [localhost](http://127.0.0.1:8000/).
 
 ## Quick Start
 

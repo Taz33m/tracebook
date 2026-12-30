@@ -1,0 +1,351 @@
+* {
+    box-sizing: border-box;
+}
+:root {
+    --paper: #f7f7f2;
+    --rule: #cdcec5;
+    --muted: #62655d;
+    --rust: #ad370e;
+    --green: #006450;
+    --mono: 12px/1.45 ui-monospace, Menlo, monospace;
+}
+body {
+    margin: 0;
+    background: var(--paper);
+    color: #20221e;
+    font:
+        16px/1.5 "Helvetica Neue",
+        Arial,
+        sans-serif;
+}
+main,
+header > div {
+    width: min(1120px, 92%);
+    margin: auto;
+}
+header {
+    border-bottom: 1px solid var(--rule);
+}
+header > div,
+header strong,
+.bar,
+.cap,
+footer,
+.row,
+.pair,
+.label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+}
+header > div {
+    height: 76px;
+    gap: 26px;
+}
+header strong {
+    font-size: 23px;
+    letter-spacing: -1.1px;
+    margin-right: auto;
+    gap: 10px;
+}
+button,
+a,
+summary {
+    cursor: pointer;
+    color: inherit;
+    font: inherit;
+    font-weight: 500;
+}
+a {
+    text-decoration: none;
+}
+a:hover,
+summary:hover {
+    text-decoration: underline;
+}
+button {
+    border: 0;
+    background: none;
+    padding: 9px 15px;
+    border-radius: 4px;
+    font-size: 14px;
+}
+button:disabled {
+    opacity: 0.3;
+    cursor: default;
+}
+button:enabled:hover {
+    background: #dedfd6;
+    color: #171913;
+}
+#open,
+[aria-pressed="true"] {
+    color: white;
+    background: #20221e;
+}
+.bar {
+    margin-top: 46px;
+}
+#case,
+.cap,
+.label,
+footer,
+#events small {
+    font: var(--mono);
+    letter-spacing: 0.055em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+#case {
+    color: var(--rust);
+    font-weight: 600;
+}
+#modes {
+    border: 1px solid var(--rule);
+    padding: 3px;
+    border-radius: 7px;
+    display: flex;
+}
+h1 {
+    font-size: clamp(36px, 5.3vw, 72px);
+    line-height: 1.02;
+    letter-spacing: -0.065em;
+    margin: 16px 0;
+    font-weight: 550;
+}
+#intro {
+    font-size: 19px;
+    max-width: 780px;
+    color: #51544d;
+    margin: 0 0 35px;
+}
+section {
+    display: grid;
+    grid-template-columns: 29% 1fr;
+    border-block: 1px solid #353732;
+}
+aside {
+    border-right: 1px solid var(--rule);
+}
+.cap {
+    height: 54px;
+    border-bottom: 1px solid var(--rule);
+    padding: 0 20px;
+}
+.cap button {
+    font: 21px Arial;
+    border: 1px solid var(--rule);
+    padding: 1px 9px;
+    margin-left: 6px;
+}
+#events {
+    max-height: 480px;
+    overflow: auto;
+}
+#events button {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    text-align: left;
+    width: 100%;
+    border-radius: 0;
+    padding: 17px 20px;
+    font-size: 17px;
+    letter-spacing: -0.02em;
+    overflow-wrap: anywhere;
+}
+#events button + button {
+    border-top: 1px solid var(--rule);
+}
+#events small {
+    display: block;
+    margin-top: 3px;
+    text-transform: none;
+    letter-spacing: 0;
+}
+#events button[aria-current="true"] {
+    background: #242621;
+    color: white;
+}
+#events [aria-current="true"] small {
+    color: #cccec4;
+}
+#events b {
+    font: var(--mono);
+    color: #83877b;
+}
+#events [aria-current="true"] b {
+    color: #ff9364;
+}
+article {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+#chart {
+    padding: 24px 5%;
+    flex: 1;
+    overflow-wrap: anywhere;
+}
+.label,
+.pair {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 18% minmax(0, 1fr);
+    gap: 0;
+}
+.label {
+    margin-bottom: 15px;
+}
+.label strong {
+    font:
+        500 19px/1.4 "Helvetica Neue",
+        Arial,
+        sans-serif;
+    letter-spacing: -0.03em;
+    text-transform: none;
+    display: block;
+    color: #20221e;
+}
+.row {
+    font: var(--mono);
+    padding: 12px;
+    gap: 7px;
+    background: white;
+    border: 1px solid var(--rule);
+    border-radius: 5px;
+    min-height: 65px;
+}
+.row strong {
+    font-size: 16px;
+    letter-spacing: -0.04em;
+}
+.row small {
+    display: block;
+    font-size: 11px;
+}
+.fills {
+    position: relative;
+    display: grid;
+    gap: 12px;
+    max-height: 390px;
+    overflow: auto;
+}
+.fills svg {
+    width: 18%;
+    height: 100%;
+    left: 41%;
+    position: absolute;
+    pointer-events: none;
+}
+.orange {
+    color: var(--rust);
+    background: #fff0e7;
+    border-color: #e4aa91;
+}
+.green {
+    color: var(--green);
+    background: #e1f2ec;
+    border-color: #90c5af;
+}
+#note {
+    margin: 0;
+    padding: 16px 5%;
+    border-top: 1px solid var(--rule);
+    font-size: 15px;
+}
+details {
+    border-bottom: 1px solid var(--rule);
+    padding: 16px 0;
+    font: var(--mono);
+}
+pre {
+    overflow: auto;
+    max-height: 360px;
+}
+footer {
+    margin: 22px 0 40px;
+    text-transform: none;
+    letter-spacing: 0;
+    flex-wrap: wrap;
+    overflow-wrap: anywhere;
+}
+#error {
+    color: var(--rust);
+}
+#error:empty {
+    display: none;
+}
+@media (max-width: 800px) {
+    section {
+        display: block;
+    }
+    aside {
+        border: 0;
+    }
+    #events {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        max-height: 190px;
+    }
+    #events button {
+        min-width: 0;
+        gap: 6px;
+        font-size: 14px;
+        padding: 12px;
+    }
+    #events button + button {
+        border-top: 0;
+    }
+    .cap {
+        border-top: 1px solid var(--rule);
+        padding: 0 8px;
+        height: 44px;
+    }
+    header > div {
+        gap: 12px;
+        height: 64px;
+        font-size: 13px;
+    }
+    header strong {
+        font-size: 19px;
+        gap: 5px;
+    }
+    button {
+        padding: 8px 10px;
+        font-size: 13px;
+    }
+    .bar {
+        margin-top: 23px;
+    }
+    #intro {
+        font-size: 16px;
+        margin-bottom: 22px;
+    }
+    #chart {
+        padding: 16px 0;
+    }
+    .row {
+        display: block;
+        padding: 8px;
+        min-height: 84px;
+    }
+    .row strong {
+        font-size: 14px;
+    }
+    .label {
+        font-size: 10px;
+        letter-spacing: 0;
+    }
+    .label strong {
+        font-size: 16px;
+    }
+    #note {
+        padding: 12px 0;
+    }
+}
+.rank {
+    text-align: center;
+    font: var(--mono);
+    color: var(--muted);
+}
