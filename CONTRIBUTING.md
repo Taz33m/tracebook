@@ -49,7 +49,12 @@ tracebook-corpus verify src/tracebook/corpus/fixtures/coinbase-btcusd-synthetic-
 tracebook-conformance suite src/tracebook/conformance/fixtures/v2 --candidate python examples/conformance_adapter.py
 ```
 
-For packaging changes, also run:
+Run `just check-packages` to build, validate and install both distributions
+in a temporary directory. For persistent artifacts, run `just packages`
+followed by `just wheel-smoke`. The output path defaults to `dist` and must
+be new. Both commands accept the same alternate path as their first argument.
+
+For release verification, run the following checks.
 
 ```bash
 python -m build --sdist --wheel --outdir dist/conformance .

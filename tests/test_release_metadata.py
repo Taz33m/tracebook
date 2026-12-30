@@ -226,9 +226,12 @@ def test_sdist_excludes_private_experiments_and_local_navigation_material():
     ):
         assert directive in manifest
 
+    ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    assert "run: just packages" in ci
+    recipes = (ROOT / "justfile").read_text(encoding="utf-8")
+    assert 'tools/verify_distribution_privacy.py "$1/conformance/"* "$1/simulator/"*' in recipes
     for path in (
         "Makefile",
-        ".github/workflows/ci.yml",
         ".github/workflows/release.yml",
         "CONTRIBUTING.md",
         "docs/release.md",

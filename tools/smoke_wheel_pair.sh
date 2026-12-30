@@ -2,14 +2,15 @@
 # Keep editable installs and pre-existing temporary files out of the proof.
 set -euo pipefail
 root=$(pwd)
+output=${1:-dist}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 unset PYTHONPATH PYTHONHOME
 python -m venv "$work/env"
 export PATH="$work/env/bin:$PATH"
 shopt -s nullglob
-conformance=(dist/conformance/*.whl)
-simulator=(dist/simulator/*.whl)
+conformance=("$output"/conformance/*.whl)
+simulator=("$output"/simulator/*.whl)
 if [[ ${#conformance[@]} != 1 || ${#simulator[@]} != 1 ]]; then
     echo 'Expected exactly one built wheel for each distribution' >&2
     exit 1

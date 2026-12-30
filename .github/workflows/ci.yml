@@ -41,16 +41,8 @@ jobs:
       - name: Check sources, coverage and CLI behavior
         run: just ci
 
-      - name: Build both distribution artifacts
-        run: |
-          python -m build --sdist --wheel --outdir dist/conformance .
-          python -m build --sdist --wheel --outdir dist/simulator packaging/tracebook-sim
-
-      - name: Validate both distributions
-        run: python -m twine check dist/conformance/* dist/simulator/*
-
-      - name: Reject private paths in both distributions
-        run: python tools/verify_distribution_privacy.py dist/conformance/* dist/simulator/*
+      - name: Build, validate and inspect both distributions
+        run: just packages
 
       - name: Rebuild wheels from sdists and verify artifact agreement
         if: matrix.python-version == '3.13'
