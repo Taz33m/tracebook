@@ -181,3 +181,25 @@ def test_failed_build_discards_only_its_private_target(tmp_path, monkeypatch):
         build.compile_pinned(run, capture.REVISION, capture.SNAPSHOT)
     assert list((run / "cache").iterdir()) == [existing]
     assert not list((run / "build").iterdir())
+
+
+def test_matching_inputs_must_belong_to_the_final_binary(tmp_path):
+    from integrations.scaffold_rust.build import check_inputs
+
+    run = tmp_path / "capture with spaces"
+    binary = tmp_path / "app"
+    deps = [
+        "candidate/src/lib.rs",
+        "candidate/src/book/matching.rs",
+        "candidate/src/book/snapshot.rs",
+        "adapter/src/engine.rs",
+        "adapter/src/main.rs",
+    ]
+    sources = " ".join(str(run / dep).replace(" ", "\\ ") for dep in deps)
+    dep_info = binary.with_suffix(".d")
+    dep_info.write_text(f"app: {sources}\n", encoding="utf-8")
+    assert check_inputs(run, binary) == deps
+    wrong = sources.replace("candidate/src/book/matching.rs", "candidate/src/book/matching.rs.bak")
+    dep_info.write_text(f"app: {wrong}\nother: {sources}\n", encoding="utf-8")
+    with pytest.raises(ConformanceError, match="matching.rs"):
+        check_inputs(run, binary)

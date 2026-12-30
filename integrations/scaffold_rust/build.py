@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
@@ -45,6 +46,28 @@ def checked_binary(run: Path, target: Path, cargo_output: str) -> Path:
     return binary
 
 
+def check_inputs(run: Path, binary: Path) -> list[str]:
+    """Confirm the binary's own dependency list reaches the captured matching code."""
+    dependencies = binary.with_suffix(".d").read_bytes().splitlines()
+    line = dependencies[0] + b" " if dependencies else b""
+    required = [
+        "candidate/src/lib.rs",
+        "candidate/src/book/matching.rs",
+        "candidate/src/book/snapshot.rs",
+        "adapter/src/engine.rs",
+        "adapter/src/main.rs",
+    ]
+    for name in required:
+        escaped = os.fsencode(run / name).replace(b" ", b"\\ ")
+        if b" " + escaped + b" " not in line:
+            raise ConformanceError(f"compiled binary dependency list is missing {name}")
+    return required
+
+
+def file_digest(path: Path) -> str:
+    return "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
+
+
 def compile_pinned(run: Path, revision: str, snapshot: str) -> Path:
     """Compile offline, retain the verified executable, discard this run's target cache."""
     cargo = shutil.which("cargo")
@@ -81,8 +104,20 @@ def compile_pinned(run: Path, revision: str, snapshot: str) -> Path:
             stdout=subprocess.PIPE,
         )
         binary = checked_binary(run, Path(scratch), result.stdout)
+        inputs = check_inputs(run, binary)
         output = run / "build/tracebook-adapter"
         with binary.open("rb") as source, output.open("xb") as destination:
             shutil.copyfileobj(source, destination)
         output.chmod(0o755)
+        # This local build receipt is separate from Tracebook's verified bundle.
+        receipt = {
+            "revision": revision,
+            "snapshot_id": snapshot,
+            "checked_dependencies": inputs,
+            "binary_sha256": file_digest(output),
+            "translation_sha256": file_digest(adapter / "src/engine.rs"),
+            "lock_sha256": file_digest(adapter / "Cargo.lock"),
+        }
+        with (run / "build/compile-inputs.json").open("x", encoding="utf-8") as handle:
+            handle.write(json.dumps(receipt, indent=2, sort_keys=True) + "\n")
     return output
