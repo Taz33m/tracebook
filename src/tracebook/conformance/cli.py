@@ -113,10 +113,15 @@ def _build_parser(prog: str = "tracebook-conformance") -> argparse.ArgumentParse
         "--json", action="store_true", help="Emit structured per-operation diagnostics."
     )
     check.add_argument(
+        "--extended",
+        action="store_true",
+        help="Also test identity, market isolation, level sweeps and lifecycle edge cases.",
+    )
+    check.add_argument(
         "--only",
         action="append",
         default=[],
-        choices=[c.name for c in doctor.cases()],
+        choices=doctor.check_names(),
         help="Run only the selected case. Repeat to select several.",
     )
     _add_candidate_arguments(check)
