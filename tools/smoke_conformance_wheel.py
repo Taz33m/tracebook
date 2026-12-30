@@ -165,6 +165,26 @@ def main(argv: Sequence[str] | None = None) -> int:
         baseline.write_text("symbol,side,price,quantity\nX,bid,2,0.1\nX,bid,2,0.2\n")
         actual.write_text('{"symbol":"X","bids":[[2,0.3]],"asks":[]}')
         _run([str(short), "diff", str(baseline), str(actual), "--json"])
+        for language, entry in (
+            ("go", "engine.go"),
+            ("rust", "src/engine.rs"),
+            ("python", "engine.py"),
+        ):
+            project = root / f"{language} starter"
+            _run([str(short), "scaffold", language, str(project)])
+            for relative in ("checks/fifo.jsonl", "GETTING_STARTED.md", entry):
+                if not (project / relative).is_file():
+                    raise RuntimeError(f"{language} starter is missing {relative}")
+        _run(
+            [
+                str(short),
+                "doctor",
+                str(root / "python starter"),
+                "--candidate",
+                str(python),
+                str(adapter),
+            ]
+        )
         _run(
             [
                 str(conformance),
