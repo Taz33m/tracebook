@@ -198,7 +198,7 @@ def test_matching_inputs_must_belong_to_the_final_binary(tmp_path):
     sources = " ".join(str(run / dep).replace(" ", "\\ ") for dep in deps)
     dep_info = binary.with_suffix(".d")
     dep_info.write_text(f"app: {sources}\n", encoding="utf-8")
-    assert check_inputs(run, binary) == deps
+    check_inputs(run, binary)
     wrong = sources.replace("candidate/src/book/matching.rs", "candidate/src/book/matching.rs.bak")
     dep_info.write_text(f"app: {wrong}\nother: {sources}\n", encoding="utf-8")
     with pytest.raises(ConformanceError, match="matching.rs"):
@@ -260,3 +260,26 @@ def test_local_build_pins_detect_translation_dependency_and_binary_drift(tmp_pat
     (tmp_path / changed).write_bytes(b"new contents")
     with pytest.raises(ConformanceError, match="changed"):
         compiled.verify()
+
+
+def test_read_only_receipt_check_rejects_drift_and_relabeling(tmp_path):
+    from integrations.scaffold_rust.build import Build, file_digest, verify_receipt
+
+    binary = tmp_path / "build/tracebook-adapter"
+    binary.parent.mkdir()
+    binary.write_bytes(b"never executed")
+    adapter = tmp_path / "adapter"
+    (adapter / "src").mkdir(parents=True)
+    (adapter / "src/engine.rs").write_bytes(b"source")
+    (adapter / "Cargo.lock").write_bytes(b"lock")
+    build = Build(binary, file_digest(binary), candidate_snapshot_id(adapter))
+    path = binary.with_name("compile-inputs.json")
+    receipt = build.receipt(capture.REVISION, capture.SNAPSHOT)
+    path.write_bytes(receipt)
+    assert verify_receipt(tmp_path, capture.REVISION, capture.SNAPSHOT) == build
+    with pytest.raises(ConformanceError, match="compile-inputs"):
+        verify_receipt(tmp_path, "wrong-revision", capture.SNAPSHOT)
+    binary.write_bytes(b"stale")
+    with pytest.raises(ConformanceError, match="compile-inputs"):
+        verify_receipt(tmp_path, capture.REVISION, capture.SNAPSHOT)
+    assert path.read_bytes() == receipt

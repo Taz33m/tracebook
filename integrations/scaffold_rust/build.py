@@ -48,26 +48,33 @@ def checked_binary(run: Path, target: Path, cargo_output: str) -> Path:
     return binary
 
 
-def check_inputs(run: Path, binary: Path) -> list[str]:
+_DEPENDENCIES = (
+    "candidate/src/lib.rs",
+    "candidate/src/book/matching.rs",
+    "candidate/src/book/snapshot.rs",
+    "adapter/src/engine.rs",
+    "adapter/src/main.rs",
+)
+
+
+def check_inputs(run: Path, binary: Path) -> None:
     """Confirm the binary's own dependency list reaches the captured matching code."""
     dependencies = binary.with_suffix(".d").read_bytes().splitlines()
     line = dependencies[0] + b" " if dependencies else b""
-    required = [
-        "candidate/src/lib.rs",
-        "candidate/src/book/matching.rs",
-        "candidate/src/book/snapshot.rs",
-        "adapter/src/engine.rs",
-        "adapter/src/main.rs",
-    ]
-    for name in required:
+    for name in _DEPENDENCIES:
         escaped = os.fsencode(run / name).replace(b" ", b"\\ ")
         if b" " + escaped + b" " not in line:
             raise ConformanceError(f"compiled binary dependency list is missing {name}")
-    return required
 
 
 def file_digest(path: Path) -> str:
-    return "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
+    if path.is_symlink() or not path.is_file():
+        raise ConformanceError(f"expected regular build input {path}")
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        while chunk := stream.read(1024 * 1024):
+            digest.update(chunk)
+    return "sha256:" + digest.hexdigest()
 
 
 @dataclass(frozen=True)
@@ -82,6 +89,33 @@ class Build:
             raise ConformanceError(f"{run.name} binary changed after compilation")
         if candidate_snapshot_id(run / "adapter") != self.adapter_snapshot:
             raise ConformanceError(f"{run.name} adapter changed during the trial")
+
+    def receipt(self, revision: str, snapshot: str) -> bytes:
+        adapter = self.binary.parents[1] / "adapter"
+        fields = {
+            "revision": revision,
+            "snapshot_id": snapshot,
+            "checked_dependencies": _DEPENDENCIES,
+            "binary_sha256": self.binary_digest,
+            "adapter_snapshot": self.adapter_snapshot,
+            "translation_sha256": file_digest(adapter / "src/engine.rs"),
+            "lock_sha256": file_digest(adapter / "Cargo.lock"),
+        }
+        return (json.dumps(fields, indent=2, sort_keys=True) + "\n").encode("utf-8")
+
+
+def verify_receipt(run: Path, revision: str, snapshot: str) -> Build:
+    """Check what remains on disk against the local receipt without starting a binary."""
+    binary = run / "build/tracebook-adapter"
+    build = Build(binary, file_digest(binary), candidate_snapshot_id(run / "adapter"))
+    receipt = run / "build/compile-inputs.json"
+    if (
+        receipt.is_symlink()
+        or not receipt.is_file()
+        or receipt.read_bytes() != build.receipt(revision, snapshot)
+    ):
+        raise ConformanceError(f"{run.name} build no longer matches its compile-inputs.json")
+    return build
 
 
 def compile_pinned(run: Path, revision: str, snapshot: str) -> Build:
@@ -121,7 +155,7 @@ def compile_pinned(run: Path, revision: str, snapshot: str) -> Build:
             stdout=subprocess.PIPE,
         )
         binary = checked_binary(run, Path(scratch), result.stdout)
-        inputs = check_inputs(run, binary)
+        check_inputs(run, binary)
         output = run / "build/tracebook-adapter"
         with binary.open("rb") as source, output.open("xb") as destination:
             shutil.copyfileobj(source, destination)
@@ -129,15 +163,6 @@ def compile_pinned(run: Path, revision: str, snapshot: str) -> Build:
         build = Build(output, file_digest(binary), adapter_snapshot)
         build.verify()
         # This local build receipt is separate from Tracebook's verified bundle.
-        receipt = {
-            "revision": revision,
-            "snapshot_id": snapshot,
-            "checked_dependencies": inputs,
-            "binary_sha256": build.binary_digest,
-            "adapter_snapshot": build.adapter_snapshot,
-            "translation_sha256": file_digest(adapter / "src/engine.rs"),
-            "lock_sha256": file_digest(adapter / "Cargo.lock"),
-        }
-        with (run / "build/compile-inputs.json").open("x", encoding="utf-8") as handle:
-            handle.write(json.dumps(receipt, indent=2, sort_keys=True) + "\n")
+        with (run / "build/compile-inputs.json").open("xb") as handle:
+            handle.write(build.receipt(revision, snapshot))
     return build
