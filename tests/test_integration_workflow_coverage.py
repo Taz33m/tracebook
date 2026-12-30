@@ -220,3 +220,11 @@ def test_both_native_rust_jobs_track_the_generated_adapter(name):
             if path.is_file() and "__pycache__" not in path.parts
         )
     _require_covered(name, paths)
+
+
+def test_native_gateway_comparison_tracks_recording_inputs():
+    inputs = _python_sources("src/tracebook/recording")
+    inputs.extend(_python_sources("integrations/recording_trials"))
+    inputs.append("integrations/recording_trials/expected.json")
+    inputs.extend(f.relative_to(ROOT).as_posix() for f in ROOT.glob("tests/test_recording*.py"))
+    _require_covered("python-matching-engine", inputs)

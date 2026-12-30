@@ -12,6 +12,10 @@ on:
       - "MANIFEST.in"
       - "integrations/python_matching_engine/**"
       - "integrations/scaffold_python/**"
+      - "integrations/recording_trials/**"
+      - "examples/recording/**"
+      - "src/tracebook/recording/**"
+      - "tests/test_recording*.py"
       - "src/tracebook/scaffold/**"
       - "tests/test_starter*.py"
       - "src/tracebook/__init__.py"
@@ -56,6 +60,12 @@ jobs:
           git -C "$PYTHON_MATCHING_ENGINE_PATH" fetch --depth 1 origin "$UPSTREAM_COMMIT"
           git -C "$PYTHON_MATCHING_ENGINE_PATH" checkout --detach FETCH_HEAD
           test "$(git -C "$PYTHON_MATCHING_ENGINE_PATH" rev-parse HEAD)" = "$UPSTREAM_COMMIT"
+
+      - name: Compare two complete sessions against the native Gateway and order book
+        run: |
+          python -m integrations.recording_trials "$PYTHON_MATCHING_ENGINE_PATH" --mode live \
+            > "$RUNNER_TEMP/recording-results.json"
+          cat "$RUNNER_TEMP/recording-results.json"
 
       - name: Verify the generated adapter and its expected tick-grid difference
         run: |
