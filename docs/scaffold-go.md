@@ -123,6 +123,28 @@ pinned module graphs. Tests disable Go module downloads.
 TRACEBOOK_TEST_GO_NATIVE=1 python -m pytest -q tests/test_scaffold_go.py
 ```
 
-Both engines pass the eight starter checks. Only the Intrepid binding
-qualified on the three tested profiles. The tests keep the other engine's
-execution-price differences visible.
+The original eight checks passed with both bindings. All of their
+executions were at equal limits, which could hide a rule for pricing a
+cross. Three new checks exercise a buy above the ask, a sell below the
+bid and a replacement that crosses the spread. Intrepid now passes
+11/11. Crypton passes 9/11 and differs on `cross-buy` and `cross-replace`.
+Only Intrepid qualified on the three tested profiles.
+
+### Update an existing project
+
+If doctor reports missing fixtures in an earlier starter, generate a
+fresh project with the same language. Keep your existing binding. From
+the project directory, copy only the missing checks. For an original
+eight-check Go starter, use
+
+```sh
+fresh="$(mktemp -d)/project"
+tracebook-conformance scaffold go "$fresh"
+cp -n "$fresh"/checks/cross-*.jsonl checks/
+tracebook-conformance doctor . --candidate ./adapter
+```
+
+Keep custom traces outside `checks/`. Doctor verifies every selected
+fixture before launching the adapter. Use `--only cross-sell` before
+`--candidate` to check one direction. The summary lists every skipped
+case. A selected pass makes no claim about those cases.

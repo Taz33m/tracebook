@@ -411,3 +411,15 @@ def test_go_native_prices_on_held_out_symbols_and_multi_level_sweeps(
         assert (row.order_id, row.price, row.remaining_quantity) == (42, str(worse), "1")
     finally:
         peer.close()
+
+
+def test_crypton_guide_matches_the_focused_diagnosis(tmp_path, crypton_go):
+    from tracebook.scaffold.checks import fixtures
+    from tracebook.scaffold.doctor import diagnose, render as summary
+    from tracebook.scaffold.project import publish
+
+    project = publish(tmp_path / "go", fixtures())
+    report = diagnose(project, crypton_go, only=("cross-buy",))
+    assert (report["passed"], report["different"], report["errors"]) == (0, 1, 0)
+    guide = (INTEGRATIONS.parent / "docs/scaffold-go-trials.md").read_text(encoding="utf-8")
+    assert f"```text\n{summary(report)}\n```" in guide
