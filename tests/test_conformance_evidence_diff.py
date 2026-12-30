@@ -247,3 +247,34 @@ def test_failed_capture_cannot_ignore_a_modified_projection(tmp_path):
     (path.parent / "runs/run-1/qualification/suite.json").write_text("{}")
     with pytest.raises(ConformanceError, match="inconsistent suite.json"):
         load_capture(path, revision="after")
+
+
+def test_case_deltas_are_directional_and_locate_the_recorded_event(tmp_path):
+    from tracebook.conformance.evidence_diff import compare_captures
+
+    passed = load_capture(_capture(tmp_path / "clean"), revision="before")
+    failed = load_capture(_stopped(tmp_path / "failed"), revision="after")
+    diff = compare_captures(passed, failed)
+    assert not diff["both_verified"] and diff["exit_code"] == 1
+    assert diff["candidate"]["manifest_id"] is None
+    assert diff["candidate"]["status"] == "recorded-failure"
+    lifecycle, ticks, deep = diff["fixed_cases"]
+    assert lifecycle["name"] == "fifo-lifecycle"
+    assert lifecycle["transition"] == "new-drift"
+    assert lifecycle["candidate"]["divergence"]["event_index"] == 1
+    assert lifecycle["candidate"]["divergence"]["category"] == "outcome"
+    assert ticks["transition"] == "both-matched"
+    assert deep["event_count"] == deep["baseline"]["compared_events"]
+    reverse = compare_captures(failed, passed)
+    assert reverse["fixed_cases"][0]["transition"] == "drift-no-longer-observed"
+    assert not reverse["both_verified"]
+
+
+def test_adapter_failure_is_never_attributed_to_changed_matching_semantics(tmp_path):
+    from tracebook.conformance.evidence_diff import compare_captures
+
+    passed = load_capture(_capture(tmp_path / "clean"), revision="before")
+    failed = load_capture(_stopped(tmp_path / "failed", protocol=True), revision="after")
+    diff = compare_captures(passed, failed)
+    assert diff["exit_code"] == 2
+    assert diff["fixed_cases"][0]["transition"] == "operational-error"

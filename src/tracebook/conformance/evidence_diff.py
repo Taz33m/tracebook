@@ -16,7 +16,8 @@ from .evidence import (
     load_evidence_plan,
 )
 from .evidence_failures import check_failure
-from .model import ConformanceError
+from .exit_codes import OPERATIONAL_FAILURE, exit_code_for_artifact
+from .model import ConformanceError, first_difference
 
 
 @dataclass(frozen=True)
@@ -113,6 +114,61 @@ def _summary(capture: Capture) -> dict:
     }
 
 
+def _observed(report: dict | None) -> dict:
+    if report is None:
+        return {"status": "not-run", "compared_events": 0, "divergence": None}
+    status = "matched"
+    drift = report["divergence"]
+    if drift is not None:
+        # A failed snapshot or adapter shutdown takes precedence over the
+        # semantic symptom that preceded it, as it does for qualification.
+        code = exit_code_for_artifact(
+            {
+                "artifact_type": "tracebook.conformance.report",
+                "divergence": drift,
+            }
+        )
+        status = "operational-error" if code == OPERATIONAL_FAILURE else "drift"
+    return {"status": status, "compared_events": report["compared_events"], "divergence": drift}
+
+
+def _comparison(left: dict | None, right: dict | None) -> dict:
+    before, after = _observed(left), _observed(right)
+    statuses = before["status"], after["status"]
+    if "not-run" in statuses:
+        transition = "not-compared"
+    elif "operational-error" in statuses:
+        transition = "operational-error"
+    elif statuses == ("matched", "matched"):
+        transition = "both-matched"
+    elif statuses == ("matched", "drift"):
+        transition = "new-drift"
+    elif statuses == ("drift", "matched"):
+        transition = "drift-no-longer-observed"
+    elif first_difference(before["divergence"], after["divergence"]) is None:
+        transition = "same-drift"
+    else:
+        transition = "changed-drift"
+    return {"baseline": before, "candidate": after, "transition": transition}
+
+
+def _fixed_comparisons(left: dict, right: dict) -> list[dict]:
+    rows = []
+    for old, new in zip(left["suite"]["report"]["cases"], right["suite"]["report"]["cases"]):
+        report = old["report"]
+        rows.append(
+            {
+                "name": old["name"],
+                "tags": old["tags"],
+                "trace_sha256": report["trace"]["sha256"],
+                "event_count": report["trace"]["event_count"],
+                "config": report["config"],
+                **_comparison(report, new["report"]),
+            }
+        )
+    return rows
+
+
 def compare_captures(baseline: Capture, candidate: Capture) -> dict:
     """Separate source and identity changes from observed workload differences."""
     if baseline.root.samefile(candidate.root):
@@ -131,8 +187,14 @@ def compare_captures(baseline: Capture, candidate: Capture) -> dict:
         warnings.append("Both revisions have identical captured source.")
     if left["reference_version"] != right["reference_version"]:
         warnings.append("The captures used different reference versions.")
+    code = max(exit_code_for_artifact(c.qualification) for c in (baseline, candidate))
+    if code:
+        warnings.append("Stopped runs provide recorded diagnostics only. The pair did not verify.")
     return {
         "schema_version": 1,
+        "exit_code": code,
+        "both_verified": code == 0,
+        "fixed_cases": _fixed_comparisons(baseline.qualification, candidate.qualification),
         "artifact_type": "tracebook.conformance.evidence-diff",
         "baseline": left,
         "candidate": right,
