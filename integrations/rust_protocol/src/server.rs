@@ -1,6 +1,7 @@
 use crate::{
     BookState, ConfigWire, EngineMetadata, EventFrame, FinishFrame, FrameType, HelloFrame,
-    ObservationFrame, PROTOCOL_NAME, PROTOCOL_VERSION, ReadyFrame, SnapshotRequest, write_frame,
+    ObservationFrame, PROTOCOL_NAME, PROTOCOL_VERSION, ReadyFrame, SnapshotRequest, SourceIdentity,
+    write_frame,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -10,6 +11,14 @@ use std::io::{self, BufRead, BufReader, BufWriter};
 pub struct EngineIdentity {
     pub name: &'static str,
     pub version: &'static str,
+}
+
+#[derive(Serialize)]
+struct ReportedEngine {
+    #[serde(flatten)]
+    engine: EngineMetadata,
+    #[serde(flatten)]
+    source: Option<SourceIdentity>,
 }
 
 pub trait EngineAdapter {
@@ -31,12 +40,25 @@ where
     A: EngineAdapter,
     F: FnOnce(ConfigWire) -> Result<A, String>,
 {
+    run_with_source(identity, None, factory)
+}
+
+/// Use the same protocol v1 server with optional, build-bound source metadata.
+pub fn run_with_source<A, F>(
+    identity: EngineIdentity,
+    source: Option<SourceIdentity>,
+    factory: F,
+) -> i32
+where
+    A: EngineAdapter,
+    F: FnOnce(ConfigWire) -> Result<A, String>,
+{
     let stdin = io::stdin();
     let stdout = io::stdout();
     let mut input = BufReader::new(stdin.lock());
     let mut output = BufWriter::new(stdout.lock());
 
-    match serve(&mut input, &mut output, identity, factory) {
+    match serve(&mut input, &mut output, identity, source, factory) {
         Ok(()) => 0,
         Err(ServerError::BrokenPipe) => 2,
         Err(error) => {
@@ -56,6 +78,7 @@ fn serve<A, F>(
     input: &mut impl BufRead,
     output: &mut impl io::Write,
     identity: EngineIdentity,
+    source: Option<SourceIdentity>,
     factory: F,
 ) -> Result<(), ServerError>
 where
@@ -83,10 +106,13 @@ where
             kind: "ready",
             protocol: PROTOCOL_NAME,
             protocol_version: PROTOCOL_VERSION,
-            engine: EngineMetadata {
-                name: identity.name,
-                version: identity.version,
-                language: "Rust",
+            engine: ReportedEngine {
+                engine: EngineMetadata {
+                    name: identity.name,
+                    version: identity.version,
+                    language: "Rust",
+                },
+                source,
             },
         },
     )?;
@@ -196,8 +222,7 @@ mod tests {
         }
     }
 
-    #[test]
-    fn empty_session_completes_with_protocol_defaults() {
+    fn handshake(source: Option<SourceIdentity>) -> Vec<Value> {
         let frames = concat!(
             "{\"type\":\"hello\",\"protocol\":\"tracebook.conformance\",",
             "\"protocol_version\":1}\n",
@@ -213,18 +238,39 @@ mod tests {
                 name: "test engine",
                 version: "0.1.0",
             },
+            source,
             |_| Ok(EmptyAdapter),
         )
         .unwrap();
 
-        let values = String::from_utf8(output)
+        String::from_utf8(output)
             .unwrap()
             .lines()
             .map(|line| serde_json::from_str::<Value>(line).unwrap())
-            .collect::<Vec<_>>();
+            .collect()
+    }
+
+    #[test]
+    fn empty_session_completes_with_protocol_defaults() {
+        let values = handshake(None);
         assert_eq!(values.len(), 2);
         assert_eq!(values[0]["type"], "ready");
-        assert_eq!(values[0]["engine"]["version"], "0.1.0");
+        assert_eq!(
+            values[0]["engine"],
+            json!({
+                "name":"test engine", "version":"0.1.0", "language":"Rust"
+            })
+        );
         assert_eq!(values[1], json!({"type": "complete", "event_count": 0}));
+    }
+
+    #[test]
+    fn source_metadata_only_changes_the_ready_engine() {
+        let snapshot = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        let source = SourceIdentity::new("rev-123", snapshot).unwrap();
+        let mut expected = handshake(None);
+        expected[0]["engine"]["revision"] = json!("rev-123");
+        expected[0]["engine"]["snapshot_id"] = json!(snapshot);
+        assert_eq!(handshake(Some(source)), expected);
     }
 }
