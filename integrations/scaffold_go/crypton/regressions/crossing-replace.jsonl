@@ -1,0 +1,3 @@
+{"op":"new","symbol":"BETA","order_id":3,"side":"BUY","price":99.98,"quantity":15456.53,"owner":3,"timestamp_ns":5}
+{"op":"new","symbol":"BETA","order_id":4,"side":"SELL","price":99.99,"quantity":15596.13,"owner":1,"timestamp_ns":8}
+{"op":"replace","symbol":"BETA","order_id":3,"price":100.01,"timestamp_ns":10}

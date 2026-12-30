@@ -245,3 +245,33 @@ def test_doctor_passes_real_go_binding_including_tick_grid(binding, tmp_path):
 
     report = diagnose(publish(tmp_path / "go", fixtures()), binding)
     assert report["passed"] == len(report["checks"]) == 8, report
+
+
+@pytest.mark.parametrize(
+    "profile,fixture,event,maker,execution",
+    [
+        ("fifo-limit-v1", "crossing-buy", 14, "100.01", "100.02"),
+        ("fifo-decimal-v1", "crossing-replace", 10, "99.99", "100.01"),
+        ("fifo-partial-fill-v1", "crossing-buy", 14, "100.01", "100.02"),
+    ],
+)
+def test_crypton_keeps_actual_quote_locked_trade_prices(
+    crypton_go, native_go, profile, fixture, event, maker, execution
+):
+    result = run_qualification(crypton_go, profile, seed=42, traces=25, events_per_trace=200)
+    assert not result.qualified
+    failure = result.campaign.failure
+    assert failure is not None and not failure.original_report.operational_failure
+    assert failure.original_report.divergence.event_index == event
+    reduction = failure.minimization
+    assert reduction.one_minimal and not reduction.budget_exhausted
+    events = load_market_events(CRYPTON / "regressions" / f"{fixture}.jsonl")
+    assert tuple(events) == reduction.events
+    for report in (reduction.report, run_conformance(events, crypton_go)):
+        assert not report.conformant and not report.operational_failure
+        change = report.divergence
+        assert change is not None
+        assert change.path == "$.observation.trades[0].price"
+        assert (change.reference, change.candidate) == (maker, execution)
+    # Same scaffold, different matching engine. Keep this native control green.
+    assert run_conformance(events, native_go).conformant

@@ -1,0 +1,2 @@
+{"op":"new","symbol":"ALPHA","order_id":2,"side":"SELL","price":100.01,"quantity":5,"owner":2,"timestamp_ns":4}
+{"op":"new","symbol":"ALPHA","order_id":4,"side":"BUY","price":100.02,"quantity":1,"owner":1,"timestamp_ns":14}
