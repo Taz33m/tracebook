@@ -61,9 +61,10 @@ commands. Confirm each field's units before replaying.
 
 ## TypeScript
 
-For erasable types, implement the hooks in a local `book.mts` and re-export
-`Book`, `identity` and `lotPlaces` from `engine.mjs` with
-`export * from './book.mts';`. Use `import type` for the
+For erasable types, implement and export `Book`, `identity` and `lotPlaces`
+in a local `book.mts`. Replace the entire contents of `engine.mjs` with
+`export * from './book.mts';`. Appending that line leaves the stub exports
+in effect. Use `import type` for the
 [contracts](types.d.ts). For projects with a build step, import the
 compiled module. The JSDoc import of `./types.js` resolves to `types.d.ts`
 during type checking. To check the editable JS with TypeScript 5.9 installed,
