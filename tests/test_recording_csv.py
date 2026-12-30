@@ -114,3 +114,27 @@ def test_empty_csv_cells_are_not_null_whitespace_or_missing_headers():
         lookup(row, "/price")
     assert lookup(row, "/owner") == " "
     assert lookup(row, "/quantity") == "null"
+
+
+@pytest.mark.parametrize("separator", [b";", b"\t", b"|"])
+def test_unspecified_dialects_are_not_silently_guessed(separator):
+    from tracebook.recording._csv import table
+
+    data = b"op,symbol\nCLEAR,A".replace(b",", separator)
+    with pytest.raises(RecordingError, match="line 1: expected comma-delimited CSV"):
+        list(table(BytesIO(data)))
+
+
+def test_joined_exports_cannot_turn_a_repeated_header_into_an_operation_variant():
+    from tracebook.recording import propose_mapping
+
+    source = BytesIO(b'op,symbol\nCLEAR,X\n"op","symbol"\nCLEAR,Y')
+    with pytest.raises(RecordingError, match="line 3: repeated CSV header"):
+        propose_mapping(source, input_format="csv")
+
+
+def test_jsonl_default_explains_how_to_select_csv_without_guessing():
+    from tracebook.recording import propose_mapping
+
+    with pytest.raises(RecordingError, match="invalid JSON.*--input-format csv"):
+        propose_mapping(BytesIO(b"op,symbol\nCLEAR,X"))
