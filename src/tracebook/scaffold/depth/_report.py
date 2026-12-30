@@ -7,12 +7,14 @@ from ...conformance.protocol import AdapterFactory
 from ._cases import DEFAULT, plan
 from ._measure import IdentityChange, measure
 from ._sample import timed_out
+from ._trace import prefix
 
 
 def probe(factory: AdapterFactory, *, levels: int = DEFAULT, orders: int = DEFAULT) -> dict:
     """Probe both queues. Stop scheduling fresh engines after any operational error."""
     cases = plan(levels, orders)
     checks: list[dict] = []
+    first = None
     engine: EngineMetadata | None = None
     for case in cases:
         try:
@@ -40,6 +42,8 @@ def probe(factory: AdapterFactory, *, levels: int = DEFAULT, orders: int = DEFAU
             )
             break
         checks.append(row)
+        if first is None and row["status"] != "pass":
+            first = prefix(case, row)
         if engine is None:
             engine = current
         if row["status"] == "error":
@@ -52,6 +56,7 @@ def probe(factory: AdapterFactory, *, levels: int = DEFAULT, orders: int = DEFAU
         engine=engine.to_dict() if engine is not None else None,
         limits=dict(levels=levels, orders=orders),
         checks=checks,
+        first_failure=first,
         skipped=[case.name for case in cases[len(checks) :]],
         passed=sum(row["status"] == "pass" for row in checks),
         different=sum(row["status"] == "different" for row in checks),
