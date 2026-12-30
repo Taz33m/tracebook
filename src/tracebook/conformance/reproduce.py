@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping, Optional, Sequence
@@ -17,7 +16,7 @@ from .model import (
     first_difference,
     trace_sha256,
 )
-from .protocol import AdapterFactory
+from .protocol import AdapterFactory, decode_frame, matches_counter
 
 
 @dataclass(frozen=True)
@@ -61,16 +60,16 @@ def load_failure_metadata(path: str | Path) -> Mapping[str, Any]:
     """Load and minimally validate a corpus ``failure.json`` file."""
     metadata_path = Path(path).expanduser()
     try:
-        payload = json.loads(metadata_path.read_text(encoding="utf-8"))
+        payload = decode_frame(metadata_path.read_text(encoding="utf-8"))
     except FileNotFoundError as exc:
         raise ConformanceError(f"failure metadata not found: {metadata_path}") from exc
-    except json.JSONDecodeError as exc:
+    except ValueError as exc:
         raise ConformanceError(f"invalid failure metadata JSON: {exc}") from exc
     if not isinstance(payload, dict):
         raise ConformanceError("failure metadata must be a JSON object")
     if payload.get("artifact_type") != "tracebook.conformance.failure":
         raise ConformanceError("failure metadata has an unsupported artifact_type")
-    if payload.get("schema_version") != ARTIFACT_SCHEMA_VERSION:
+    if not matches_counter(payload.get("schema_version"), ARTIFACT_SCHEMA_VERSION):
         raise ConformanceError("failure metadata has an unsupported schema_version")
     return payload
 
@@ -103,6 +102,7 @@ def run_reproduction(
 ) -> ReproductionResult:
     """Replay a reduced trace and require its stored first divergence exactly."""
     event_hash = trace_sha256(events)
+    expected_divergence: Mapping[str, Any] = {}
     if expected is not None:
         expected_hash = expected.get("reduced_trace_sha256")
         expected_count = expected.get("reduced_event_count")
@@ -112,6 +112,15 @@ def run_reproduction(
             raise ConformanceError("failure metadata reduced_event_count must be an integer")
         if expected_count != len(events):
             raise ConformanceError("reduced event count does not match failure metadata")
+        expected_class = expected.get("failure_class")
+        raw_divergence = expected.get("expected_reduced_divergence")
+        if not isinstance(expected_class, str) or not expected_class:
+            raise ConformanceError("failure metadata requires failure_class")
+        if not isinstance(raw_divergence, Mapping):
+            raise ConformanceError("failure metadata requires expected_reduced_divergence")
+        expected_divergence = raw_divergence
+        if "config" in expected and reproduction_config(expected, config) != config:
+            raise ConformanceError("replay configuration differs from failure metadata")
     report = run_conformance(events, candidate_factory, config=config, trace_name=trace_name)
     observed_signature = failure_signature(events, report)
     failure_class = (
@@ -121,12 +130,6 @@ def run_reproduction(
     if expected is None:
         reproduced = observed_signature is not None and not observed_signature.operational
     else:
-        expected_class = expected.get("failure_class")
-        expected_divergence = expected.get("expected_reduced_divergence")
-        if not isinstance(expected_class, str) or not expected_class:
-            raise ConformanceError("failure metadata requires failure_class")
-        if not isinstance(expected_divergence, Mapping):
-            raise ConformanceError("failure metadata requires expected_reduced_divergence")
         reproduced = (
             observed_signature is not None
             and not observed_signature.operational
