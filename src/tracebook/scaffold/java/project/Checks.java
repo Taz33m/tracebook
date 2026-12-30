@@ -37,6 +37,9 @@ public final class Checks {
         expect(book.snapshot(), List.of(BID));
         expect(book.submit(new Limit(2, SELL, 100, 0, 4), at(4)), rejected(INVALID_ORDER));
         expect(book.snapshot(), List.of(BID));
+        expect(book.submit(new Limit(3, SELL, -1, 1, 4), at(5)), rejected(INVALID_ORDER));
+        expect(book.submit(new Limit(4, SELL, 100, -1, 4), at(6)), rejected(INVALID_ORDER));
+        expect(book.snapshot(), List.of(BID));
     }
 
     private static void checkCancel(Book book) {
@@ -56,7 +59,10 @@ public final class Checks {
         expect(book.snapshot(), List.of(reduced));
         expect(book.reduce(31, 4, at(4)), rejected(INVALID_ORDER));
         expect(book.snapshot(), List.of(reduced));
-        expect(book.reduce(31, 3, at(5)), applied());
+        expect(book.reduce(31, 0, at(5)), rejected(INVALID_ORDER));
+        expect(book.reduce(31, -1, at(6)), rejected(INVALID_ORDER));
+        expect(book.snapshot(), List.of(reduced));
+        expect(book.reduce(31, 3, at(7)), applied());
         expect(book.snapshot(), List.of());
     }
 
@@ -67,7 +73,11 @@ public final class Checks {
         expect(book.replace(new Change(31, 0L, null), at(3)), rejected(INVALID_REPLACEMENT));
         expect(book.replace(new Change(31, null, 0L), at(4)), rejected(INVALID_REPLACEMENT));
         expect(book.snapshot(), List.of(BID));
-        expect(book.replace(change, at(5)), applied());
+        expect(book.replace(new Change(31, -1L, null), at(5)), rejected(INVALID_REPLACEMENT));
+        expect(book.snapshot(), List.of(BID));
+        expect(book.replace(new Change(31, null, -1L), at(6)), rejected(INVALID_REPLACEMENT));
+        expect(book.snapshot(), List.of(BID));
+        expect(book.replace(change, at(7)), applied());
         expect(book.snapshot(), List.of(new Limit(31, BUY, 100, 5, -7)));
     }
 

@@ -69,7 +69,7 @@ public final class Engine extends OrderBookAdapter implements Book {
 
     @Override
     public Reply submit(Limit order, At at) {
-        if (order.ticks() == 0 || order.lots() == 0) {
+        if (order.ticks() <= 0 || order.lots() <= 0) {
             return Reply.rejected(book.getOrder(order.id()) == null
                 ? Reject.INVALID_ORDER : Reject.DUPLICATE_ORDER_ID);
         }
@@ -92,7 +92,7 @@ public final class Engine extends OrderBookAdapter implements Book {
     public Reply reduce(long id, long by, At at) {
         Order order = book.getOrder(id);
         if (order == null) return Reply.rejected(Reject.ORDER_NOT_ACTIVE);
-        if (by > order.getOpenSize()) return Reply.rejected(Reject.INVALID_ORDER);
+        if (by <= 0 || by > order.getOpenSize()) return Reply.rejected(Reject.INVALID_ORDER);
         begin(at);
         order.cancel(by);
         return result();
@@ -104,7 +104,7 @@ public final class Engine extends OrderBookAdapter implements Book {
         if (order == null) return Reply.rejected(Reject.ORDER_NOT_ACTIVE);
         long ticks = change.ticks() == null ? order.getPrice() : change.ticks();
         long lots = change.lots() == null ? order.getOpenSize() : change.lots();
-        if (ticks == 0 || lots == 0) return Reply.rejected(Reject.INVALID_REPLACEMENT);
+        if (ticks <= 0 || lots <= 0) return Reply.rejected(Reject.INVALID_REPLACEMENT);
         Limit replacement = new Limit(change.id(), Side.valueOf(order.getSide().name()),
             ticks, lots, order.getClientId());
         Reply canceled = cancel(change.id(), at);
