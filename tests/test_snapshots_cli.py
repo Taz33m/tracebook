@@ -103,3 +103,16 @@ def test_supply_a_single_symbol_for_csv_and_nested_exports_without_masking_confl
     a.write_text("side,price,quantity\n")
     b.write_text('{"bids":[],"asks":[]}')
     assert main(args) == 0
+
+
+def test_human_summary_can_be_bounded_without_losing_machine_evidence(tmp_path, capsys):
+    a, b = tmp_path / "a", tmp_path / "b"
+    a.write_text('{"symbol":"X","bids":[[2,1],[8,2],[5,1]],"asks":[[9,1]]}')
+    b.write_text("[]")
+    args = ["diff", str(a), str(b), "--limit", "1"]
+    assert main(args) == 1
+    text = capsys.readouterr().out
+    assert "X BID @ 8" in text and "X ASK" not in text and "3 more changed" in text
+    assert main([*args, "--json"]) == 1
+    assert len(json.loads(capsys.readouterr().out)["differences"]) == 4
+    assert main([*args[:-1], "0"]) == 2

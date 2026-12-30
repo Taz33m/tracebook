@@ -17,6 +17,12 @@ from .read import parse_json, parse_csv
 
 def register(commands) -> None:
     parser = commands.add_parser("diff", help="Compare two order book exports without an adapter.")
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=None,
+        help="Show the first N changed price levels in text output. JSON keeps every level.",
+    )
     parser.add_argument("expected", type=Path, help="Baseline CSV or JSON, or - for stdin.")
     parser.add_argument("actual", type=Path, help="Candidate CSV or JSON, or - for stdin.")
     parser.add_argument(
@@ -63,14 +69,15 @@ def read(path: Path, mapping: Path | None = None, symbol: str | None = None) -> 
         raise ValueError(f"{path}: {exc}") from exc
 
 
-def describe(report: dict) -> str:
+def describe(report: dict, limit: int | None = None) -> str:
     status = "Match" if report["matches"] else "Different"
     lines = [f"{status} across {report['levels']} price levels"]
     for name in report["missing_symbols"]:
         lines.append(f"Missing symbol {name}")
     for name in report["unexpected_symbols"]:
         lines.append(f"Unexpected symbol {name}")
-    for d in report["differences"]:
+    differences = report["differences"]
+    for d in differences[:limit]:
         lines.append(f"{d['symbol']} {d['side'].upper()} @ {d['price']}")
         for label in ("expected", "actual"):
             side = d[label]
@@ -93,6 +100,8 @@ def describe(report: dict) -> str:
                     f"  shared position {shift['position']}  "
                     f"{shift['expected']} -> {shift['actual']}"
                 )
+    if limit is not None and len(differences) > limit:
+        lines.append(f"{len(differences)-limit} more changed levels. Use --json for all details.")
     for key, title in (("fills", "Fill"), ("outcomes", "Outcome")):
         if key not in report or not (change := report[key]["first_difference"]):
             continue
@@ -107,6 +116,8 @@ def describe(report: dict) -> str:
 
 
 def run(args: argparse.Namespace) -> int:
+    if args.limit is not None and args.limit < 1:
+        raise ValueError("--limit must be positive")
     if args.expected == args.actual == Path("-"):
         raise ValueError("only one book can come from stdin")
     report = compare(
@@ -117,5 +128,5 @@ def run(args: argparse.Namespace) -> int:
     for kind in ("fills", "outcomes"):
         if files := getattr(args, kind):
             report = with_log(report, kind, *files)
-    print(json.dumps(report, indent=2) if args.json else describe(report))
+    print(json.dumps(report, indent=2) if args.json else describe(report, args.limit))
     return int(not report["matches"])
