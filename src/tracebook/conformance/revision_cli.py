@@ -21,6 +21,7 @@ from .suite import load_conformance_suite
 from .external import ExternalProcessAdapterFactory
 from .model import ConformanceConfig, ConformanceError
 from .protocol import AdapterFactory
+from .revision_bundle import new_output, write_comparison
 from .revisions import RevisionCase, compare_revisions
 
 
@@ -39,6 +40,11 @@ def register_compare(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("traces", type=Path, nargs="*", help="Trace files with distinct names.")
     parser.add_argument(
         "--baseline-cmd", required=True, help="Baseline adapter command and arguments."
+    )
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        help="New directory for the report and both local replays per case.",
     )
     parser.add_argument("--baseline-version", help="Require this baseline engine version.")
     parser.add_argument("--candidate-version", help="Require this candidate engine version.")
@@ -102,6 +108,7 @@ def run_compare(args: argparse.Namespace, candidate: AdapterFactory) -> int:
     if not command:
         raise ConformanceError("--baseline-cmd requires a command")
     baseline = ExternalProcessAdapterFactory(command, timeout_seconds=args.timeout)
+    destination = new_output(args.output_dir) if args.output_dir else None
     workload, source = workload_from_args(args)
     report = compare_revisions(
         workload,
@@ -114,6 +121,8 @@ def run_compare(args: argparse.Namespace, candidate: AdapterFactory) -> int:
     )
     data = report.to_dict()
     data["source"] = source
+    if destination:
+        write_comparison(destination, report, data)
     print(json.dumps(data, sort_keys=True, indent=2, allow_nan=False))
     print(
         " · ".join(f"{n} {key.replace('_', ' ')}" for key, n in data["counts"].items() if n),
