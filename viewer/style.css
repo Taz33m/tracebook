@@ -470,3 +470,8 @@ footer {
     border-radius: 7px;
     margin-bottom: 18px;
 }
+#add {
+    margin: 0 0 18px;
+    border: 1px solid var(--rule);
+    color: var(--green);
+}

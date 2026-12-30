@@ -15,7 +15,7 @@ const el = (tag, text, cls) => {
     return n;
 };
 
-let data, mode, index, comparison, timeline;
+let data, mode, index, comparison, timeline, single;
 const fmt = (n) => String(n).padStart(2, "0");
 // Lifecycle messages also carry a default LIMIT type. Only a new order
 // uses that type, and a market order's zero price is a placeholder.
@@ -64,6 +64,8 @@ $("right").onclick = () => chooseSide(1);
 
 function load(d, key, filename, pair = null, target) {
     comparison = pair;
+    single = !pair && !key ? { run: d, name: filename } : null;
+    $("add").hidden = !single;
     timeline = pair?.shared ?? d.frames;
     $("comparison").hidden = !pair;
     const previous = mode;
@@ -515,10 +517,14 @@ $("open").onclick = () => $("file").click();
 // A file read may finish after another file is selected or the user
 // returns to a captured example. Only the latest selection may commit.
 let selection = 0;
-async function openFile(files) {
+async function openFile(files, existing = null) {
     if (!files.length) return;
     const request = ++selection;
     const chosen = [...files];
+    if (existing && chosen.length !== 1) {
+        $("error").textContent = "Choose one more replay to compare.";
+        return;
+    }
     if (chosen.length > 2 || chosen.some((file) => file.size > 5000000)) {
         $("error").textContent =
             "Choose one replay or two to compare, up to 5 MB each.";
@@ -533,6 +539,7 @@ async function openFile(files) {
             }),
         );
         if (request !== selection) return;
+        if (existing) captures.unshift(existing);
         if (captures.length === 2) openPair(captures);
         else load(captures[0].run, null, captures[0].name);
     } catch (error) {
@@ -545,6 +552,11 @@ async function openFile(files) {
                   : "Could not read this replay. Try another file.";
     }
 }
+$("add").onclick = () => $("second").click();
+$("second").onchange = (e) => {
+    openFile(e.target.files, single);
+    e.target.value = "";
+};
 $("file").onchange = (e) => {
     openFile(e.target.files);
     e.target.value = "";
