@@ -48,7 +48,8 @@ Keep both values absent for ordinary builds. A pinned build requires a
 nonempty revision and a canonical `sha256:` snapshot ID with 64 lowercase
 hex digits. Treat an invalid pair as a startup error.
 
-The existing host validates all three pins, including the engine name, on
-`ready` before the first event. Build the candidate from the captured
+When supplied with an expected identity, the host checks the engine name,
+revision and snapshot on `ready` before the first event. Ordinary comparisons
+allow unpinned engines. Build the candidate from the captured
 directory and check its contents separately. An adapter can report any string,
 so identity metadata alone cannot establish which source the compiler read.
