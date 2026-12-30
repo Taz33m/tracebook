@@ -16,8 +16,8 @@ function check(name, run) {
 }
 
 test('identity', () => {
-  ok(identity.name?.trim() && identity.name !== 'unbound', 'set identity.name in engine.mjs');
-  ok(identity.version?.trim() && identity.version !== 'development', 'set identity.version in engine.mjs');
+  ok(identity.name?.trim() && identity.name.trim() !== 'unbound', 'set identity.name in engine.mjs');
+  ok(identity.version?.trim() && identity.version.trim() !== 'development', 'set identity.version in engine.mjs');
 });
 
 check('snapshot', async book => {
