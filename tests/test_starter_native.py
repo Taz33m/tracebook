@@ -33,6 +33,10 @@ def test_python_binding_discloses_unrounded_price(tmp_path, monkeypatch, capsys)
     diff = mismatch["divergence"]
     assert (diff["event_index"], diff["path"]) == (1, "$.state.books[0].bids[0].price")
     assert (diff["reference"], diff["candidate"]) == ("100", "100.004")
+    assert main(["doctor", str(output), "--extended", "--json", *candidate]) == 1
+    extra = json.loads(capsys.readouterr().out)
+    assert extra["passed"] == 20 and extra["errors"] == 0
+    assert [check for check in extra["checks"] if check["status"] != "pass"] == [mismatch]
     trace = ROOT / "integrations/python_matching_engine/fifo-compatible.jsonl"
     result = tmp_path / "fifo.json"
     assert main(["run", str(trace), "--output", str(result), *candidate]) == 0
