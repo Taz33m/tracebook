@@ -211,6 +211,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         actual.write_text('{"symbol":"X","bids":[[2,0.3]],"asks":[]}')
         _run([str(short), "diff", str(baseline), str(actual), "--json"])
         for language, entry in (
+            ("node", "engine.mjs"),
             ("cpp", "engine.hpp"),
             ("java", "Engine.java"),
             ("go", "engine.go"),
@@ -222,6 +223,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             for relative in (
                 "checks/fifo.jsonl",
                 "checks/cross-buy.jsonl",
+                "checks/extended/level-sweep.jsonl",
                 "GETTING_STARTED.md",
                 entry,
             ):
