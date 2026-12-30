@@ -20,8 +20,11 @@ before(async () => {
 });
 after(async () => browser?.close());
 
-async function surface(t, width, file, ready) {
-    const page = await browser.newPage({ viewport: { width, height: 840 } });
+async function surface(t, width, file, ready, options = {}) {
+    const page = await browser.newPage({
+        viewport: { width, height: 840 },
+        javaScriptEnabled: options.javaScriptEnabled ?? true,
+    });
     page.setDefaultTimeout(3000);
     const errors = [],
         requests = [];
@@ -29,6 +32,8 @@ async function surface(t, width, file, ready) {
     // Serve exactly the checked-in viewer. No server or external network.
     await page.route("**/*", (route) => {
         const url = new URL(route.request().url());
+        if (options.capture && url.href === origin + "/checkpoints.json")
+            return route.fulfill({ json: options.capture });
         if (
             url.origin === origin &&
             /^\/[\w.-]+\.(js|mjs|css|html|json)$/.test(url.pathname)
@@ -989,4 +994,22 @@ test("printable report keeps the field map visible on paper without loading any 
     assert.ok(await map.isVisible());
     assert.match(await map.innerText(), /client_order_id/);
     assert.ok((await page.pdf({ format: "A4" })).length > 1000);
+});
+
+test("an incomplete capture never turns into a matching checkpoint result", async (t) => {
+    const capture = structuredClone(require("../viewer/checkpoints.json"));
+    capture.cases["even-depth"].frames.pop();
+    const page = await surface(t, 375, "checkpoints.html", "#verdict", { capture });
+    await page.getByText(/could not be loaded/).waitFor();
+    assert.ok(await page.isHidden("#settings"));
+    assert.ok(await page.isHidden("#compare"));
+});
+
+test("checkpoint evidence remains available without JavaScript", async (t) => {
+    const page = await surface(t, 375, "checkpoints.html", "noscript a", {
+        javaScriptEnabled: false,
+    });
+    assert.equal(await page.getAttribute("noscript a", "href"), "pro-rata.html");
+    assert.ok(await page.isHidden("#settings"));
+    assert.ok(await page.isHidden("#verdict"));
 });
