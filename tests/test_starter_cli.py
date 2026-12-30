@@ -5,7 +5,13 @@ from tracebook.scaffold.checks import fixtures
 
 
 @pytest.mark.parametrize(
-    "language,path", [("cpp", "engine.hpp"), ("go", "engine.go"), ("rust", "src/engine.rs")]
+    "language,path",
+    [
+        ("cpp", "engine.hpp"),
+        ("java", "Engine.java"),
+        ("go", "engine.go"),
+        ("rust", "src/engine.rs"),
+    ],
 )
 def test_generate_real_project_and_reject_regeneration(language, path, tmp_path, capsys):
     target = tmp_path / f"my {language} engine"
