@@ -136,6 +136,11 @@ def _build_parser() -> argparse.ArgumentParser:
     recheck.add_argument(
         "--repeat", type=int, default=1, help="Require identical reports in fresh sessions."
     )
+    recheck.add_argument(
+        "--audit-deletions",
+        action="store_true",
+        help="Check trigger-preserving single deletions after a reproduction.",
+    )
     _add_candidate_arguments(recheck, saved_mode=True)
     return parser
 
@@ -314,6 +319,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                     ),
                     require_same_engine=args.require_same_engine,
                     repeat=args.repeat,
+                    audit_deletions=args.audit_deletions,
                 )
                 _emit(result, args.output, outputs)
                 if args.output:

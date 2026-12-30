@@ -9,7 +9,7 @@ from ..conformance.model import first_difference
 from .compare import BookReplayReport, run_book_replay
 from .evidence import SavedBookReplay
 from .minimize import same_book_replay_failure
-from .model import ARTIFACT_SCHEMA_VERSION, BookReplayEvent, _positive_int
+from .model import ARTIFACT_SCHEMA_VERSION, BookReplayError, BookReplayEvent, _positive_int
 from .protocol import BookReplayAdapterFactory
 
 
@@ -125,6 +125,60 @@ def _recheck_once(
     }
 
 
+def _audit_deletions(
+    saved: SavedBookReplay,
+    baseline: dict,
+    candidate_factory: BookReplayAdapterFactory,
+    control_factory: BookReplayAdapterFactory | None,
+) -> dict:
+    """Try every single deletion except the original triggering event."""
+    trigger = saved.report.compared_events
+    trials = []
+    for position, source_index in enumerate(saved.source_indexes, 1):
+        if position == trigger:
+            continue
+        trace = saved.events[: position - 1] + saved.events[position:]
+
+        def check(factory: BookReplayAdapterFactory, role: str) -> BookReplayReport:
+            result = run_book_replay(trace, factory, verify_snapshots=saved.report.verify_snapshots)
+            if result.operational_failure:
+                raise BookReplayError(
+                    f"{role} protocol failure deleting source event {source_index}"
+                )
+            if result.candidate_engine.to_dict() != baseline[role]["candidate_engine"]:
+                raise BookReplayError(
+                    f"{role} metadata changed deleting source event {source_index}"
+                )
+            return result
+
+        candidate = check(candidate_factory, "current_report")
+        control = (
+            check(control_factory, "current_control_report")
+            if control_factory is not None
+            else None
+        )
+        preserved = (
+            candidate.compared_events == trigger - int(position < trigger)
+            and same_book_replay_failure(saved.report, candidate)
+            and (control is None or control.conformant)
+        )
+        trials.append(
+            {
+                "removed_event": position,
+                "removed_source_event": source_index,
+                "preserved": preserved,
+                "candidate_report": candidate.to_dict(),
+                "control_report": control.to_dict() if control else None,
+            }
+        )
+    return {
+        "trigger_event": trigger,
+        "trigger_source_event": saved.source_indexes[trigger - 1],
+        "one_minimal": not any(t["preserved"] for t in trials),
+        "trials": trials,
+    }
+
+
 def recheck_book_replay(
     saved: SavedBookReplay,
     candidate_factory: BookReplayAdapterFactory,
@@ -132,9 +186,12 @@ def recheck_book_replay(
     control_factory: BookReplayAdapterFactory | None = None,
     require_same_engine: bool = False,
     repeat: int = 1,
+    audit_deletions: bool = False,
 ) -> dict:
     """Use fresh sessions to check whether the new verdict repeats exactly."""
     repeat = _positive_int(repeat, "repeat")
+    if audit_deletions and saved.control and control_factory is None:
+        raise BookReplayError("paired deletion audit requires --control-cmd")
     baseline: dict = {}
     for attempt in range(1, repeat + 1):
         current = _recheck_once(
@@ -164,4 +221,8 @@ def recheck_book_replay(
                     }
         if current["exit_code"] == 2:
             break
+    if audit_deletions and baseline["verdict"] == "reproduced":
+        baseline["deletion_audit"] = _audit_deletions(
+            saved, baseline, candidate_factory, control_factory
+        )
     return {**baseline, "requested_runs": repeat, "completed_runs": attempt}

@@ -212,3 +212,35 @@ def test_repeat_validates_budget_and_does_not_retry_operational_failure():
     assert recheck_book_replay(saved, Unavailable, repeat=3)["completed_runs"] == 1
     with pytest.raises(BookReplayError, match="repeat"):
         recheck_book_replay(saved, lambda c: pytest.fail("unexpected session"), repeat=False)
+
+
+def test_audit_checks_each_eligible_deletion_against_both_revisions():
+    trace, payload = _saved_reduction()
+    saved = read_book_replay_evidence(payload, trace)
+    with pytest.raises(BookReplayError, match="control-cmd"):
+        recheck_book_replay(saved, Faulty, audit_deletions=True)
+    report = recheck_book_replay(saved, Faulty, control_factory=Reference, audit_deletions=True)
+    audit = report["deletion_audit"]
+    assert audit["one_minimal"] and audit["trigger_source_event"] == 4
+    assert [row["removed_source_event"] for row in audit["trials"]] == list(
+        saved.source_indexes[:-1]
+    )
+    assert all(row["control_report"]["conformant"] for row in audit["trials"])
+
+
+def test_audit_disproves_minimality_when_suffix_or_setup_is_removable():
+    trace, _ = _saved_reduction()
+    saved = read_book_replay_evidence(run_book_replay(trace, Faulty).to_dict(), trace)
+    audit = recheck_book_replay(saved, Faulty, audit_deletions=True)["deletion_audit"]
+    assert not audit["one_minimal"]
+    assert [t["removed_event"] for t in audit["trials"] if t["preserved"]] == [1, 2, 5]
+    assert "deletion_audit" not in recheck_book_replay(saved, Reference, audit_deletions=True)
+
+
+def test_audit_refuses_incomplete_or_changed_revisions():
+    trace = generate_book_replay_trace(0, 3)
+    saved = read_book_replay_evidence(run_book_replay(trace, Faulty).to_dict(), trace)
+    for replacement, error in [(Reference, "metadata changed"), (Unavailable, "protocol failure")]:
+        factories = iter((Faulty, replacement))
+        with pytest.raises(BookReplayError, match=error):
+            recheck_book_replay(saved, lambda c: next(factories)(c), audit_deletions=True)

@@ -223,6 +223,15 @@ first divergence and final hash. On a mismatch the verdict is `unstable`
 with exit 2. The artifact preserves both reports and the first differing path.
 An operational error ends the check early.
 
+With `--audit-deletions`, a reproduced failure triggers one fresh trial
+per event except the trigger, including any unexamined suffix. A trial
+preserves the failure only at the original trigger's adjusted index and
+with a passing control when supplied. Paired evidence requires a fresh
+control for this audit. Read `deletion_audit.one_minimal` and the individual
+trial reports to see which source positions are removable. An incomplete
+audit fails with exit 2. A reproduced failure still returns 1 regardless
+of minimality. Repetition applies to the full sessions before the audit.
+
 For a minimization report, supply the original trace to `--events`.
 The runner reconstructs the reduced input from the retained positions
 and checks both digests, the trigger, engine metadata, snapshot policy
