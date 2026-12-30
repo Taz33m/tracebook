@@ -41,6 +41,7 @@ CONFORMANCE_DISTRIBUTION = "tracebook-conformance"
 SIM_DISTRIBUTION = "tracebook-sim"
 
 CONFORMANCE_COMMANDS = {
+    "tracebook": "tracebook.conformance.cli:short_main",
     "tracebook-conformance": "tracebook.conformance.cli:main",
 }
 SIM_COMMANDS = {
@@ -53,6 +54,8 @@ SIM_COMMANDS = {
     "tracebook-corpus": "tracebook.corpus.cli:main",
 }
 ALL_COMMANDS = {**CONFORMANCE_COMMANDS, **SIM_COMMANDS}
+# Capture the pre-split command set separately from today's executable names.
+LEGACY_COMMANDS = {k: v for k, v in ALL_COMMANDS.items() if k != "tracebook"}
 FACADE_COMMAND_PROBES = {
     "tracebook-sim": ("--version",),
     "tracebook-benchmark": ("--version",),
@@ -522,7 +525,7 @@ def build_ownership_equivalent_legacy_wheel(
         "Tag: py3-none-any\n"
         "\n"
     ).encode("utf-8")
-    files[f"{dist_info}/entry_points.txt"] = _entry_points_bytes(ALL_COMMANDS)
+    files[f"{dist_info}/entry_points.txt"] = _entry_points_bytes(LEGACY_COMMANDS)
     files[f"{dist_info}/top_level.txt"] = b"tracebook\n"
     record_path = f"{dist_info}/RECORD"
     files[record_path] = _record_bytes(files, record_path)
@@ -562,7 +565,7 @@ def validate_legacy_wheel(
         raise VerificationError(
             f"legacy wheel must be version {legacy_version}, found {artifact.version}"
         )
-    if dict(artifact.console_scripts) != ALL_COMMANDS:
+    if dict(artifact.console_scripts) != LEGACY_COMMANDS:
         raise VerificationError(
             "legacy wheel must own the complete pre-split command set; "
             f"found {dict(artifact.console_scripts)!r}"
@@ -710,7 +713,7 @@ def verify_runtime_installation(
                 SIM_DISTRIBUTION: legacy_version,
             },
         )
-        _assert_command_state(environment, ALL_COMMANDS)
+        _assert_command_state(environment, LEGACY_COMMANDS)
         _assert_tracebook_import(python, expected=True)
 
         # This order is the migration contract.  Installing 0.6.0 while the

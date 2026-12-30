@@ -94,9 +94,9 @@ def _add_candidate_arguments(parser: argparse.ArgumentParser) -> None:
     )
 
 
-def _build_parser() -> argparse.ArgumentParser:
+def _build_parser(prog: str = "tracebook-conformance") -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="tracebook-conformance",
+        prog=prog,
         description="Compare an external matching engine with Tracebook's reference semantics.",
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
@@ -404,8 +404,13 @@ def _require_path_outside_directories(
             raise ConformanceError("JUnit output must be outside artifact directories")
 
 
-def main(argv: Optional[List[str]] = None) -> int:
-    parser = _build_parser()
+def short_main(argv: Optional[List[str]] = None) -> int:
+    """Use the same parser and retain the name a user invoked."""
+    return main(argv, prog="tracebook")
+
+
+def main(argv: Optional[List[str]] = None, *, prog: str = "tracebook-conformance") -> int:
+    parser = _build_parser(prog)
     args = parser.parse_args(argv)
     try:
         if args.command == "diff":
