@@ -1,0 +1,7 @@
+{
+  "name": "tracebook-node-trial",
+  "private": true,
+  "dependencies": {
+    "nodejs-order-book": "11.0.0"
+  }
+}

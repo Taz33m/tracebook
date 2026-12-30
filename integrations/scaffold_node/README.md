@@ -1,0 +1,22 @@
+# Replay the TypeScript order book trial
+
+Generate a fresh project from a checkout with Tracebook installed.
+The next copy replaces only this new project's throw-only hooks.
+
+```sh
+tracebook scaffold node /tmp/node-book
+cp integrations/scaffold_node/{package.json,package-lock.json,engine.mjs} /tmp/node-book/
+cd /tmp/node-book
+npm ci --ignore-scripts --no-audit --no-fund
+tracebook doctor . --candidate node adapter.mjs
+```
+
+The dependency graph for this optional trial is locked to
+[nodejs-order-book 11.0.0](https://www.npmjs.com/package/nodejs-order-book/v/11.0.0)
+and its two runtime dependencies. The bare scaffold requires no npm install.
+
+Expect one difference on `reduce` at event 3. The library's public
+`modify` puts the reduced bid behind its peer. This example preserves the
+native queue and every maker fill, including the last partially filled maker.
+The library accepts source IDs and owners as strings. Price ticks and size
+lots go through checked safe integers, with six fractional quantity places.
