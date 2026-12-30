@@ -7,6 +7,10 @@ using namespace tracebook;
 
 PYBIND11_MODULE(_tracebook_cpp, m) {
     m.attr("source_id") = TRACEBOOK_ADAPTER_SOURCE;
+#ifdef TRACEBOOK_REVISION
+    m.attr("revision") = TRACEBOOK_REVISION;
+    m.attr("snapshot_id") = TRACEBOOK_SNAPSHOT;
+#endif
     m.attr("name") = Book::name;
     m.attr("version") = Book::version;
     m.attr("lot_places") = Book::lot_places;

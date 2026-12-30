@@ -12,6 +12,7 @@ def render() -> dict[str, bytes]:
             "native.hpp",
             "bridge.cpp",
             "_bridge.py.in",
+            "_headers.py.in",
             "adapter.py.in",
             "test_engine.py.in",
             "units.py.in",

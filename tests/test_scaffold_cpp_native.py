@@ -243,6 +243,10 @@ def test_local_checks_detect_implemented_but_invalid_submission(rejecting):
     assert "INVALID_ORDER" in result.stderr
 
 
+REVISION = "c2bc8e6541e49c598a66f4b24fb740e8193816b8"
+SNAPSHOT = "sha256:6d18d9c2b57f96673c2c3e54483a6fb183d02f0a39a6d15a7f72d4b6794507ba"
+
+
 @pytest.fixture(scope="module")
 def liquibook(tmp_path_factory):
     checkout = os.environ.get("TRACEBOOK_LIQUIBOOK_CHECKOUT")
@@ -251,13 +255,12 @@ def liquibook(tmp_path_factory):
     include = Path(checkout).resolve() / "src"
     from tracebook.conformance.evidence import candidate_snapshot_id
 
-    snapshot = "sha256:c72080ae58ba0f646da1af631cdbbecda4df12de6d76f5266fc1b39a274bfdd1"
-    assert candidate_snapshot_id(include / "book") == snapshot
+    assert candidate_snapshot_id(include) == SNAPSHOT
     root = project(tmp_path_factory.mktemp("cpp Liquibook"))
     translation = Path(__file__).resolve().parents[1] / "integrations/scaffold_cpp/liquibook.hpp"
     (root / "engine.hpp").write_bytes(translation.read_bytes())
-    build(root, "-I", include)
-    assert candidate_snapshot_id(include / "book") == snapshot
+    build(root, "--pin-headers", include, "book/order_book.h", REVISION, SNAPSHOT)
+    assert candidate_snapshot_id(include) == SNAPSHOT
     return root
 
 
@@ -272,7 +275,9 @@ def test_liquibook_public_replace_loses_priority_on_partial_reduction(liquibook)
         file.write_bytes(content)
     factory = ExternalProcessAdapterFactory([sys.executable, str(liquibook / "adapter.py")])
     report = diagnose(liquibook, factory)
-    assert report["engine"]["version"] == "c2bc8e6541e4"
+    assert report["engine"]["version"] == REVISION[:12]
+    assert report["engine"]["revision"] == REVISION
+    assert report["engine"]["snapshot_id"] == SNAPSHOT
     assert not report["errors"]
     (difference,) = [row for row in report["checks"] if row["status"] != "pass"]
     assert difference["name"] == "reduce"
@@ -307,3 +312,32 @@ def test_stale_extension_cannot_pass_as_a_fresh_implementation(tmp_path, starter
     assert error["code"] == "ADAPTER_ERROR"
     assert "sources changed" in error["message"]
     assert "sources changed" in native_checks(root).stderr
+
+
+def test_compiler_must_actually_read_the_pinned_header(tmp_path, starter):
+    from tracebook.conformance.evidence import candidate_snapshot_id
+
+    engine = tmp_path / "not linked"
+    engine.mkdir()
+    (engine / "unused.hpp").write_bytes(b"")
+    root = shutil.copytree(starter, tmp_path / "build")
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "build.py",
+            "--pin-headers",
+            engine,
+            "unused.hpp",
+            REVISION,
+            candidate_snapshot_id(engine),
+        ],
+        cwd=root,
+        text=True,
+        capture_output=True,
+        timeout=180,
+    )
+    assert proc.returncode == 2
+    assert "did not include pinned header" in proc.stderr
+    # The failed build must never publish a mislabeled binary.
+    ready, _ = session(root, HELLO, {"type": "finish", "event_count": 0}, status=0)
+    assert "revision" not in ready["engine"]

@@ -15,6 +15,12 @@ from _bridge import OUTPUT, ROOT, source_id
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("-I", dest="includes", action="append", type=Path, default=[])
+    parser.add_argument(
+        "--pin-headers",
+        nargs=4,
+        metavar=("ROOT", "HEADER", "REVISION", "SNAPSHOT"),
+        help="Add a reviewed include tree and require an actual dependency on HEADER",
+    )
     args = parser.parse_args()
     compiler = shutil.which(os.environ.get("CXX", "c++"))
     if not compiler:
@@ -37,8 +43,22 @@ def main():
     flags.append(f'-DTRACEBOOK_ADAPTER_SOURCE="{current}"')
     with tempfile.TemporaryDirectory(dir=ROOT) as work:
         built = Path(work) / OUTPUT.name
+        if args.pin_headers:
+            from _headers import Headers
+
+            try:
+                headers = Headers(*args.pin_headers)
+            except (OSError, ValueError) as error:
+                parser.error(str(error))
+            depfile = Path(work) / "inputs.d"
+            flags.extend(headers.flags(depfile))
         command = [compiler, *flags, str(ROOT / "bridge.cpp"), "-o", str(built)]
         subprocess.run(command, check=True)
+        if args.pin_headers:
+            try:
+                headers.check_build(depfile)
+            except (OSError, ValueError) as error:
+                parser.error(str(error))
         if current != source_id():
             parser.error("C++ sources changed during the build, run python build.py again")
         built.replace(OUTPUT)

@@ -1,0 +1,46 @@
+"""Optional source checks for header-only native engines."""
+
+import os
+import re
+from pathlib import Path
+
+from tracebook.conformance.evidence import candidate_snapshot_id
+
+
+class Headers:
+    def __init__(self, directory, header, revision, snapshot):
+        self.directory = Path(directory).resolve()
+        self.header = (self.directory / header).resolve()
+        if not self.header.is_relative_to(self.directory) or not self.header.is_file():
+            raise ValueError("expected a header inside the candidate include directory")
+        if not re.fullmatch("[0-9a-f]{40}|[0-9a-f]{64}", revision):
+            raise ValueError("supply the full lowercase Git revision")
+        self.snapshot = snapshot
+        self.revision = revision
+        self.check_source()
+
+    def check_source(self):
+        actual = candidate_snapshot_id(self.directory)
+        if actual != self.snapshot:
+            raise ValueError(f"header snapshot mismatch, observed {actual}")
+
+    def flags(self, depfile):
+        return [
+            "-I",
+            str(self.directory),
+            "-MMD",
+            "-MF",
+            str(depfile),
+            f'-DTRACEBOOK_REVISION="{self.revision}"',
+            f'-DTRACEBOOK_SNAPSHOT="{self.snapshot}"',
+        ]
+
+    def check_build(self, depfile):
+        self.check_source()
+        # GCC and Clang escape spaces and continue long Makefile lines.
+        dependencies = depfile.read_bytes().replace(b"\\\n", b" ").replace(b"\\ ", b"\0")
+        expected = (
+            os.fsencode(self.header).replace(b" ", b"\0").replace(b"$", b"$$").replace(b"#", b"\\#")
+        )
+        if expected not in dependencies.split()[1:]:
+            raise ValueError(f"compiler did not include pinned header {self.header}")
