@@ -651,10 +651,26 @@ footer {
     color: var(--muted);
     margin-right: -12px;
 }
-@media (max-width: 800px) {
+@media (max-width: 960px) {
     #hint {
         display: none;
     }
+}
+@media (max-width: 485px) {
+    header .repo {
+        display: none;
+    }
+}
+@media (max-width: 365px) {
+    header svg {
+        display: none;
+    }
+    header > div {
+        gap: 6px;
+        font-size: 12px;
+    }
+}
+@media (max-width: 800px) {
     .bar {
         gap: 6px;
         flex-wrap: wrap;
