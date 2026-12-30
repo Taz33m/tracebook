@@ -41,3 +41,39 @@ def test_inspect_ambiguous_file_reports_how_to_continue(tmp_path, capsys):
     with pytest.raises(RecordingError, match="already exists"):
         record("inspect", path, "--output", path)
     assert path.read_text() == '{"type":"L","action":"submit"}'
+
+
+def test_translate_round_trips_canonical_event_bytes(tmp_path, capsysbinary):
+    from tracebook.conformance.model import canonical_event_jsonl_line
+    from tracebook.events import load_market_events
+
+    source = tmp_path / "capture"
+    source.write_text('{"action":"clear","symbol":"München"}\n', encoding="utf-8")
+    mapping = tmp_path / "mapping.json"
+    events = tmp_path / "events.jsonl"
+    assert record("inspect", source, "--output", mapping) == 0
+    with pytest.raises(RecordingError, match="review every variant"):
+        record("translate", source, "--mapping", mapping, "--output", events)
+    assert not events.exists()
+    reviewed = json.loads(mapping.read_bytes())
+    reviewed["reviewed"] = True
+    reviewed["variants"][0]["op"] = "clear"
+    mapping.write_text(json.dumps(reviewed))
+    assert record("translate", source, "--mapping", mapping, "--output", events) == 0
+    [event] = load_market_events(events)
+    assert event.symbol == "München"
+    assert events.read_bytes() == canonical_event_jsonl_line(event)
+    assert record("translate", source, "--mapping", mapping) == 0
+    assert capsysbinary.readouterr().out == events.read_bytes()
+    with source.open("ab") as handle:
+        handle.write(b'{"action":"unknown"}\n')
+    with pytest.raises(RecordingError, match="line 2: unmapped"):
+        record("translate", source, "--mapping", mapping)
+    assert capsysbinary.readouterr().out == b""
+
+
+def test_ambiguous_mapping_json_rejected_before_opening_capture(tmp_path):
+    mapping = tmp_path / "rules.json"
+    mapping.write_text('{"reviewed":false,"reviewed":true}')
+    with pytest.raises(RecordingError, match="mapping: duplicate JSON key"):
+        record("translate", tmp_path / "missing", "--mapping", mapping)

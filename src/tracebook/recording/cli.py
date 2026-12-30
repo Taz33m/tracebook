@@ -5,9 +5,23 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from pathlib import Path
 
+from ..conformance.model import canonical_event_jsonl_line
+from ._input import RecordingError, decode_object, open_source
 from ._inspect import propose_mapping
 from ._output import publish
+from ._translate import translate_recording
+
+MAX_MAPPING = 8 * 1024 * 1024
+
+
+def _read_mapping(path: Path) -> dict:
+    with open_source(path) as handle:
+        data = handle.read(MAX_MAPPING + 1)
+    if len(data) > MAX_MAPPING:
+        raise RecordingError(f"mapping exceeds {MAX_MAPPING} bytes")
+    return decode_object(data, "mapping")
 
 
 def _paths(parser: argparse.ArgumentParser) -> None:
@@ -31,13 +45,24 @@ def add_commands(commands: argparse._SubParsersAction) -> None:
         help="JSON Pointer to the operation code, e.g. /message/action.",
     )
 
+    translate = actions.add_parser(
+        "translate", help="Convert reviewed commands to canonical replay JSONL."
+    )
+    _paths(translate)
+    translate.add_argument(
+        "--mapping", required=True, type=Path, help="Reviewed local mapping JSON file."
+    )
+
 
 def run(args: argparse.Namespace) -> int:
     """Dispatch a record subcommand inside the shared CLI error handler."""
     source = sys.stdin.buffer if args.input == "-" else args.input
     if args.record_action == "inspect":
         draft = propose_mapping(source, operation_field=args.operation_field)
-        publish([(json.dumps(draft, indent=2, sort_keys=True) + "\n").encode()], args.output)
+        payload = (json.dumps(draft, indent=2, sort_keys=True) + "\n").encode()
+        if len(payload) > MAX_MAPPING:
+            raise RecordingError("draft exceeds mapping size limit; inspect a smaller sample")
+        publish([payload], args.output)
         if draft["operation_field"] is None:
             print(
                 "No unique operation field. Inspect again with --operation-field.", file=sys.stderr
@@ -50,5 +75,9 @@ def run(args: argparse.Namespace) -> int:
                 "Review every variant before translating.",
                 file=sys.stderr,
             )
+        return 0
+    if args.record_action == "translate":
+        events = translate_recording(source, _read_mapping(args.mapping))
+        publish((canonical_event_jsonl_line(event) for event in events), args.output)
         return 0
     raise ValueError("unknown recording action")
