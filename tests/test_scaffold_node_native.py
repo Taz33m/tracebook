@@ -53,3 +53,23 @@ def test_applied_without_native_cancellation_fails(project):
     path.write_text(text)
     result = node(project, "--test", "--test-name-pattern=cancel", "checks.test.mjs", status=1)
     assert "ORDER_NOT_ACTIVE" in result.stdout
+
+
+def test_wire_preserves_source_tokens_and_rejects_collapsed_fields(project):
+    evaluate(
+        project,
+        r"""
+        import { decode, encode, ProtocolError } from './wire.mjs';
+        const frame = decode('{"id":9007199254740993,"size":1.23000000000000001e-2,"s":"a:b"}');
+        assert.equal(frame.id, 9007199254740993n);
+        assert.equal(frame.size.source, '1.23000000000000001e-2');
+        assert.equal(encode({ id: frame.id, owner: -frame.id }),
+                     '{"id":9007199254740993,"owner":-9007199254740993}');
+        const escaped = 'a":\\b';
+        assert.equal(decode(encode({ escaped })).escaped, escaped);
+        for (const raw of ['{"id":0,"id":2}', '{"event":{"id":1,"i\\u0064":2}}',
+                           'true', 'null', '42', '{}{}', '[]', '{"n":1e555}']) {
+          assert.throws(() => decode(raw), ProtocolError);
+        }
+        """,
+    )
