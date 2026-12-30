@@ -90,3 +90,19 @@ def test_repeated_first_error_is_shown_once_with_all_affected_checks(tmp_path):
     summary = render(report)
     assert summary.count("missing native engine") == 1
     assert "8 checks stopped" in summary and "cancel" in summary and "tick-grid" in summary
+
+
+def test_factory_errors_do_not_mask_later_checks_or_swallow_interrupts(tmp_path):
+    root = publish(tmp_path / "starter", fixtures())
+    failures = iter([TypeError("bad engine configuration"), None, KeyboardInterrupt()])
+
+    def make_engine(config):
+        if failure := next(failures):
+            raise failure
+        return ReferenceEngineAdapter(config)
+
+    result = diagnose(root, make_engine, only=("limit", "fifo"))
+    assert result["errors"] == result["passed"] == 1
+    assert result["checks"][0]["error"] == "bad engine configuration"
+    with pytest.raises(KeyboardInterrupt):
+        diagnose(root, make_engine, only=("fifo",))
