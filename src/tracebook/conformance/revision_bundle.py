@@ -12,6 +12,7 @@ from ._publish import publication_parent, publish_directory
 from .model import ConformanceError, canonical_event_jsonl_line
 from .replay import render_window
 from .revision_reduce import Reduction
+from .revision_summary import junit, markdown
 from .revisions import Comparison, RevisionReport
 
 
@@ -57,6 +58,8 @@ def write_comparison(
             if reductions and case_id in reductions:
                 _captures(root / case_id / "reduced", reductions[case_id].pair)
         _json(root / "comparison.json", data)
+        (root / "junit.xml").write_bytes(junit(report))
+        (root / "README.md").write_text(markdown(report, data), encoding="utf-8")
         if not os.path.samestat(parent.stat(), os.fstat(fd)):
             raise ConformanceError("comparison destination changed")
         publish_directory(root, destination, fd)
