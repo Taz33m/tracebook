@@ -114,3 +114,12 @@ def test_wide_operation_cross_product_has_a_separate_budget(monkeypatch):
     monkeypatch.setattr(_inspect, "MAX_VARIANT_FIELDS", 3)
     with pytest.raises(RecordingError, match="line 3: .*variant/field combinations"):
         propose_mapping(BytesIO(b'{"op":"A","x":1}\n{"op":"A","x":2}\n{"op":"B","x":3}'))
+
+
+def test_scaled_and_unscaled_candidates_are_not_arbitrarily_ranked():
+    draft = propose_mapping(
+        BytesIO(b'{"action":"add","price":2,"px_ticks":200,"ts_ns":2,"ts_us":0.002}')
+    )
+    fields = draft["variants"][0]["fields"]
+    assert fields["price"] is None
+    assert fields["timestamp_ns"] is None

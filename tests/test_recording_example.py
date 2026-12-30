@@ -58,3 +58,15 @@ def test_fixture_verification_rejects_both_directions_of_length_drift():
         check_recording(COMMANDS, mapping, expected=iter(expected[:-1]))
     with pytest.raises(RecordingError, match="event 8: .*ended early"):
         check_recording(COMMANDS, mapping, expected=iter(expected + expected))
+
+
+def test_units_in_names_suggest_links_without_authorizing_a_multiplier():
+    draft = propose_mapping(COMMANDS)
+    fields = draft["variants"][0]["fields"]
+    assert fields["price"] == {"path": "/order/px_ticks", "scale": None}
+    assert fields["quantity"] == {"path": "/order/lots", "scale": None}
+    assert fields["timestamp_ns"] == {"path": "/header/ts_us", "scale": None}
+    draft["reviewed"] = True
+    draft["variants"][0].update(op="new", quantity_mode="initial")
+    with pytest.raises(RecordingError, match="scale must be a decimal string"):
+        translate_recording(COMMANDS, draft)

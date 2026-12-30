@@ -75,6 +75,12 @@ _NAMES = {
     "owner": {"owner", "ownerid", "participantid", "traderid"},
     "timestamp_ns": {"timestampns", "tsns", "timens"},
 }
+# Native units suggest a link, never a multiplier. The reviewer supplies it.
+_SCALED = {
+    "timestamp_ns": {"timestamp", "ts", "time", "timestampms", "timestampus", "tsms", "tsus"},
+    "quantity": {"lots", "lotcount", "qtylots", "sizelots", "quantitylots"},
+    "price": {"pxticks", "priceticks", "pricecents", "limitpriceticks"},
+}
 
 
 def _variant(code: str | int, group: _Profile, selector: str) -> dict[str, Any]:
@@ -86,14 +92,19 @@ def _variant(code: str | int, group: _Profile, selector: str) -> dict[str, Any]:
             continue
         name = _name(path)
         for field, aliases in _NAMES.items():
-            if name in aliases:
+            if name in aliases or name in _SCALED.get(field, set()):
                 candidates.setdefault(field, []).append(path)
     # Keep every potential match in the report; fill only unambiguous links.
-    fields: dict[str, str | None] = {}
+    fields: dict[str, Any] = {}
     for field, paths in candidates.items():
         if operation and field not in operation.required | operation.optional:
             continue
-        fields[field] = paths[0] if len(paths) == 1 else None
+        if len(paths) != 1:
+            fields[field] = None
+        elif _name(paths[0]) in _SCALED.get(field, set()):
+            fields[field] = {"path": paths[0], "scale": None}
+        else:
+            fields[field] = paths[0]
     if operation:
         for field in sorted(operation.required):
             fields.setdefault(field, None)
@@ -147,7 +158,8 @@ def propose_mapping(source: Source, *, operation_field: str | None = None) -> di
             variant_fields += groups[code].add(items)
             if variant_fields > MAX_VARIANT_FIELDS:
                 raise RecordingError(
-                    f"more than {MAX_VARIANT_FIELDS} variant/field combinations; inspect a smaller sample"
+                    f"more than {MAX_VARIANT_FIELDS} variant/field combinations, "
+                    "inspect a smaller sample"
                 )
         except RecordingError as exc:
             raise RecordingError(f"line {number}: {exc}") from None
