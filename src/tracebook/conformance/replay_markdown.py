@@ -8,7 +8,7 @@ from collections.abc import Collection, Sequence
 from pathlib import Path
 
 from ..events import MarketEvent
-from .compare import ConformanceReport, ReplayStep
+from .compare import ConformanceReport, Divergence, ReplayStep
 from .model import Observation, canonical_decimal
 
 REPLAY_WINDOW = 8
@@ -100,6 +100,16 @@ def _step(step: ReplayStep, expanded: bool) -> str:
     return "\n".join(parts)
 
 
+def _comparison_position(diff: Divergence, final_snapshot: bool) -> tuple[str, str]:
+    if diff.kind == "adapter_close_error":
+        return "Stage", "Adapter shutdown"
+    if final_snapshot:
+        return "Stage", "Final snapshot"
+    if diff.category == "protocol" and diff.path == "$.state":
+        return "Stage", f"Snapshot after event {diff.event_index}"
+    return "Comparison at event", str(diff.event_index)
+
+
 def render_replay(report: ConformanceReport, steps: Collection[ReplayStep]) -> str:
     """Render the measured event window and the normal comparator's terminal verdict."""
     engine = report.candidate_engine
@@ -115,22 +125,37 @@ def render_replay(report: ConformanceReport, steps: Collection[ReplayStep]) -> s
             f"**Conformant.** Compared {report.compared_events} of {report.event_count} events."
         )
     else:
-        verdict = (
-            "Adapter error"
-            if report.operational_failure
-            else f"First difference at event {divergence.event_index}"
-        )
-        parts.append(
-            f"**{verdict}.** Compared {report.compared_events} of {report.event_count} events."
-        )
+        # The comparator records a final reference hash only after all event
+        # observations agree. The final snapshot reuses the last event index.
+        final_snapshot = report.final_state_hash is not None or divergence.event_index == 0
+        position, location = _comparison_position(divergence, final_snapshot)
+        if divergence.category == "protocol":
+            verdict = "Adapter error"
+        else:
+            verdict = (
+                "Final state differs"
+                if final_snapshot
+                else f"First difference at event {divergence.event_index}"
+            )
+            if divergence.close_error:
+                verdict += " and adapter shutdown failed"
+        coverage = f"Compared {report.compared_events} of {report.event_count} events."
+        if any(step.candidate is None for step in steps):
+            # The comparator counts the failing attempt even when the adapter
+            # cannot supply an observation for the last event.
+            coverage = (
+                f"Candidate observation missing at event {report.compared_events} "
+                f"of {report.event_count}."
+            )
+        parts.append(f"**{verdict}.** {coverage}")
         parts.extend(
             [
                 "",
                 _table(
-                    ("Comparison at event", "Field", "Reference", "Candidate"),
+                    (position, "Field", "Reference", "Candidate"),
                     [
                         (
-                            str(divergence.event_index),
+                            location,
                             divergence.path,
                             json.dumps(divergence.reference, ensure_ascii=False),
                             json.dumps(divergence.candidate, ensure_ascii=False),
@@ -142,7 +167,9 @@ def render_replay(report: ConformanceReport, steps: Collection[ReplayStep]) -> s
             ]
         )
         if divergence.close_error:
-            parts.extend(["", "<p>" + _html(divergence.close_error) + "</p>"])
+            parts.extend(
+                ["", "<p><strong>Shutdown</strong> · " + _html(divergence.close_error) + "</p>"]
+            )
     if steps:
         start = report.compared_events - len(steps) + 1
         parts.extend(

@@ -80,7 +80,7 @@ def test_unavailable_observation_and_adapter_text_are_reported_literally():
     report = replace(report, candidate_engine=EngineMetadata("<b>C</b>", "1", "Test"))
     markdown = render_replay(report, steps)
     assert report.operational_failure
-    assert "**Adapter error.**" in markdown
+    assert "**Adapter error.** Candidate observation missing at event 1 of 1." in markdown
     assert "missing frame&#10;&#10;&lt;b&gt;invalid&lt;/b&gt;" in markdown
     assert "&lt;b&gt;C&lt;/b&gt;" in markdown and "<b>C</b>" not in markdown
     assert "No valid observation" in markdown
@@ -119,3 +119,102 @@ def test_invalid_markdown_destination_preserves_primary_artifacts(tmp_path):
     )
     assert json.loads(report.read_bytes())["conformant"] is True
     assert 'failures="0"' in junit.read_text()
+
+
+def test_adapter_shutdown_after_a_difference_reports_both_failures():
+    class FailedShutdown(ReferenceEngineAdapter):
+        def apply(self, event, index):
+            observation = super().apply(event, index)
+            return replace(
+                observation,
+                outcome=replace(observation.outcome, status="rejected", reason="INVALID_ORDER"),
+            )
+
+        def close(self):
+            raise RuntimeError("close <failed>")
+
+    event = MarketEvent.from_mapping({"op": "clear", "symbol": "X"})
+    steps = []
+    report = run_conformance([event], FailedShutdown, on_step=steps.append)
+    assert report.operational_failure
+    rendered = render_replay(report, steps)
+    assert "**First difference at event 1 and adapter shutdown failed.**" in rendered
+    assert "$.observation.outcome.reason" in rendered
+    assert "close &lt;failed&gt;" in rendered
+
+
+def test_non_event_failures_report_stage_instead_of_event_zero():
+    class FailedShutdown(ReferenceEngineAdapter):
+        def close(self):
+            raise RuntimeError("shutdown failed")
+
+    class FailedSnapshot(ReferenceEngineAdapter):
+        def snapshot(self):
+            raise RuntimeError("snapshot failed")
+
+    for adapter, stage in (
+        (FailedShutdown, "Adapter shutdown"),
+        (FailedSnapshot, "Final snapshot"),
+    ):
+        report = run_conformance([], adapter)
+        rendered = render_replay(report, [])
+        assert "**Adapter error.** Compared 0 of 0 events." in rendered
+        assert "<th>Stage</th>" in rendered and f"<td>{stage}</td>" in rendered
+        assert "Comparison at event" not in rendered
+        assert "<details" not in rendered
+
+
+def test_failed_snapshot_stage_depends_on_whether_observations_agreed():
+    class SnapshotFailure(ReferenceEngineAdapter):
+        def apply(self, event, index):
+            observation = super().apply(event, index)
+            self.applied = True
+            return observation
+
+        def snapshot(self):
+            if getattr(self, "applied", False):
+                raise RuntimeError("snapshot failed")
+            return super().snapshot()
+
+    class DriftBeforeFailure(SnapshotFailure):
+        def apply(self, event, index):
+            observation = super().apply(event, index)
+            return replace(observation, resting_order_count=1)
+
+    event = MarketEvent.from_mapping({"op": "clear", "symbol": "X"})
+    for adapter, stage in (
+        (SnapshotFailure, "Final snapshot"),
+        (DriftBeforeFailure, "Snapshot after event 1"),
+    ):
+        steps = []
+        report = run_conformance([event], adapter, on_step=steps.append)
+        assert report.operational_failure
+        rendered = render_replay(report, steps)
+        assert f"<td>{stage}</td>" in rendered
+        assert "**Adapter error.** Compared 1 of 1 events." in rendered
+
+
+def test_terminal_state_difference_is_distinct_from_a_last_event_mismatch(monkeypatch):
+    from tracebook.conformance import BookState
+
+    class ChangedFinalState(ReferenceEngineAdapter):
+        def apply(self, event, index):
+            observation = super().apply(event, index)
+            self.applied = True
+            return observation
+
+        def snapshot(self):
+            if getattr(self, "applied", False):
+                return BookState()
+            return super().snapshot()
+
+    monkeypatch.setattr("tracebook.conformance.compare.ReferenceEngineAdapter", ChangedFinalState)
+    event = MarketEvent.from_mapping({"op": "clear", "symbol": "X"})
+    steps = []
+    report = run_conformance([event], ReferenceEngineAdapter, on_step=steps.append)
+    assert steps[0].reference == steps[0].candidate
+    assert report.divergence.category == "book_state"
+    rendered = render_replay(report, steps)
+    assert "**Final state differs.** Compared 1 of 1 events." in rendered
+    assert "<td>Final snapshot</td>" in rendered
+    assert "First difference at event" not in rendered
