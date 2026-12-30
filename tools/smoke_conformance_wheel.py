@@ -212,13 +212,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         _run([str(short), "diff", str(baseline), str(actual), "--json"])
         for language, entry in (
             ("cpp", "engine.hpp"),
+            ("java", "Engine.java"),
             ("go", "engine.go"),
             ("rust", "src/engine.rs"),
             ("python", "engine.py"),
         ):
             project = root / f"{language} starter"
             _run([str(short), "scaffold", language, str(project)])
-            for relative in ("checks/fifo.jsonl", "GETTING_STARTED.md", entry):
+            for relative in (
+                "checks/fifo.jsonl",
+                "checks/cross-buy.jsonl",
+                "GETTING_STARTED.md",
+                entry,
+            ):
                 if not (project / relative).is_file():
                     raise RuntimeError(f"{language} starter is missing {relative}")
         _run(
