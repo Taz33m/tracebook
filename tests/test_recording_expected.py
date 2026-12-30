@@ -89,3 +89,36 @@ def test_missing_expected_file_fails_before_waiting_for_the_native_stream(tmp_pa
             native, _clear_mapping(), expected=expected_events("unused", tmp_path / "missing.jsonl")
         )
     assert native.tell() == 0
+
+
+@pytest.mark.parametrize(
+    ("tail", "diagnostic"),
+    [
+        (b"", "event 1001: translated trace exceeds expected length at line 1003"),
+        (b'{"op":"clear","symbol":"private"}', "event 1001: differs from expected fields symbol"),
+        (b'{"op":"clear","symbol":"X"}\n' * 2, "event 1002: translated trace ended early"),
+        (b'{"op":"clear","symbol":"X"}\n{"op":"private"}', "cannot load --expected"),
+        (b'{"op":"clear","symbol":"X","symbol":"private"}', "cannot load --expected"),
+        (b'{"op":"private","unused":' + b"[" * 5000, "cannot load --expected"),
+    ],
+)
+def test_late_fixture_failure_keeps_reports_private(tmp_path, capsysbinary, tail, diagnostic):
+    import json
+
+    from tracebook.conformance.cli import main
+
+    native = tmp_path / "native.jsonl"
+    fixture = tmp_path / "expected.jsonl"
+    mapping = tmp_path / "mapping.json"
+    report = tmp_path / "report.json"
+    row = b'{"op":"clear","symbol":"X"}\n'
+    native.write_bytes(row * 1000 + b"\n\n" + row)
+    fixture.write_bytes(row * 1000 + tail)
+    mapping.write_text(json.dumps(_clear_mapping()))
+    args = ["record", "check", str(native), "--mapping", str(mapping), "--expected", str(fixture)]
+    for output in ([], ["--output", str(report)]):
+        assert main(args + output) == 2
+        out, err = capsysbinary.readouterr()
+        assert not out and not report.exists()
+        assert diagnostic.encode() in err
+        assert b"private" not in err
