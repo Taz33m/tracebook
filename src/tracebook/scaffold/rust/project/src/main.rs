@@ -1,11 +1,16 @@
 use tracebook_conformance_protocol as wire;
 
 struct Adapter {
-    _units: tracebook_adapter::units::Units,
+    units: tracebook_adapter::units::Units,
 }
 
 impl wire::EngineAdapter for Adapter {
-    fn apply(&mut self, _: &wire::MarketEvent, _: u64) -> Result<wire::ObservationFrame, String> {
+    fn apply(
+        &mut self,
+        event: &wire::MarketEvent,
+        _: u64,
+    ) -> Result<wire::ObservationFrame, String> {
+        self.units.command(event)?;
         Err("connect the native engine before applying events".into())
     }
 
@@ -20,6 +25,6 @@ fn main() {
         version: env!("CARGO_PKG_VERSION"),
     };
     std::process::exit(wire::run(identity, |config| {
-        tracebook_adapter::units::Units::new(config).map(|_units| Adapter { _units })
+        tracebook_adapter::units::Units::new(config).map(|units| Adapter { units })
     }));
 }
