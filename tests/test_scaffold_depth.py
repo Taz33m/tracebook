@@ -118,3 +118,49 @@ def test_no_successful_baseline_never_implies_a_zero_depth_limit():
     row, _ = measure(plan(5, 3)[0], lambda config: Control(config, levels=0))
     assert row["last_pass"] is None and row["first_failure"] == 1
     assert row["reason"] == "initial_difference" and "missing" not in row
+
+
+def test_probe_uses_fresh_candidates_and_continues_after_semantic_differences():
+    from integrations.adapter_depth.control import Control
+    from tracebook.scaffold.depth import probe
+
+    opened, closed = [], []
+
+    class Engine(Control):
+        def __init__(self, config):
+            super().__init__(config, levels=3, orders=5, side="SELL")
+            opened.append(self)
+
+        def close(self):
+            closed.append(self)
+
+    report = probe(Engine, levels=6, orders=9)
+    assert len(opened) == 4 and opened == closed
+    assert report["passed"] == report["different"] == 2
+    assert report["errors"] == 0 and report["skipped"] == []
+    assert [row["last_pass"] for row in report["checks"]] == [6, 3, 9, 5]
+    assert [row["first_failure"] for row in report["checks"]] == [None, 4, None, 6]
+    assert report["engine"] == Control.metadata.to_dict()
+
+
+def test_probe_validates_every_limit_before_first_launch_and_avoids_retrying_timeouts():
+    from tracebook.scaffold.depth import probe
+
+    starts = []
+
+    def launch(config):
+        starts.append(config)
+        raise TimeoutError("handshake timed out")
+
+    with pytest.raises(ValueError, match="orders"):
+        probe(launch, orders=257)
+    assert not starts
+    report = probe(launch)
+    assert len(starts) == 1
+    assert report["passed"] == report["different"] == 0
+    assert report["engine"] is None and report["errors"] == 1
+    assert report["skipped"] == ["asks-levels", "bids-orders", "asks-orders"]
+    row = report["checks"][0]
+    assert row["phase"] == "start" and row["reason"] == "timeout"
+    assert row["attempted"] == 0
+    assert row["last_pass"] is row["first_failure"] is None
