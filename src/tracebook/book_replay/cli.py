@@ -118,6 +118,9 @@ def _build_parser() -> argparse.ArgumentParser:
     campaign.add_argument("--traces", type=int, default=25)
     campaign.add_argument("--events-per-trace", type=int, default=100)
     campaign.add_argument("--max-minimize-runs", type=int, default=100)
+    campaign.add_argument(
+        "--control-cmd", help="Require this mirror to pass every campaign trace and reduction."
+    )
     _add_candidate_arguments(campaign)
     return parser
 
@@ -260,6 +263,9 @@ def main(argv: Optional[List[str]] = None) -> int:
                     traces=args.traces,
                     events_per_trace=args.events_per_trace,
                     max_minimize_runs=args.max_minimize_runs,
+                    control_factory=(
+                        _control_factory(args) if args.control_cmd is not None else None
+                    ),
                     verify_snapshots=args.verify_snapshots,
                 )
                 _emit(

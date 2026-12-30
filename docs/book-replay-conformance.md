@@ -227,6 +227,12 @@ python -m tracebook.book_replay campaign \
   --candidate-cmd './book-adapter --tracebook-book-replay-stdio'
 ```
 
+Add `--control-cmd` to require a passing control for every full campaign
+trace and every accepted reduction. Each trace then includes its complete
+control report. A failing or changing control stops the campaign with exit
+code 2 and no regression artifact. The campaign ID identifies generated
+inputs and stays the same across controls.
+
 The runner stops at the first divergence and automatically delta-debugs its
 compared prefix. For a semantic divergence, each accepted reduction keeps the
 triggering operation, field, and observed values. A different failure when the
