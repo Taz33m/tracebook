@@ -244,7 +244,10 @@ Each build has a 300-second timeout, configurable with `--build-timeout`.
 Use `--timeout` to set the per-response adapter deadline.
 Exit 1 retains the failed qualification report for inspection. Exit 2 indicates
 an input, build, adapter protocol or verification error. Use a fresh workspace
-for every invocation, including a retry.
+for every invocation, including a retry. The initial capture is published
+with an exclusive directory rename on Linux or macOS. If the filesystem
+lacks this operation or another writer creates the directory first, the
+command stops before launching the adapter.
 
 For your engine, pass a reviewed executable adapter or a directory containing
 an executable `launch` and its dependencies. For a compiled adapter, provide
