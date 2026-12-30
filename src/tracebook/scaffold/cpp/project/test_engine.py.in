@@ -2,7 +2,9 @@
 
 import unittest
 
-import _tracebook_cpp as cpp
+from _bridge import load_native
+
+cpp = load_native()
 
 
 def bid(order_id=31, owner=-7):

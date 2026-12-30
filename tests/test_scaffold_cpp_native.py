@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -289,3 +290,20 @@ def test_native_checks_also_detect_real_queue_reordering(liquibook):
     for case in ("test_crossing_replace", "test_trade_sequence"):
         result = native_checks(liquibook, "Hooks." + case)
         assert result.returncode == 0, result.stderr
+
+
+def test_missing_build_returns_actionable_protocol_error(tmp_path):
+    (error,) = session(project(tmp_path), HELLO)
+    assert error["code"] == "ADAPTER_ERROR"
+    assert "run python build.py" in error["message"]
+
+
+@pytest.mark.parametrize("filename", ["native.hpp", "engine.hpp", "bridge.cpp"])
+def test_stale_extension_cannot_pass_as_a_fresh_implementation(tmp_path, starter, filename):
+    root = shutil.copytree(starter, tmp_path / "changed")
+    path = root / filename
+    path.write_bytes(path.read_bytes() + b"\n// edited\n")
+    (error,) = session(root, HELLO)
+    assert error["code"] == "ADAPTER_ERROR"
+    assert "sources changed" in error["message"]
+    assert "sources changed" in native_checks(root).stderr

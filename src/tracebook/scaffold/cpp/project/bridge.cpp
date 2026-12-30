@@ -6,6 +6,7 @@ namespace py = pybind11;
 using namespace tracebook;
 
 PYBIND11_MODULE(_tracebook_cpp, m) {
+    m.attr("source_id") = TRACEBOOK_ADAPTER_SOURCE;
     m.attr("name") = Book::name;
     m.attr("version") = Book::version;
     m.attr("lot_places") = Book::lot_places;

@@ -5,15 +5,15 @@ from tracebook.conformance.protocol import serve_stdio
 from tracebook.scaffold.runtime import Binding, applied, rejected
 
 from units import Units, unsigned
-import _tracebook_cpp as cpp
+from _bridge import load_native
 
 
 class Engine(Binding):
-    metadata = EngineMetadata(cpp.name, cpp.version, "C++")
-
     def __init__(self, config):
         super().__init__(config)
-        self.units = Units(config, cpp.lot_places)
+        self.cpp = load_native()
+        self.metadata = EngineMetadata(self.cpp.name, self.cpp.version, "C++")
+        self.units = Units(config, self.cpp.lot_places)
         self.native = {}
 
     def apply(self, event, index):
@@ -22,10 +22,10 @@ class Engine(Binding):
                 unsigned(event.timestamp_ns, "timestamp_ns")
             if event.op != "clear":
                 unsigned(event.order_id, "order_id")
-            self.at = cpp.At(unsigned(index, "index"), event.timestamp_ns)
+            self.at = self.cpp.At(unsigned(index, "index"), event.timestamp_ns)
             first_event = event.symbol not in self.native
             if first_event:
-                self.native[event.symbol] = cpp.Book(event.symbol)
+                self.native[event.symbol] = self.cpp.Book(event.symbol)
             self.book = self.native[event.symbol]
             self.lookup = first_event and event.op in {"cancel", "reduce", "replace"}
             return super().apply(event, index)
@@ -38,7 +38,7 @@ class Engine(Binding):
         if self.lookup and not self.book.snapshot():
             del self.native[symbol]
             self.book = None
-        if isinstance(reply, cpp.Reject):
+        if isinstance(reply, self.cpp.Reject):
             return rejected(reply.name)
         fills = (
             self.fill(
@@ -57,9 +57,9 @@ class Engine(Binding):
             raise RuntimeError(f"fifo-limit-v1 cannot submit {event.order_type.name}")
         if not -(2**63) <= event.owner < 2**63:
             raise RuntimeError("owner exceeds the signed 64-bit range")
-        order = cpp.Limit(
+        order = self.cpp.Limit(
             event.order_id,
-            getattr(cpp.Side, event.side.name),
+            getattr(self.cpp.Side, event.side.name),
             self.units.ticks(event.price),
             self.units.lots(event.quantity),
             event.owner,
@@ -74,7 +74,7 @@ class Engine(Binding):
         return self.result(event.symbol, self.book.reduce(event.order_id, by, self.at))
 
     def replace(self, event):
-        change = cpp.Change(
+        change = self.cpp.Change(
             event.order_id,
             None if event.price is None else self.units.ticks(event.price),
             None if event.quantity is None else self.units.lots(event.quantity),
@@ -88,7 +88,7 @@ class Engine(Binding):
         for symbol, book in self.native.items():
             bids, asks = [], []
             for order in book.snapshot():
-                side = bids if order.side == cpp.Side.BUY else asks
+                side = bids if order.side == self.cpp.Side.BUY else asks
                 side.append(
                     self.resting(
                         order.id,
