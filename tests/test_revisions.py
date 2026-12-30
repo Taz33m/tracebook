@@ -347,3 +347,41 @@ def test_rebuild_checks_extra_missing_symlink_and_reduced_evidence(tmp_path):
     replay.symlink_to(copy)
     with pytest.raises(ConformanceError, match="candidate.json"):
         verify_comparison(*args)
+
+
+def test_ci_report_keeps_strictness_and_adapter_errors_separate():
+    from xml.etree import ElementTree as ET
+    from tracebook.conformance.revision_summary import junit, markdown
+
+    class Broken(rejects(2)):
+        def apply(self, event, index):
+            if event.order_id == 3:
+                raise ValueError("unavailable")
+            return super().apply(event, index)
+
+    cases = [trace("pass", 4), trace("new", 2), trace("old", 1), trace("</td><script>\n\x03", 3)]
+    report = compare_revisions(cases, rejects(1), Broken)
+    suite = ET.fromstring(junit(report))
+    assert suite.attrib["failures"] == suite.attrib["errors"] == "1"
+    assert suite.find("testcase/failure").get("type") == "regression"
+    assert suite.find("testcase/error").get("type") == "unmeasured"
+    review = markdown(report, report.to_dict())
+    assert "Comparison incomplete" in review and "<script>" not in review
+    assert "case-0004/candidate.json" in review
+    inherited = compare_revisions(cases, rejects(1), rejects(1))
+    assert ET.fromstring(junit(inherited)).get("failures") == "0"
+    assert ET.fromstring(junit(replace(inherited, strict=True))).get("failures") == "1"
+
+
+def test_case_labels_keep_unicode_quotes_and_backslashes_in_review_and_junit():
+    from xml.etree import ElementTree as ET
+    from tracebook.conformance.revision_summary import junit, markdown
+
+    name = '逆指値 "Δ" & <orders> ' + chr(92) + "replay"
+    bad = chr(0) + chr(0xD800) + chr(0xFFFF)
+    data = compare_revisions([trace(name, 1), trace(bad, 2)], rejects(0), rejects(1))
+    normal, escaped = ET.fromstring(junit(data)).findall("testcase")
+    assert normal.get("name") == name
+    assert escaped.get("name") == r"\u0000\ud800\uffff"
+    report = markdown(data, data.to_dict())
+    assert "逆指値 &quot;Δ&quot; &amp; &lt;orders&gt; " + chr(92) + "replay" in report
