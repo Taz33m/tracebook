@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 from .columns import columns
@@ -16,8 +17,8 @@ from .read import parse_json, parse_csv
 
 def register(commands) -> None:
     parser = commands.add_parser("diff", help="Compare two order book exports without an adapter.")
-    parser.add_argument("expected", type=Path)
-    parser.add_argument("actual", type=Path)
+    parser.add_argument("expected", type=Path, help="Baseline CSV or JSON, or - for stdin.")
+    parser.add_argument("actual", type=Path, help="Candidate CSV or JSON, or - for stdin.")
     parser.add_argument(
         "--fills",
         nargs=2,
@@ -49,9 +50,14 @@ def register(commands) -> None:
 
 def read(path: Path, mapping: Path | None = None) -> Snapshot:
     try:
-        parser = parse_csv if path.suffix.lower() == ".csv" else parse_json
+        if path == Path("-"):
+            data = sys.stdin.read().removeprefix("\ufeff")
+            parser = parse_json if data.lstrip().startswith(("{", "[")) else parse_csv
+        else:
+            data = path.read_bytes().decode("utf-8-sig")
+            parser = parse_csv if path.suffix.lower() == ".csv" else parse_json
         fields = columns(decode(mapping.read_text(encoding="utf-8-sig"))) if mapping else None
-        return parser(path.read_bytes().decode("utf-8-sig"), fields)
+        return parser(data, fields)
     except ValueError as exc:
         raise ValueError(f"{path}: {exc}") from exc
 
@@ -95,6 +101,8 @@ def describe(report: dict) -> str:
 
 
 def run(args: argparse.Namespace) -> int:
+    if args.expected == args.actual == Path("-"):
+        raise ValueError("only one book can come from stdin")
     report = compare(
         read(args.expected, args.expected_map),
         read(args.actual, args.actual_map),
