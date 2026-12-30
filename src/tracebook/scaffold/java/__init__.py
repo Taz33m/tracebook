@@ -20,5 +20,7 @@ def render() -> dict[str, bytes]:
             "requirements.txt",
         )
     }
-    output[".gitignore"] = b"/adapter.jar\n/__pycache__/\n/.venv/\n/lib/*.jar\n"
+    output[".gitignore"] = (
+        b"/adapter.jar\n/.tracebook-sources.json\n/__pycache__/\n/.venv/\n/lib/*.jar\n"
+    )
     return output
