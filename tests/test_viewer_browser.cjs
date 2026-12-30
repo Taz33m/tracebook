@@ -708,3 +708,37 @@ test("compare three resting states and preserve the earlier observation when fil
         await page.evaluate(() => document.body.scrollWidth <= innerWidth),
     );
 });
+
+test("identify builds from exact metadata and expose both source frames without local filenames", async (t) => {
+    const page = await viewer(t, 320);
+    const [a, b] = staggered();
+    a.engine.revision = "c".repeat(40);
+    b.engine.snapshot_id = "snapshot-" + "a".repeat(80);
+    await openComparison(page, a, b);
+    await page.click("#metadata summary");
+    const meta = await page.textContent("#identity");
+    for (const value of [
+        a.engine.revision,
+        b.engine.snapshot_id,
+        a.trace,
+        a.config.tick_size,
+    ])
+        assert.ok(meta.includes(value));
+    const evidence = JSON.parse(await page.textContent("#raw"));
+    assert.deepEqual(evidence.builds.A.frame, a.frames[3]);
+    assert.deepEqual(evidence.builds.B.frame, b.frames[1]);
+    assert.deepEqual(evidence.builds.A.failure, a.failure);
+    assert.ok(!(await page.textContent("#raw")).includes("one.json"));
+    await page.click("#next");
+    assert.equal(
+        JSON.parse(await page.textContent("#raw")).builds.A.frame,
+        null,
+    );
+    assert.ok(
+        await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+    );
+    await page.click("#fixed");
+    assert.ok(
+        !(await page.textContent("#identity")).includes(a.engine.revision),
+    );
+});
