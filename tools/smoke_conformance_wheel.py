@@ -211,6 +211,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         actual.write_text('{"symbol":"X","bids":[[2,0.3]],"asks":[]}')
         _run([str(short), "diff", str(baseline), str(actual), "--json"])
         for language, entry in (
+            ("cpp", "engine.hpp"),
             ("go", "engine.go"),
             ("rust", "src/engine.rs"),
             ("python", "engine.py"),
