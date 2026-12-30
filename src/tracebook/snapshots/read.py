@@ -202,10 +202,13 @@ def _frame(data: dict, spec: Projection) -> tuple[dict, int]:
 def parse_json(
     text: str, mapping: Mapping[str, object] | Projection | None = None, symbol: str | None = None
 ) -> Snapshot:
+    return parse_document(decode(text), as_projection(mapping), symbol)
+
+
+def parse_document(data: object, spec: Projection, symbol: str | None = None) -> Snapshot:
+    """Project a decoded document without a second JSON or decimal conversion."""
     if symbol is not None:
         label(symbol, "--symbol")
-    spec = as_projection(mapping)
-    data = decode(text)
     checkpoint = None
     root = "$"
     if (
