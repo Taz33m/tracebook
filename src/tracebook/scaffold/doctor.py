@@ -20,7 +20,7 @@ def diagnose(root: Path, factory: AdapterFactory, *, only: tuple[str, ...] = ())
     identity = None
     rows = []
     for case in checks:
-        row: dict = dict(name=case.name, expectation=case.expectation)
+        row: dict = dict(name=case.name, fixture=case.path, expectation=case.expectation)
         try:
             report = run_conformance(case.events, factory)
         except Exception as exc:
@@ -50,6 +50,7 @@ def diagnose(root: Path, factory: AdapterFactory, *, only: tuple[str, ...] = ())
         checks=rows,
         skipped=[case.name for case in cases() if case not in checks],
         passed=sum(r["status"] == "pass" for r in rows),
+        different=sum(r["status"] == "different" for r in rows),
         errors=sum(r["status"] == "error" for r in rows),
     )
 
@@ -82,6 +83,8 @@ def render(report: dict) -> str:
             continue
         if len(names) == 1:
             lines.append("  " + row["expectation"])
+            if fixture := row.get("fixture"):
+                lines.append(f"  {fixture}  (--only {row['name']})")
         else:
             lines.append(f"  {len(names)} checks stopped with the same error.")
         if "error" in row:
