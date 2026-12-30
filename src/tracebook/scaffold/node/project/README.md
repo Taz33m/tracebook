@@ -12,3 +12,16 @@ with the actual rejection code. Throw on an adapter or engine failure.
 Run `node --test checks.test.mjs` to exercise the hooks without a host.
 On a fresh project, each unbound method should fail by name. Focus on
 one with `node --test --test-name-pattern=cancel checks.test.mjs`.
+
+## Choose the native units
+
+Order IDs, owners, event indexes and optional nanosecond timestamps use
+`bigint`. Keep IDs in this type or pass them as decimal strings. If the
+native API requires JavaScript numbers, use `toNumber` and `fromNumber`
+from [integer.mjs](integer.mjs) to reject unsafe integers.
+
+A tick is the negotiated price increment. One lot is 10 to the power
+`-lotPlaces` units. Set `lotPlaces` in `engine.mjs` to a value from 0 to 18.
+For example, with 6 places a size of 1.5 arrives as `1500000n`. The grid
+rejects positive quantities between lots. Reporting precision affects
+observations only. Prices snap to the nearest tick with ties to even.
