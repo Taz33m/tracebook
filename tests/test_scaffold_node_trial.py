@@ -20,7 +20,7 @@ def trial(tmp_path):
     modules = os.environ.get("TRACEBOOK_NODE_TRIAL_MODULES")
     if not modules:
         pytest.skip("set TRACEBOOK_NODE_TRIAL_MODULES to a locked npm ci node_modules directory")
-    project = publish(tmp_path / "trial", combine(render(), fixtures()))
+    project = publish(tmp_path / "trial", combine(render(), fixtures(extended=True)))
     for path in EXAMPLE.glob("*.mjs"):
         shutil.copyfile(path, project / path.name)
     shutil.copytree(modules, project / "node_modules")
@@ -39,6 +39,21 @@ def test_pinned_node_book_exposes_priority_loss_in_native_modify(trial):
     assert divergence["event_index"] == 3
     assert divergence["path"] == "$.state.books[0].bids[0].order_id"
     assert (divergence["reference"], divergence["candidate"]) == (1, 2)
+
+
+def test_node_priority_loss_survives_an_intervening_fill(trial):
+    project, factory = trial
+    report = diagnose(project, factory, extended=True)
+    assert (report["passed"], report["errors"]) == (19, 0)
+    differences = {
+        entry["name"]: entry["divergence"]
+        for entry in report["checks"]
+        if entry["status"] == "different"
+    }
+    assert set(differences) == {"reduce", "partial-reduce"}
+    loss = differences["partial-reduce"]
+    assert (loss["event_index"], loss["reference"], loss["candidate"]) == (4, 1, 2)
+    assert loss["path"] == "$.state.books[0].bids[0].order_id"
 
 
 def test_direct_checks_detect_native_priority_and_validate_maker_fills(trial):

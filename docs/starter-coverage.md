@@ -77,6 +77,7 @@ and the entire suite for the extended column. No process failed to run.
 
 | Binding and pin | Default | Extended | Cases that differed |
 | --- | ---: | ---: | --- |
+| [nodejs-order-book 11.0.0](../integrations/scaffold_node/README.md) | 10/11 | 19/21 | `reduce`, `partial-reduce` |
 | [Liquibook c2bc8e65](scaffold-cpp.md) | 10/11 | 19/21 | `reduce`, `partial-reduce` |
 | [PythonMatchingEngine f9415029](scaffold-python.md) | 10/11 | 20/21 | `tick-grid` |
 | [Crypton v0.3.11](scaffold-go-trials.md) | 9/11 | 19/21 | `cross-buy`, `cross-replace` |
