@@ -85,7 +85,7 @@ It does not certify a profile.
 
 | Engine and pin | Native file lines | Starter checks | Additional evidence |
 | --- | ---: | ---: | --- |
-| [PythonMatchingEngine f9415029](../integrations/scaffold_python/engine.py) | 110 | 7/8 | 13 compatible events matched. The tick grid differed. |
+| [PythonMatchingEngine f9415029](../integrations/scaffold_python/engine.py) | 133 | 7/8 | 13 compatible events matched. The tick grid differed. |
 | [gocronx/matcher b8d48356](../integrations/scaffold_rust/engine.rs) | 150 | 8/8 | 5,000 generated limit events matched. |
 | [intrepidkarthi/orderbook v0.26.0](../integrations/scaffold_go/engine.go) | 193 | 8/8 | 15,000 generated events across three FIFO profiles matched. An unfillable FOK disagreed. |
 
