@@ -11,6 +11,7 @@ from .columns import Projection
 from .compare import compare
 from .model import Snapshot
 from .read import decode, parse_document
+from .series_inputs import DeclaredSnapshot
 
 
 def _checkpoint(data: object, spec: Projection, symbol: str | None) -> tuple[str, Snapshot]:
@@ -37,6 +38,7 @@ def read_frames(
     source: str,
     mapping: Projection | None = None,
     symbol: str | None = None,
+    input_digests: bool = False,
 ) -> Iterator[Snapshot]:
     """Decode lazily without ever guessing a checkpoint from the physical line number."""
     spec = mapping or Projection()
@@ -50,7 +52,16 @@ def read_frames(
                 line = line.removeprefix("\ufeff")
             if not line.strip():
                 raise ValueError("blank checkpoint line")
-            kind, book = _checkpoint(decode(line), spec, symbol)
+            data = decode(line)
+            if isinstance(data, dict) and "input_sha256" in data:
+                if not input_digests:
+                    raise ValueError("input_sha256 requires --input-digests or --input-trace")
+                digest = data.pop("input_sha256")
+            elif input_digests:
+                raise ValueError("missing input_sha256 at the top level of the frame")
+            kind, book = _checkpoint(data, spec, symbol)
+            if input_digests:
+                book = DeclaredSnapshot(**vars(book), input_sha256=digest)
             if envelope is not None and kind != envelope:
                 raise ValueError("cannot mix native and protocol frames in one export")
             if book.checkpoint is None or book.checkpoint <= previous:
