@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 from ._publish import publication_parent, publish_directory
 from .model import ConformanceError, canonical_event_jsonl_line
 from .replay import render_window
+from .revision_reduce import Reduction
 from .revisions import Comparison, RevisionReport
 
 
@@ -35,7 +36,12 @@ def new_output(destination: Path) -> Path:
     return path.parent.resolve() / path.name
 
 
-def write_comparison(destination: Path, report: RevisionReport, data: dict) -> None:
+def write_comparison(
+    destination: Path,
+    report: RevisionReport,
+    data: dict,
+    reductions: dict[str, Reduction] | None = None,
+) -> None:
     """Publish complete outputs together. Source names never become path components."""
     destination = new_output(destination)
     parent = destination.parent
@@ -45,7 +51,10 @@ def write_comparison(destination: Path, report: RevisionReport, data: dict) -> N
     ):
         root = Path(stage)
         for index, pair in enumerate(report.cases, 1):
-            _captures(root / f"case-{index:04d}", pair)
+            case_id = f"case-{index:04d}"
+            _captures(root / case_id, pair)
+            if reductions and case_id in reductions:
+                _captures(root / case_id / "reduced", reductions[case_id].pair)
         _json(root / "comparison.json", data)
         if not os.path.samestat(parent.stat(), os.fstat(fd)):
             raise ConformanceError("comparison destination changed")
