@@ -7,7 +7,7 @@ import re
 import unicodedata
 from typing import BinaryIO, Iterator
 
-from ._fields import MAX_FIELDS, MAX_PATH, pointer
+from ._fields import CSVCell, MAX_FIELDS, MAX_PATH, pointer
 from ._input import MAX_LINE, RecordingError, physical_lines
 
 
@@ -93,7 +93,7 @@ def _header(names: list[str], number: int) -> None:
         seen[canonical] = column
 
 
-def table(stream: BinaryIO) -> Iterator[tuple[int, dict[str, str]]]:
+def table(stream: BinaryIO) -> Iterator[tuple[int, dict[str, str | CSVCell]]]:
     reader = rows(stream)
     header = next(reader, None)
     if header is None:
@@ -107,6 +107,6 @@ def table(stream: BinaryIO) -> Iterator[tuple[int, dict[str, str]]]:
                 f"line {number}: expected {len(names)} CSV columns, found {len(row)}"
             )
         seen = True
-        yield number, dict(zip(names, row))
+        yield number, {name: value or CSVCell.EMPTY for name, value in zip(names, row)}
     if not seen:
         raise RecordingError("no CSV commands after the header")
