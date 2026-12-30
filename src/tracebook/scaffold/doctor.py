@@ -6,7 +6,7 @@ from pathlib import Path
 
 from ..conformance.compare import run_conformance
 from ..conformance.protocol import AdapterFactory
-from .checks import Check, cases
+from .checks import Check, cases, extended_names
 
 
 def _verify(root: Path, checks: tuple[Check, ...]) -> None:
@@ -32,8 +32,18 @@ def _verify(root: Path, checks: tuple[Check, ...]) -> None:
     raise ValueError("\n".join(parts))
 
 
-def diagnose(root: Path, factory: AdapterFactory, *, only: tuple[str, ...] = ()) -> dict:
-    checks = tuple(c for c in cases() if not only or c.name in only)
+def check_names() -> tuple[str, ...]:
+    """List all --only choices without materializing optional cases."""
+    return tuple(c.name for c in cases()) + extended_names()
+
+
+def diagnose(
+    root: Path, factory: AdapterFactory, *, only: tuple[str, ...] = (), extended: bool = False
+) -> dict:
+    available = cases(extended=extended)
+    if not extended and (extras := set(only).intersection(extended_names())):
+        raise ValueError(f"use --extended --only {min(extras)} for optional starter checks")
+    checks = tuple(c for c in available if not only or c.name in only)
     if only and len(checks) != len(set(only)):
         raise ValueError("unknown starter check")
     _verify(root, checks)
@@ -63,16 +73,19 @@ def diagnose(root: Path, factory: AdapterFactory, *, only: tuple[str, ...] = ())
             elif identity != report.candidate_engine:
                 row.update(status="error", error="engine identity changed between starter checks")
         rows.append(row)
-    return dict(
+    result = dict(
         artifact_type="tracebook.starter.diagnosis",
         schema_version=1,
         engine=identity.to_dict() if identity else None,
         checks=rows,
-        skipped=[case.name for case in cases() if case not in checks],
+        skipped=[case.name for case in available if case not in checks],
         passed=sum(r["status"] == "pass" for r in rows),
         different=sum(r["status"] == "different" for r in rows),
         errors=sum(r["status"] == "error" for r in rows),
     )
+    if extended:
+        result["extended"] = True
+    return result
 
 
 def _error_key(row: dict) -> tuple:
@@ -86,6 +99,7 @@ def _error_key(row: dict) -> tuple:
 
 def render(report: dict) -> str:
     lines = []
+    selector = "--extended --only" if report.get("extended") else "--only"
     if engine := report.get("engine"):
         lines.append(f"{engine['name']!r}  {engine['version']!r}  {engine['language']!r}")
     groups: dict[tuple, list[str]] = {}
@@ -104,7 +118,7 @@ def render(report: dict) -> str:
         if len(names) == 1:
             lines.append("  " + row["expectation"])
             if fixture := row.get("fixture"):
-                lines.append(f"  {fixture}  (--only {row['name']})")
+                lines.append(f"  {fixture}  ({selector} {row['name']})")
         else:
             lines.append(f"  {len(names)} checks stopped with the same error.")
         if "error" in row:
@@ -119,8 +133,9 @@ def render(report: dict) -> str:
     if report["skipped"]:
         lines.append("Not selected  " + ", ".join(report["skipped"]))
     total = len(report["checks"])
+    kind = "extended starter" if report.get("extended") else "starter"
     lines.append(
-        f"{report['passed']}/{total} starter checks passed. Profile qualification is separate."
+        f"{report['passed']}/{total} {kind} checks passed. Profile qualification is separate."
     )
     return "\n".join(lines)
 
@@ -128,6 +143,8 @@ def render(report: dict) -> str:
 def run(args, factory: AdapterFactory) -> int:
     import json
 
-    report = diagnose(args.project, factory, only=tuple(args.only))
+    report = diagnose(
+        args.project, factory, only=tuple(args.only), extended=getattr(args, "extended", False)
+    )
     print(json.dumps(report, indent=2) if args.json else render(report))
     return 2 if report["errors"] else int(report["passed"] != len(report["checks"]))
