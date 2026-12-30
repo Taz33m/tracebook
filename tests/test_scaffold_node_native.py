@@ -277,3 +277,57 @@ def test_node_framing_handles_split_utf8_and_bounded_requests(project):
         await assert.rejects(write({s: 'x'.repeat(16 * 1024 * 1024)}), /response exceeds/);
         """,
     )
+
+
+HELLO = '{"type":"hello","protocol":"tracebook.conformance","protocol_version":1}\n'
+
+
+@pytest.mark.parametrize(
+    ("stdin", "detail"),
+    [
+        ("", "before finish"),
+        ('{"type":"hello"}\n', "protocol_version"),
+        (HELLO.replace(":1}", ":1.0}"), "protocol_version"),
+        (HELLO + '{"type":"event","index":true}', "event index"),
+        (HELLO + '{"type":"event","index":2}', "event index"),
+        (HELLO + '{"type":"snapshot","index":1}', "snapshot index"),
+        (HELLO + '{"type":"finish","event_count":0.0}', "event_count"),
+        (HELLO + '{"type":"finish","event_count":0,"event_count":0}', "duplicate"),
+    ],
+)
+def test_invalid_requests_are_protocol_errors(project, stdin, detail):
+    import json
+
+    output = node(project, "adapter.mjs", stdin=stdin, status=2)
+    reply = json.loads(output.stdout.splitlines()[-1])
+    assert reply["code"] == "PROTOCOL_ERROR"
+    assert detail in reply["message"]
+
+
+def test_host_can_start_snapshot_and_close_empty_project(project):
+    from tracebook.conformance.external import ExternalProcessAdapter
+    from tracebook.conformance.model import ConformanceConfig
+
+    adapter = ExternalProcessAdapter(["node", "adapter.mjs"], ConformanceConfig(), cwd=project)
+    try:
+        assert adapter.metadata.language == "JavaScript"
+        assert adapter.snapshot().books == ()
+    finally:
+        adapter.close()
+
+
+def test_host_receives_actionable_unbound_and_unsupported_errors(project):
+    from tracebook.conformance.external import AdapterProtocolError, ExternalProcessAdapter
+    from tracebook.conformance.model import ConformanceConfig
+    from tracebook.scaffold.checks import cases
+
+    command = ["node", "adapter.mjs"]
+    for config in [ConformanceConfig("pro_rata"), ConformanceConfig(self_trade_policy=1)]:
+        with pytest.raises(AdapterProtocolError, match="requires FIFO"):
+            ExternalProcessAdapter(command, config, cwd=project)
+    adapter = ExternalProcessAdapter(command, ConformanceConfig(), cwd=project)
+    try:
+        with pytest.raises(AdapterProtocolError, match="event 1 new TEST.*implement submit"):
+            adapter.apply(cases()[0].events[0], 1)
+    finally:
+        adapter.close()
