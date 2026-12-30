@@ -12,6 +12,80 @@ from zipfile import ZipFile, ZipInfo
 from _project import JAR, RECORD, ROOT, inputs
 
 
+def tool(name):
+    home = os.environ.get("JAVA_HOME")
+    binary = shutil.which(str(Path(home) / "bin" / name) if home else name)
+    if not binary:
+        raise ValueError(f"missing {name}, install JDK 17 or newer and set JAVA_HOME")
+    return binary
+
+
+def sources(path):
+    files = sorted(path.resolve().rglob("*.java"))
+    if not files:
+        raise ValueError(f"no Java sources found under {path}")
+    return files
+
+
+def compile_into(output, files, dependencies=()):
+    output.mkdir()
+    command = [
+        tool("javac"),
+        "--release",
+        "17",
+        "-proc:none",
+        "-implicit:none",
+        "-encoding",
+        "UTF-8",
+        "-classpath",
+        os.pathsep.join(map(str, [output, *dependencies])),
+        "-d",
+        output,
+        *files,
+    ]
+    subprocess.run(command, check=True)
+
+
+def build(args, work):
+    record = {"inputs": inputs()}
+    pin = None
+    if args.pin_sources:
+        from _pin import Pin
+
+        pin = Pin(*args.pin_sources)
+        record.update(revision=pin.revision, snapshot_id=pin.snapshot)
+
+    additional = [path for directory in args.sources for path in sources(directory)]
+    groups = []
+    if pin:
+        if additional:
+            compile_into(work / "dependencies", additional)
+            groups.append(work / "dependencies")
+        compile_into(work / "engine", sources(pin.root), groups)
+        groups.append(work / "engine")
+        additional = []
+    compile_into(work / "adapter", [*sorted(ROOT.glob("*.java")), *additional], groups)
+    groups.append(work / "adapter")
+
+    archive = work / JAR.name
+    with ZipFile(archive, "w") as jar:
+        jar.writestr(ZipInfo(RECORD), json.dumps(record, sort_keys=True))
+        seen = set()
+        for classes in groups:
+            for file in sorted(classes.rglob("*.class")):
+                name = file.relative_to(classes).as_posix()
+                if name in seen:
+                    raise ValueError(f"conflicting compiled classes for {name}")
+                seen.add(name)
+                jar.writestr(ZipInfo(name), file.read_bytes())
+
+    if pin:
+        pin.verify(work / "engine", archive, tool("jdeps"))
+    if record["inputs"] != inputs():
+        raise ValueError("Java inputs changed during compilation, rerun python build.py")
+    archive.replace(JAR)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -21,44 +95,18 @@ def main():
         default=[],
         help="Compile a native Java source directory. Repeat for dependencies.",
     )
+    parser.add_argument(
+        "--pin-sources",
+        nargs=4,
+        metavar=("ROOT", "CLASS", "REVISION", "SNAPSHOT"),
+        help="Verify an engine source tree and require a direct bytecode dependency on CLASS.",
+    )
     args = parser.parse_args()
-    home = os.environ.get("JAVA_HOME")
-    compiler = shutil.which(str(Path(home) / "bin/javac") if home else "javac")
-    if not compiler:
-        parser.error("install JDK 17 or newer and set JAVA_HOME to its root")
-
-    before = inputs()
-    sources = sorted(ROOT.glob("*.java"))
-    for path in args.sources:
-        files = sorted(path.resolve().rglob("*.java"))
-        if not files:
-            parser.error(f"no Java sources found under {path}")
-        sources.extend(files)
-    with tempfile.TemporaryDirectory(dir=ROOT) as scratch:
-        classes = Path(scratch) / "classes"
-        classes.mkdir()
-        command = [
-            compiler,
-            "--release",
-            "17",
-            "-proc:none",
-            "-encoding",
-            "UTF-8",
-            "-classpath",
-            classes,
-            "-d",
-            classes,
-            *sources,
-        ]
-        subprocess.run(command, check=True)
-        if before != inputs():
-            parser.error("Java inputs changed during compilation, rerun python build.py")
-        archive = Path(scratch) / JAR.name
-        with ZipFile(archive, "w") as jar:
-            jar.writestr(ZipInfo(RECORD), json.dumps({"inputs": before}, sort_keys=True))
-            for file in sorted(classes.rglob("*.class")):
-                jar.writestr(ZipInfo(file.relative_to(classes).as_posix()), file.read_bytes())
-        archive.replace(JAR)
+    try:
+        with tempfile.TemporaryDirectory(dir=ROOT) as scratch:
+            build(args, Path(scratch))
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        parser.error(str(error))
     print("Built adapter.jar")
 
 
