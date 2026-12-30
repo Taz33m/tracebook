@@ -5,7 +5,7 @@ from __future__ import annotations
 import codecs
 import json
 from contextlib import contextmanager
-from decimal import Decimal, InvalidOperation
+from decimal import MAX_EMAX, Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, BinaryIO, Iterator, NoReturn
 
@@ -47,9 +47,12 @@ def _integer(text: str) -> int:
 def _decimal(text: str) -> Decimal:
     if len(text) > 128:
         raise RecordingError("decimal exceeds 128 characters")
-    number = Decimal(text)
-    # A host application may disable Decimal's InvalidOperation trap.
-    if not number.is_finite():
+    try:
+        number = Decimal(text)
+    except InvalidOperation:
+        raise RecordingError("invalid JSON decimal") from None
+    # Pure Python Decimal accepts exponents beyond the accelerated implementation.
+    if not number.is_finite() or abs(number.adjusted()) > MAX_EMAX:
         raise RecordingError("invalid JSON decimal")
     return number
 
@@ -76,7 +79,7 @@ def decode_object(data: bytes, location: str, *, native: bool = False) -> dict[s
     except json.JSONDecodeError as exc:
         hint = " (select --input-format csv for command tables)" if native else ""
         raise RecordingError(f"{location}: invalid JSON at column {exc.colno}{hint}") from None
-    except (RecursionError, ValueError, InvalidOperation):
+    except (RecursionError, ValueError):
         raise RecordingError(f"{location}: excessive nesting or invalid number") from None
     if not isinstance(value, dict):
         raise RecordingError(f"{location}: expected a JSON object")
