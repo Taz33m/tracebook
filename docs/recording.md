@@ -1,7 +1,8 @@
 # Turn recorded commands into a replay
 
 Use `tracebook-conformance record` on a local capture of **incoming order commands**.
-Each nonblank UTF-8 JSONL line must contain one object. The translator emits one
+The default input is UTF-8 JSONL with one object per nonblank line. Select
+`--input-format csv` for a command table. The translator emits one
 [normalized event](event-replay.md#event-schema) per command in source order.
 It never calls your engine. An [adapter](conformance.md) still has to submit
 those events to the engine and report its observations.
@@ -39,6 +40,55 @@ structurally valid. With the changed rule, order 501 fills first and the later
 cancellation fails. Running the check with the independent
 [expected trace](../examples/recording/expected.jsonl) reports
 `event 4: differs from expected fields op`.
+
+## Migrate a command table
+
+The [CSV export](../examples/recording/commands.csv) encodes the same orders
+with column headers, numeric side codes, empty cells and a multiline comment.
+Use the [CSV rules](../examples/recording/reviewed-csv.json) to check both
+representations against the same expected trace.
+
+```bash
+demo=examples/recording
+work=$(mktemp -d)
+
+tracebook-conformance record inspect "$demo/commands.csv" --input-format csv \
+  --mapping-only --output "$work/columns.json"
+tracebook-conformance record check "$demo/commands.csv" --input-format csv \
+  --mapping "$demo/reviewed-csv.json" --expected "$demo/expected.jsonl"
+tracebook-conformance record translate - --input-format csv \
+  --mapping "$demo/reviewed-csv.json" --output "$work/orders.jsonl" < "$demo/commands.csv"
+cmp "$work/orders.jsonl" "$demo/expected.jsonl"
+```
+
+Use `--input-format csv` each time, even for a file named `orders.csv`.
+The option applies to the native recording. `--expected` uses the normalized
+replay loader and must point to a separate file. Output from `translate`
+is always canonical JSONL.
+
+**Check what the rows represent.** Each command needs a column identifying
+the requested action. A table of resting bids and asks describes a book at
+one point in time. Use `tracebook-conformance diff` for that comparison.
+Fills, snapshots, heartbeats and outcomes cannot reconstruct the incoming
+commands. If several columns could carry the action, inspect with an explicit
+selector such as `--operation-field "/Message Type"`.
+
+| Export issue | What to do |
+| --- | --- |
+| `Order ID` and `Client ID` both appear | Review the competing paths in `field_candidates`. Map the ID that stays stable across the lifecycle. |
+| Numeric side or action codes | Write string keys such as `"01"` in `value` and `codes`. CSV cells always start as strings. Check `numeric_text` in each variant's field observations for changes in spelling. |
+| A client ID was exported as `1.0E+12` | Re-export the original digits. Padded or scientific ID spellings can hide lost identity. |
+| Price is blank on a market order | Keep the column and set `"optional": true` on its binding. Every mapped header must exist. Empty cells count as `empty`, while whitespace and literal `null` are data. |
+| Price uses grouping or a decimal comma | Export ungrouped decimal values with a dot. Specify the exact scale for ticks and lots. |
+| A header contains `/` or `~` | Use a single escaped pointer. The literal column `order/id` is `/order~1id`. Nested JSON pointers do not address flat columns. |
+| Repeated header or inconsistent width | Combine exports under one header and retain all delimiters, including trailing empty cells. Error locations count physical lines, including the header and quoted newlines. |
+
+Use a comma delimiter, double quotes and UTF-8 with an optional leading BOM.
+Double a quote inside a quoted cell. Header names must be nonempty, printable,
+unpadded and unique after Unicode compatibility normalization and case folding.
+Lookups retain the exact original spelling. A single native column can have
+different meanings across variants. Within one variant use a separate source
+path for each mapped field.
 
 ## Review your own capture
 
@@ -113,8 +163,9 @@ heartbeats, multi-command arrays or protocols that require accumulating deltas.
   Native errors include a physical line or mapping location. Check failures
   against an expected fixture use one-based event numbers. Diagnostics go to
   stderr with CLI exit status 2.
-- The tool reads up to 1 MiB per native line and 8 MiB per mapping file.
-  Inspection allows 512 paths, 128 variants and 4,096 variant/field pairs.
+- The tool reads up to 1 MiB per native line or logical CSV row and 8 MiB per
+  mapping file. CSV allows up to 512 columns and respects the Python CSV field
+  size limit. Inspection allows 512 paths, 128 variants and 4,096 variant/field pairs.
   Paths allow 16 object keys and 512 printable characters. Codes allow 64
   printable characters or 32 integer digits. Native JSON integers allow 64
   digits and decimal literals allow 128 characters. Keep `--expected` fixtures
@@ -122,6 +173,6 @@ heartbeats, multi-command arrays or protocols that require accumulating deltas.
 - Python callers can import `propose_mapping`, `validate_mapping`,
   `check_recording`, `translate_recording` and `RecordingError` from
   `tracebook.recording`. Pass a path or a binary stream as the source, and a
-  decoded mapping dictionary for review or translation. Reopen or rewind a
-  consumed stream. The Python iterator yields `MarketEvent` objects lazily,
+  decoded mapping dictionary for review or translation. All four functions
+  accept `input_format="csv"`. Reopen or rewind a consumed stream. The Python iterator yields `MarketEvent` objects lazily,
   so a later error can follow earlier valid events.
