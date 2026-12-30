@@ -74,6 +74,22 @@ fn submit() {
         [BUY],
         "rejected order appeared in the book"
     );
+    rejected(
+        book.submit(
+            Limit {
+                id: 10,
+                lots: 0,
+                ..BUY
+            },
+            at(4),
+        ),
+        Reason::InvalidOrder,
+    );
+    assert_eq!(
+        book.snapshot().unwrap(),
+        [BUY],
+        "zero lots changed the queue"
+    );
 }
 
 #[test]
