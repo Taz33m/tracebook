@@ -3,9 +3,16 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from tracebook.conformance.model import canonical_event_jsonl_line, trace_sha256
 from tracebook.events import load_market_events, replay_market_events
-from tracebook.recording import check_recording, propose_mapping, translate_recording
+from tracebook.recording import (
+    RecordingError,
+    check_recording,
+    propose_mapping,
+    translate_recording,
+)
 
 EXAMPLE = Path(__file__).parents[1] / "examples" / "recording"
 COMMANDS = EXAMPLE / "commands.jsonl"
@@ -29,3 +36,25 @@ def test_reviewed_example_matches_the_independent_normalized_trace_and_makers():
         (502, 503, 1.0),
         (501, 503, 0.1),
     ]
+
+
+def test_explicit_but_wrong_amendment_changes_fifo_priority_and_fails_oracle():
+    mapping = json.loads((EXAMPLE / "reviewed.json").read_bytes())
+    expected = load_market_events(EXAMPLE / "expected.jsonl")
+    mapping["variants"][2].update(op="reduce", quantity_mode="removed")
+    # Both names are valid. A field profile alone cannot settle the meaning.
+    assert check_recording(COMMANDS, mapping)["events"] == 7
+    with pytest.raises(RecordingError, match="event 4: differs from expected fields op"):
+        check_recording(COMMANDS, mapping, expected=expected)
+    result = replay_market_events(translate_recording(COMMANDS, mapping), strict=False)
+    assert [t.buy_order_id for t in result.trades] == [501, 502]
+    assert [rejection.event_index for rejection in result.rejections] == [6]
+
+
+def test_fixture_verification_rejects_both_directions_of_length_drift():
+    mapping = json.loads((EXAMPLE / "reviewed.json").read_bytes())
+    expected = load_market_events(EXAMPLE / "expected.jsonl")
+    with pytest.raises(RecordingError, match="event 7: .*exceeds"):
+        check_recording(COMMANDS, mapping, expected=iter(expected[:-1]))
+    with pytest.raises(RecordingError, match="event 8: .*ended early"):
+        check_recording(COMMANDS, mapping, expected=iter(expected + expected))
