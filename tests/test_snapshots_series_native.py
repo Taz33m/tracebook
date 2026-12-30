@@ -25,10 +25,11 @@ def test_coarse_checkpoints_hide_one_transient_allocation():
     assert json.loads(fine[3])["book"]["Orders"] is None
 
 
-@pytest.mark.skipif(
-    os.environ.get("TRACEBOOK_TEST_GO_NATIVE") != "1", reason="requires cached Go dependencies"
-)
-def test_rebuild_checkpoint_series_with_pinned_engine(tmp_path):
+@pytest.fixture(scope="module")
+def pinned_engine(tmp_path_factory):
+    if os.environ.get("TRACEBOOK_TEST_GO_NATIVE") != "1":
+        pytest.skip("requires cached Go dependencies")
+    tmp_path = tmp_path_factory.mktemp("native")
     env = {**os.environ, "GOWORK": "off", "GOTOOLCHAIN": "local", "GOPROXY": "off"}
     binary = tmp_path / "capture"
     subprocess.run(  # nosec B603 B607
@@ -38,17 +39,21 @@ def test_rebuild_checkpoint_series_with_pinned_engine(tmp_path):
         check=True,
         timeout=120,
     )
+    return binary
+
+
+def test_rebuild_checkpoint_series_with_pinned_engine(pinned_engine):
     for mode in ("fine", "coarse"):
-        actual = subprocess.check_output([binary, mode], env=env, timeout=10)  # nosec B603
+        actual = subprocess.check_output([pinned_engine, mode], timeout=10)  # nosec B603
         assert actual == (EXAMPLES / f"{mode}.jsonl").read_bytes()
 
 
-def _reference(tmp_path, capsys, every):
+def _reference(tmp_path, capsys, every, events=EXAMPLES / "pro-rata.jsonl"):
     from tracebook.conformance.cli import main
 
     args = [
         "snapshot",
-        str(EXAMPLES / "pro-rata.jsonl"),
+        str(events),
         "--algorithm",
         "pro_rata",
         "--emit",
@@ -62,12 +67,12 @@ def _reference(tmp_path, capsys, every):
     return path
 
 
-def _args(reference, mode):
+def _args(reference, mode, directory=EXAMPLES):
     return [
         "diff",
         "--frames",
         str(reference),
-        str(EXAMPLES / f"{mode}.jsonl"),
+        str(directory / f"{mode}.jsonl"),
         "--actual-map",
         str(MAPPING),
     ]
@@ -111,3 +116,38 @@ def test_coarse_export_can_only_match_matching_sample_indexes(tmp_path, capsys):
     assert main(_args(_reference(tmp_path, capsys, 1), "coarse")) == 2
     err = capsys.readouterr()
     assert "expected event index 1, actual 2" in err.err and not err.out
+
+
+def test_repeated_go_workload_keeps_first_difference_and_counts_late_recoveries(
+    pinned_engine, tmp_path, capsys
+):
+    from tracebook.conformance.cli import main
+
+    cycles = 256
+    cycle = [json.loads(line) for line in (EXAMPLES / "pro-rata.jsonl").read_text().splitlines()]
+    events = tmp_path / "events.jsonl"
+    with events.open("w") as stream:
+        for repeat in range(cycles):
+            for order in cycle:
+                order_id = order["order_id"] + repeat * len(cycle)
+                print(json.dumps(dict(order, order_id=order_id)), file=stream)
+
+    for mode, period in [("fine", 1), ("coarse", 2)]:
+        with (tmp_path / f"{mode}.jsonl").open("wb") as output:
+            subprocess.run(  # nosec B603
+                [pinned_engine, mode, str(cycles)], stdout=output, timeout=15, check=True
+            )
+        path = _reference(tmp_path, capsys, period, events)
+        args = _args(path, mode, tmp_path)
+        assert main([*args, "--json"]) == (1 if mode == "fine" else 0)
+        report = json.loads(capsys.readouterr().out)
+        assert report["last_index"] == 1024 and report["last_matches"]
+        assert report["checkpoints"] == 1024 // period
+        if mode == "fine":
+            assert report["different_checkpoints"] == 256
+            assert report["first_difference"]["index"] == 3
+            assert report["first_difference"]["next_match"] == 4
+            assert report["sampling"]["skipped_events"] == 0
+        else:
+            assert report["different_checkpoints"] == 0
+            assert report["sampling"]["skipped_events"] == 512

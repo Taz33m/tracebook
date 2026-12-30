@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strconv"
 	"time"
 
 	"github.com/intrepidkarthi/orderbook/pkg/matching"
@@ -13,8 +14,16 @@ import (
 )
 
 func main() {
-	if len(os.Args) != 2 || (os.Args[1] != "fine" && os.Args[1] != "coarse") {
-		panic("choose fine or coarse")
+	if len(os.Args) < 2 || len(os.Args) > 3 || (os.Args[1] != "fine" && os.Args[1] != "coarse") {
+		panic("usage: capture fine|coarse [cycles]")
+	}
+	cycles := uint64(1)
+	if len(os.Args) == 3 {
+		n, err := strconv.ParseUint(os.Args[2], 10, 32)
+		if err != nil || n == 0 {
+			panic("cycles must be a positive integer")
+		}
+		cycles = n
 	}
 	c := matching.DefaultConfig("TEST")
 	c.ProRata = true
@@ -25,21 +34,24 @@ func main() {
 
 	// examples/snapshots/series/pro-rata.jsonl, with a price tick of 0.01
 	// and six-place native lots. The last buy consumes both residuals.
-	for i, input := range []struct {
-		id, owner string
-		side      types.Side
-		lots      int64
+	workload := []struct {
+		owner string
+		side  types.Side
+		lots  int64
 	}{
-		{"11", "1", types.SideSell, 1000000},
-		{"12", "2", types.SideSell, 2000000},
-		{"13", "3", types.SideBuy, 1000000},
-		{"14", "4", types.SideBuy, 2000000},
-	} {
+		{"1", types.SideSell, 1000000},
+		{"2", types.SideSell, 2000000},
+		{"3", types.SideBuy, 1000000},
+		{"4", types.SideBuy, 2000000},
+	}
+	period := uint64(len(workload))
+	for i := uint64(0); i < cycles*period; i++ {
+		input := workload[i%period]
 		order, err := types.NewOrder(input.owner, c.Symbol, input.side, types.OrderTypeLimit, 10000, input.lots, types.TIFGoodTillCancel)
 		if err != nil {
 			panic(err)
 		}
-		order.ClientOrderID = input.id
+		order.ClientOrderID = strconv.FormatUint(i+11, 10)
 		if result := book.Process(order); result.Status == types.OrderStatusRejected {
 			panic(fmt.Sprint(result.RejectionReason))
 		}
