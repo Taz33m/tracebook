@@ -68,6 +68,18 @@ Exit 1 means a difference was found. [Compare your own CSV or JSON
 exports](docs/snapshots.md), generate a baseline from a trace, or add
 ordered fills to catch priority errors when the final books agree.
 
+## Connect your engine
+
+Generate a project in a new directory with `tracebook scaffold rust my-engine`,
+`tracebook scaffold go my-engine` or `tracebook scaffold python my-engine`.
+The project builds with working protocol framing. Its first test identifies
+the missing engine translation.
+
+[**Run the eight adapter checks**](docs/adapters.md) ·
+[Start from a native command log](docs/recording.md) ·
+[Python](docs/scaffold-python.md) · [Go](docs/scaffold-go.md) ·
+[Rust](docs/scaffold-rust.md)
+
 ## Compare two builds
 
 Two historical Go builds both fail at event six. The earlier one reports
@@ -159,7 +171,8 @@ reproducer, semantic diff, coverage evidence, campaign metadata, and JUnit
 result. Exit code `2` is reserved for an invalid configuration, adapter
 protocol, process, or filesystem failure.
 
-For a working adapter before writing your own, use the
+For a new integration, [generate an adapter project](docs/adapters.md).
+For a maintained adapter, use the
 [native orderbook-rs walkthrough](https://github.com/Taz33m/tracebook/tree/main/integrations/orderbook_rs)
 or the small
 [Python process example](https://github.com/Taz33m/tracebook/blob/main/examples/conformance_adapter.py).

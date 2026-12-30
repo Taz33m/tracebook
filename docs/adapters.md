@@ -1,0 +1,96 @@
+# Connect your engine
+
+Pick the smallest check that answers your question. Use a clean Python
+3.10–3.13 environment with `python -m pip install .` from this checkout.
+
+| What you have | First useful result |
+| --- | --- |
+| [Two book dumps](snapshots.md) | Find an extra level, a different size or the wrong queue position. |
+| [A log of incoming commands](recording.md) | Inspect native fields and test your interpretation against known events. |
+| A native matching engine | Generate a project below. Submit orders, read back native state and compare every event. |
+| [An existing protocol adapter](revisions.md) | Recheck the same inputs before and after a code change. |
+
+## Generate the project
+
+Use a new directory. Tracebook writes source, tests, a language guide and
+a `checks` directory. It will not replace an existing destination or start
+the generated program.
+
+| Command | Edit | Test inside the new directory |
+| --- | --- | --- |
+| `tracebook scaffold python my-engine` | [engine.py](scaffold-python.md) | `python test_engine.py` |
+| `tracebook scaffold rust my-engine` | [src/engine.rs](scaffold-rust.md) | `cargo test --locked` |
+| `tracebook scaffold go my-engine` | [engine.go](scaffold-go.md) | `go test ./...` |
+
+The tests should fail initially. Start with the smallest order. Connect
+submission and the native queue reader, then handle cancellations, reductions,
+replacements, clearing and error translation. Keep the matching engine's
+decisions visible. For example, a cancellation with resubmission loses
+priority and cannot substitute for a priority-preserving reduction.
+
+For Go, run the following commands from the generated directory.
+
+```sh
+go build -o adapter .
+tracebook doctor . --only limit --candidate ./adapter
+tracebook doctor . --candidate ./adapter
+```
+
+For Python use `--candidate python engine.py`. For Rust run
+`cargo build --locked` and use `--candidate target/debug/tracebook-adapter`.
+All options precede `--candidate`. The command and arguments after it run
+with your account's permissions. Review generated and third-party code
+before building or executing it.
+
+## Start from observed operations
+
+From the Tracebook repository root run
+
+```sh
+work=$(mktemp -d)
+tracebook scaffold python "$work/adapter" \
+  --from-recording examples/recording/commands.jsonl --operation-field /header/action
+```
+
+Open `GETTING_STARTED.md` and `mapping.json`. The seven commands expose five
+variants. The generated submission hook points to the first variant. The
+meaning of `AMEND` needs review. Reading the absolute size as a decrement
+would give priority to the wrong buyer. No raw commands are copied into
+the project, though operation labels and field names appear in the draft.
+Read the [mapping walkthrough](recording.md) to check the translation
+independently. A reviewed mapping translates commands into inputs. It
+does not implement a native engine or validate its output.
+
+## Read the diagnosis
+
+Each case starts a fresh process. The eight checks cover a limit order,
+cancellation, reduction, replacement, partial-fill priority, rejection,
+clearing and an off-grid price. The generated inputs must still match the
+installed fixtures. To change a trace, edit a copy and use `tracebook run`.
+Select specific checks with repeated `--only` arguments. The report names
+every check left out. Add `--json` for machine-readable diagnostics.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | Every selected check passed. |
+| 1 | The engine disagreed with a reference observation. |
+| 2 | At least one check could not be measured reliably. |
+
+The [Python example](scaffold-python.md) deliberately reports the engine's
+native off-grid price at event 1. That is a contract difference to investigate.
+Passing all checks is a reason to try a [larger qualification](conformance.md).
+It does not certify a profile.
+
+## What the trials measured
+
+| Engine and pin | Native file lines | Starter checks | Additional evidence |
+| --- | ---: | ---: | --- |
+| [PythonMatchingEngine f9415029](../integrations/scaffold_python/engine.py) | 109 | 7/8 | 13 compatible events matched. The tick grid differed. |
+| [gocronx/matcher b8d48356](../integrations/scaffold_rust/engine.rs) | 150 | 8/8 | 5,000 generated limit events matched. |
+| [intrepidkarthi/orderbook v0.26.0](../integrations/scaffold_go/engine.go) | 190 | 8/8 | 15,000 generated events across three FIFO profiles matched. An unfillable FOK disagreed. |
+
+Counts include comments and blanks in the formatted translation file and
+exclude generated helpers, test code and dependency manifests. These are
+agent-authored bindings for known, pinned engines. The profiles differ.
+The trials measure code required in these integrations. Independent
+maintainer effort and time to first comparison remain unmeasured.
