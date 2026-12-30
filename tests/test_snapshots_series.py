@@ -4,7 +4,7 @@ import pytest
 
 from tracebook.snapshots.columns import projection
 from tracebook.snapshots.numbers import display
-from tracebook.snapshots.series import read_frames
+from tracebook.snapshots.series import compare_frames, read_frames
 
 
 def _frame(index, book=None):
@@ -74,8 +74,6 @@ def _series(values):
 
 
 def test_first_observed_change_survives_a_later_match_and_a_second_difference():
-    from tracebook.snapshots.series import compare_frames
-
     expected = _series([(2, 2), (5, 2), (6, 2), (7, 2), (9, 2)])
     actual = _series([(2, 2), (5, 3), (6, 4), (7, 2), (9, 3)])
     report = compare_frames(expected, actual)
@@ -96,15 +94,11 @@ def test_first_observed_change_survives_a_later_match_and_a_second_difference():
     ],
 )
 def test_incomplete_alignment_after_a_real_difference_is_an_input_error(left, right, diagnostic):
-    from tracebook.snapshots.series import compare_frames
-
     with pytest.raises(ValueError, match=diagnostic):
         compare_frames(_series(left), _series(right))
 
 
 def test_read_in_lockstep_without_materializing_either_series():
-    from tracebook.snapshots.series import compare_frames
-
     reads = [0, 0]
 
     def events(side):
@@ -130,8 +124,6 @@ def test_read_in_lockstep_without_materializing_either_series():
     ],
 )
 def test_bound_sampling_to_the_supplied_prefix(indexes, events, skipped, longest):
-    from tracebook.snapshots.series import compare_frames
-
     data = [(i, 1) for i in indexes]
     report = compare_frames(_series(data), _series(data))
     assert report["sampling"] == {
@@ -149,9 +141,7 @@ def test_bound_sampling_to_the_supplied_prefix(indexes, events, skipped, longest
 
 
 def test_count_order_evidence_only_on_comparable_checkpoints():
-    from tracebook.snapshots.series import compare_frames
-
-    book = {"symbol": "X", "bids": [], "asks": []}
+    book: dict = {"symbol": "X", "bids": [], "asks": []}
     frames = [_frame(0, book)]
     for i in range(1, 4):
         book["bids"].append({"price": 2 if i < 3 else 1, "quantity": 4, "order_id": i, "owner": i})
@@ -174,3 +164,23 @@ def test_count_order_evidence_only_on_comparable_checkpoints():
     assert depth["checked_checkpoints"] == dict(depth=5, orders=0, priority=0, owners=0)
     assert {"orders", "priority", "owners"} <= set(depth["unchecked"])
     assert "scope" not in depth and "order_coverage" not in depth
+
+
+@pytest.mark.parametrize("remove", ["owner", "order_id"])
+@pytest.mark.parametrize("reverse", [True, False])
+def test_empty_book_does_not_reset_projected_order_detail(remove, reverse):
+    row = dict(symbol="X", side="sell", price=10, quantity=2, order_id=1)
+    if remove == "owner":
+        row["owner"] = 11
+    reduced = {k: v for k, v in row.items() if k != remove}
+    left, right = (row, reduced) if reverse else (reduced, row)
+    lines = [_frame(1, [left]), _frame(2, []), _frame(3, [right])]
+    with pytest.raises(ValueError, match=f"dump: line 3: {remove} must appear"):
+        list(read_frames(lines, source="dump"))
+
+
+def test_empty_books_and_side_changes_preserve_one_order_shape():
+    row = dict(symbol="X", side="sell", price=10, quantity=2, order_id=1)
+    books = [[], [row], [], [dict(row, side="buy", order_id=2)], []]
+    lines = [_frame(i, rows) for i, rows in enumerate(books)]
+    assert [s.has_ids for s in read_frames(lines, source="dump")] == [None, True, None, True, None]
