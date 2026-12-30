@@ -118,9 +118,17 @@ Use the trial's live mode to compare the native executions.
 
 ## Read the diagnosis
 
-Each case starts a fresh process. The eight checks cover a limit order,
+Each case starts a fresh process. The 11 checks cover a limit order,
 cancellation, reduction, replacement, partial-fill priority, rejection,
-clearing and an off-grid price. The generated inputs must still match the
+clearing, an off-grid price and three crossings at distinct prices.
+
+A buy at 101 crossing a resting ask at 100 should trade at 100 under the
+reference policy. [One binding](scaffold-go.md) passed the original eight
+cases and returned 101 here. Run `--only cross-buy` to inspect that single
+execution. Use `--only cross-sell` and `--only cross-replace` to distinguish
+a side-specific difference from a change to an existing order.
+
+The generated inputs must still match the
 installed fixtures. To change a trace, edit a copy and use `tracebook run`.
 Select specific checks with repeated `--only` arguments. The report names
 every check left out. Add `--json` for machine-readable diagnostics.
@@ -140,12 +148,12 @@ It does not certify a profile.
 
 | Engine and pin | Native file lines | Starter checks | Additional evidence |
 | --- | ---: | ---: | --- |
-| [Liquibook c2bc8e65](../integrations/scaffold_cpp/liquibook.hpp) | 129 | 7/8 | [Three-event sequence](scaffold-cpp.md#reproduce-a-real-queue-difference) shows a partial reduction moving the first bid behind the second. |
-| [PythonMatchingEngine f9415029](../integrations/scaffold_python/engine.py) | 133 | 7/8 | 13 compatible events matched. The tick grid differed. |
-| [gocronx/matcher b8d48356](../integrations/scaffold_rust/engine.rs) | 122 | 8/8 | Two offline builds matched 5,000 generated limit events each. |
-| [orderbook-rs 0.12.0](../integrations/scaffold_rust/orderbook.rs) | 163 | 8/8 | Zero ticks required an explicit precheck. [Inspect the tradeoff](scaffold-rust.md#compare-two-native-translations). |
-| [intrepidkarthi/orderbook v0.26.0](../integrations/scaffold_go/engine.go) | 112 | 8/8 | 15,000 generated events across three FIFO profiles matched. An unfillable FOK disagreed. |
-| [Crypton v0.3.11](../integrations/scaffold_go/crypton/engine.go) | 170 | 8/8 | [A buy crossing a cheaper ask](scaffold-go-trials.md) traded at a different price. |
+| [Liquibook c2bc8e65](../integrations/scaffold_cpp/liquibook.hpp) | 129 | 10/11 | [Three-event sequence](scaffold-cpp.md#reproduce-a-real-queue-difference) shows a partial reduction moving the first bid behind the second. |
+| [PythonMatchingEngine f9415029](../integrations/scaffold_python/engine.py) | 133 | 10/11 | 13 compatible events matched. The tick grid differed. |
+| [gocronx/matcher b8d48356](../integrations/scaffold_rust/engine.rs) | 122 | 11/11 | Two offline builds matched 5,000 generated limit events each. |
+| [orderbook-rs 0.12.0](../integrations/scaffold_rust/orderbook.rs) | 163 | 11/11 | Zero ticks required an explicit precheck. [Inspect the tradeoff](scaffold-rust.md#compare-two-native-translations). |
+| [intrepidkarthi/orderbook v0.26.0](../integrations/scaffold_go/engine.go) | 112 | 11/11 | 15,000 generated events across three FIFO profiles matched. An unfillable FOK disagreed. |
+| [Crypton v0.3.11](../integrations/scaffold_go/crypton/engine.go) | 170 | 9/11 | [A buy crossing a cheaper ask](scaffold-go-trials.md) traded at a different price. |
 
 Counts include comments and blanks in the formatted translation file and
 exclude generated helpers, separate test files and dependency manifests.

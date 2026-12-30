@@ -53,11 +53,11 @@ The tested translation occupies **129 lines** in a single replacement
 callbacks and each price queue's open quantities. The bridge handles framing,
 symbol routing, numeric conversion, hashing and the test runner. On macOS
 arm64 with Apple Clang 21 and CPython 3.12.10, staging, compiling, running
-eight checks and writing the failed qualification took 3.4 seconds. That
+the original eight checks and writing the failed qualification took 3.4 seconds. That
 timing excludes writing the translation, downloading dependencies and
 reviewing the engine.
 
-The adapter passed 7 of 8 starter checks. At event 3 of `reduce`, doctor
+The adapter passed 10 of the current 11 starter checks. At event 3 of `reduce`, doctor
 reported `$.state.books[0].bids[0].order_id`, expected 1, observed 2.
 Reproduce this directly using the [standalone probe](../integrations/scaffold_cpp/reduction.cpp)
 with just the upstream headers and a C++ compiler.

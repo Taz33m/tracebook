@@ -74,7 +74,7 @@ contracts. The demo supports FIFO limit orders with self-trade prevention
 disabled. Native trade arrays require IDs at most 2⁵³ − 1. The example
 reads private linked lists at the stated upstream revision.
 
-The first seven starter checks passed. A separate `fifo-limit-v1`
+Ten of the 11 starter checks passed. A separate `fifo-limit-v1`
 qualification with suite v2, seed 42 and 25 traces of 200 events reached
 all ten capabilities and passed every generated trace. It passed only
 two of three fixed cases. That failure supplied the eighth starter check.
