@@ -882,3 +882,60 @@ test("paired sweeps retain build B ranks under alignment and preserve raw execut
         await page.evaluate(() => document.body.scrollWidth <= innerWidth),
     );
 });
+
+test("identify a mistaken report or oversized file without discarding an active comparison", async (t) => {
+    const page = await viewer(t, 375);
+    await openComparison(page);
+    await page.setInputFiles("#file", [
+        localFile(fixed(), "candidate.json"),
+        localFile({ cases: [] }, "comparison.json"),
+    ]);
+    await page.waitForSelector("#error:text('comparison.json')");
+    assert.match(
+        await page.innerText("#error"),
+        /File 2 .*comparison.json .*baseline.json or control.json/,
+    );
+    await page.setInputFiles("#file", [
+        localFile(fixed(), "candidate.json"),
+        {
+            name: "oversize.json",
+            mimeType: "application/json",
+            buffer: Buffer.alloc(5000001),
+        },
+    ]);
+    assert.match(await page.textContent("#error"), /oversize.json .*5 MB/);
+    assert.ok(await page.isVisible("#comparison"));
+    assert.match(await page.textContent("#note"), /A 185199 .*B 146075/);
+    await page.setInputFiles("#file", [
+        localFile(fixed(), "candidate.json"),
+        localFile(affected(), "control.json"),
+    ]);
+    await page.waitForSelector("#error:empty", { state: "attached" });
+    assert.match(await page.textContent("#note"), /A 146075 .*B 185199/);
+});
+
+test("an unfinished pair read cannot displace a newer example", async (t) => {
+    const page = await viewer(t);
+    await page.evaluate(() => {
+        const read = File.prototype.text;
+        File.prototype.text = function () {
+            if (this.name === "pending.json")
+                return new Promise((resolve) => {
+                    window.finishPair = resolve;
+                });
+            return read.call(this);
+        };
+    });
+    await page.setInputFiles("#file", [
+        localFile(fixed(), "first.json"),
+        localFile(affected(), "pending.json"),
+    ]);
+    await page.click("#fixed");
+    await page.evaluate(
+        (data) => window.finishPair(JSON.stringify(data)),
+        affected(),
+    );
+    assert.equal(await page.getAttribute("#fixed", "aria-pressed"), "true");
+    assert.ok(await page.isHidden("#comparison"));
+    assert.equal(await page.innerText("#error"), "");
+});
