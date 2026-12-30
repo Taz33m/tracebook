@@ -539,3 +539,25 @@ footer {
     font-size: 11px;
     flex-shrink: 0;
 }
+#filter {
+    padding: 8px 14px;
+    cursor: pointer;
+    font: var(--mono);
+    color: var(--muted);
+    border-bottom: 1px solid var(--rule);
+}
+#filter:not([hidden]) {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+}
+#shared {
+    accent-color: var(--green);
+}
+.drift {
+    color: var(--rust);
+    font-weight: bold;
+}
+[aria-current="true"] .drift {
+    color: #ff9364;
+}

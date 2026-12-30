@@ -53,6 +53,20 @@ function openPair(files) {
     const target = pair.first ?? pair.shared.at(-1);
     load(a.run, null, a.name, pair, pair.rows.indexOf(target));
 }
+$("shared").onchange = () => {
+    const row = timeline[index];
+    comparison.filtered = $("shared").checked;
+    const rows = comparison.filtered ? comparison.shared : comparison.rows;
+    const position = rows.indexOf(row);
+    const target =
+        position >= 0
+            ? position
+            : row.reference.index < rows[0].reference.index
+              ? 0
+              : rows.length - 1;
+    load(data, null, null, comparison, target);
+};
+
 function chooseSide(side) {
     ++selection;
     const file = comparison.files[side] ?? comparison.files[0];
@@ -134,7 +148,9 @@ function load(d, key, filename, pair = null, target) {
     comparison = pair;
     single = !pair && !key ? { run: d, name: filename } : null;
     $("add").hidden = !single;
-    timeline = pair?.rows ?? d.frames;
+    timeline = pair?.filtered ? pair.shared : (pair?.rows ?? d.frames);
+    $("filter").hidden = !pair || pair.shared.length === pair.rows.length;
+    $("shared").checked = Boolean(pair?.filtered);
     $("comparison").hidden = !pair;
     $("intro").hidden = Boolean(pair);
     $("runs").replaceChildren();
@@ -195,7 +211,14 @@ function load(d, key, filename, pair = null, target) {
         displayRuns(pair);
         $("left").setAttribute("aria-pressed", String(pair.pane === 0));
         $("right").setAttribute("aria-pressed", String(pair.pane === 1));
-        $("window").textContent = "Input events";
+        $("window").textContent = pair.filtered
+            ? "Filtered events"
+            : "Input events";
+        if (pair.first)
+            $("jump").textContent =
+                "First build difference · Event " +
+                pair.first.reference.index +
+                " →";
         $("count").textContent = pair.shared.length + " shared";
         $("source").textContent =
             "A · " +
@@ -215,6 +238,8 @@ function load(d, key, filename, pair = null, target) {
             const side = timeline[i].sides[0] ? "A" : "B";
             b.append(el("span", side + " only", "coverage"));
         }
+        if (pair?.first === timeline[i])
+            b.append(el("span", "Diff", "coverage drift"));
         b.onclick = () => show(i);
         $("events").append(b);
     });
@@ -484,10 +509,11 @@ function show(i) {
     showState(f, frameAt(i - 1));
     $("prev").disabled = i <= 0;
     $("next").disabled = i >= timeline.length - 1;
-    $("jump").hidden =
-        Boolean(mode || comparison) ||
-        $("next").disabled ||
-        (!data.failure && timeline.length === data.compared);
+    $("jump").hidden = comparison
+        ? !comparison.first || comparison.first === timeline[i]
+        : Boolean(mode) ||
+          $("next").disabled ||
+          (!data.failure && timeline.length === data.compared);
     [...$("events").children].forEach((b, j) => {
         b.setAttribute("aria-current", String(i === j));
         if (i === j) {
@@ -624,7 +650,11 @@ function selectEvent(i) {
     show(i);
     $("events").children[i].focus({ preventScroll: true });
 }
-$("jump").onclick = () => selectEvent(timeline.length - 1);
+$("jump").onclick = () => {
+    if (!comparison) return selectEvent(timeline.length - 1);
+    if (comparison.pane !== 2) chooseSide(2);
+    selectEvent(timeline.indexOf(comparison.first));
+};
 $("prev").onclick = () => show(index - 1);
 $("next").onclick = () => show(index + 1);
 document.addEventListener("keydown", (e) => {
