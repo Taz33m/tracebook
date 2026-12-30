@@ -189,13 +189,12 @@ def test_completed_scaffold_runs_real_matcher(matcher, case):
     assert report.candidate_engine.version == "b8d48356c8a2"
 
 
-def test_wrong_fill_ids_fail_both_generated_tests_and_live_comparison(tmp_path):
-    root = matcher_project(tmp_path)
+def check_broken_hook(root, before, after, message):
+    matcher_project(root)
     hook = root / "src/engine.rs"
     code = hook.read_text(encoding="utf-8")
-    assert code.count("trade.buy_id.get()") == 1
-    hook.write_text(code.replace("trade.buy_id.get()", "trade.sell_id.get()"), encoding="utf-8")
-
+    assert code.count(before) == 1
+    hook.write_text(code.replace(before, after), encoding="utf-8")
     native = subprocess.run(
         ["cargo", "test", "--test", "native"],
         cwd=root,
@@ -204,8 +203,23 @@ def test_wrong_fill_ids_fail_both_generated_tests_and_live_comparison(tmp_path):
         text=True,
     )
     assert native.returncode != 0
-    assert "Book::submit must report maker price and source IDs" in native.stdout, native
-    broken = build(root)
+    assert message in native.stdout, native
+
+
+def test_setting_remainder_to_decrement_is_detected(tmp_path):
+    check_broken_hook(
+        tmp_path, "Some(Quantity(left))", "Some(Quantity(by))", "Book::reduce takes a decrement"
+    )
+
+
+def test_wrong_fill_ids_fail_both_generated_tests_and_live_comparison(tmp_path):
+    check_broken_hook(
+        tmp_path,
+        "trade.buy_id.get()",
+        "trade.sell_id.get()",
+        "Book::submit must report maker price and source IDs",
+    )
+    broken = build(tmp_path)
     events = load_market_events(FIXTURES / "fifo-lifecycle.jsonl")
     report = run_conformance(events, ExternalProcessAdapterFactory([str(broken)]))
     assert not report.operational_failure
