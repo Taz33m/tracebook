@@ -61,17 +61,26 @@ def _invalid_constant(_: str) -> NoReturn:
     raise RecordingError("non-finite JSON number")
 
 
-def decode_object(data: bytes, location: str, *, native: bool = False) -> dict[str, Any]:
+def _decoder() -> json.JSONDecoder:
+    return json.JSONDecoder(
+        object_pairs_hook=_object,
+        parse_int=_integer,
+        parse_float=_decimal,
+        parse_constant=_invalid_constant,
+    )
+
+
+def decode_object(
+    data: bytes,
+    location: str,
+    *,
+    native: bool = False,
+    decoder: json.JSONDecoder | None = None,
+) -> dict[str, Any]:
     if not isinstance(data, bytes):
         raise RecordingError(f"{location}: expected a binary stream")
     try:
-        value = json.loads(
-            data.decode("utf-8"),
-            object_pairs_hook=_object,
-            parse_int=_integer,
-            parse_float=_decimal,
-            parse_constant=_invalid_constant,
-        )
+        value = (decoder or _decoder()).decode(data.decode("utf-8"))
     except RecordingError as exc:
         raise RecordingError(f"{location}: {exc}") from None
     except UnicodeError:
@@ -104,11 +113,12 @@ def physical_lines(handle: BinaryIO) -> Iterator[tuple[int, bytes]]:
 
 def records(source: Source) -> Iterator[tuple[int, dict[str, Any]]]:
     seen = False
+    decoder = _decoder()
     with open_source(source) as handle:
         for number, line in physical_lines(handle):
             if not line.strip():
                 continue
             seen = True
-            yield number, decode_object(line, f"line {number}", native=True)
+            yield number, decode_object(line, f"line {number}", native=True, decoder=decoder)
     if not seen:
         raise RecordingError("recording contains no JSON objects")
