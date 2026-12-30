@@ -156,3 +156,13 @@ cpp-check checkout:
 [positional-arguments]
 recording-check checkout:
     python -m integrations.recording_trials "$1" --mode live
+
+# Compile the Java starter and prove two fresh builds using the same three source pins.
+[positional-arguments]
+java-check checkout:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for dependency in coralme coralds coralpool; do test -d "$1/$dependency/src/main/java"; done
+    export TRACEBOOK_TEST_SCAFFOLD_JAVA=1 TRACEBOOK_TEST_SCAFFOLD_JAVA_CAPTURE=1
+    export TRACEBOOK_CORAL_ROOT="$(cd "$1" && pwd)"
+    python -m pytest tests/test_scaffold_java*.py
