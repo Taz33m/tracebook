@@ -6,6 +6,13 @@ The project follows [Keep a Changelog](https://keepachangelog.com/) conventions.
 
 ## Unreleased
 
+- Added `tracebook diff` for book exports, ordered fills, outcomes and
+  sampled checkpoints, plus `tracebook snapshot` for reference observations.
+- Added `tracebook record` to inspect and translate reviewed JSONL and CSV
+  recordings. Opaque identifiers require explicit first-seen mapping.
+- Added adapter scaffolds for Python, Go, Rust, C++, Java and Node.js.
+  `tracebook doctor` runs 11 starter checks or 21 with `--extended`.
+  Older bindings can use a fresh fixture directory without replacing code.
 - Added paired minimization, `verify-reduction` and `investigate` to reproduce
   disagreements between adapter revisions. Existing single-adapter runs keep
   their original minimization format.
