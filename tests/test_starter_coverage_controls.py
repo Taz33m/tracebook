@@ -56,3 +56,11 @@ def test_wrong_fill_price_and_order_are_checked_despite_correct_resting_queues()
         report = _check(name, fault)
         assert not report.operational_failure and report.divergence is not None
         assert report.divergence.category == "trades"
+
+
+def test_native_amendment_can_preserve_quantity_and_still_lose_priority():
+    report = _check("reduce", "reduce-as-replace")
+    assert report.divergence is not None and not report.operational_failure
+    assert report.divergence.event_index == 3
+    assert report.divergence.path == "$.state.books[0].bids[0].order_id"
+    assert _check("reduce", "partial-reduce-as-replace").conformant
