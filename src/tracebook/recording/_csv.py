@@ -1,4 +1,4 @@
-"""Strict comma-delimited command exports with physical source locations."""
+"""Strict delimiter-selected command exports with physical source locations."""
 
 from __future__ import annotations
 
@@ -14,7 +14,9 @@ from ._input import MAX_LINE, RecordingError, physical_lines
 class _Lines:
     """Limit the whole logical record, even across quoted newlines."""
 
-    def __init__(self, stream: BinaryIO) -> None:
+    def __init__(self, stream: BinaryIO, delimiter: str) -> None:
+        self.delimiter = delimiter
+        self.boundaries = re.compile('["' + re.escape(delimiter) + "]")
         self.lines = physical_lines(stream)
         self.line = 0
         self.begin_record()
@@ -28,10 +30,10 @@ class _Lines:
     def _guard(self, text: str) -> None:
         # csv.reader(strict=True) still accepts a bare quote inside an unquoted
         # field. Check openings and bound delimiters before allocating the row.
-        for match in re.finditer('[",]', text):
+        for match in self.boundaries.finditer(text):
             if match[0] == '"':
                 index = match.start()
-                if not self.quoted and index and text[index - 1] not in ',"':
+                if not self.quoted and index and text[index - 1] not in (self.delimiter, '"'):
                     raise RecordingError(
                         f"line {self.line}: unexpected quote in CSV column {self.columns}"
                     )
@@ -61,15 +63,15 @@ class _Lines:
         return text
 
 
-def rows(stream: BinaryIO) -> Iterator[tuple[int, list[str]]]:
-    for line, values, _ in _records(stream):
+def rows(stream: BinaryIO, delimiter: str = ",") -> Iterator[tuple[int, list[str]]]:
+    for line, values, _ in _records(stream, delimiter):
         yield line, values
 
 
-def _records(stream: BinaryIO) -> Iterator[tuple[int, list[str], bool]]:
+def _records(stream: BinaryIO, delimiter: str) -> Iterator[tuple[int, list[str], bool]]:
     """Yield nonempty CSV records with the starting physical line number."""
-    lines = _Lines(stream)
-    reader = csv.reader(lines, strict=True)
+    lines = _Lines(stream, delimiter)
+    reader = csv.reader(lines, strict=True, delimiter=delimiter)
     while True:
         start = lines.line + 1
         lines.begin_record()
@@ -83,14 +85,16 @@ def _records(stream: BinaryIO) -> Iterator[tuple[int, list[str], bool]]:
             yield start, row, lines.quoted_first
 
 
-def _header(names: list[str], number: int, explicit: bool) -> None:
+def _header(names: list[str], number: int, delimiter: str, explicit: bool) -> None:
     if (
         not explicit
         and len(names) == 1
-        and any(delimiter in names[0] for delimiter in (";", "\t", "|"))
+        and any(char in names[0] for char in (",", ";", "\t", "|") if char != delimiter)
     ):
+        selected = "comma" if delimiter == "," else "semicolon"
         raise RecordingError(
-            f"line {number}: expected comma-delimited CSV; export the table with commas"
+            f"line {number}: expected {selected}-delimited CSV; "
+            "select --input-format csv for commas or csv-semicolon for semicolons"
         )
     seen: dict[str, int] = {}
     for column, name in enumerate(names, 1):
@@ -110,15 +114,15 @@ def _header(names: list[str], number: int, explicit: bool) -> None:
 
 
 def table(
-    stream: BinaryIO, required_columns: Iterable[str] = ()
+    stream: BinaryIO, required_columns: Iterable[str] = (), *, delimiter: str = ","
 ) -> Iterator[tuple[int, dict[str, str | CSVCell]]]:
-    reader = _records(stream)
+    reader = _records(stream, delimiter)
     header = next(reader, None)
     if header is None:
         raise RecordingError("expected a CSV header")
     number, names, quoted = header
     required_columns = tuple(required_columns)
-    _header(names, number, quoted or names[0] in required_columns)
+    _header(names, number, delimiter, quoted or names[0] in required_columns)
     for column in required_columns:
         if column not in names:
             raise RecordingError(
