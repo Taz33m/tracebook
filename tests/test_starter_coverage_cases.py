@@ -77,3 +77,22 @@ def test_omitted_replacement_fields_come_from_the_live_order():
         (1, "100", "1"),
     ]
     assert trade.trades[0].buy_order_id == 2
+
+
+def test_invalid_replacement_cannot_cancel_or_requeue_before_rejection():
+    _, (_, before), (rejected, after) = _replay("invalid-replace")
+    assert rejected.outcome.reason == "INVALID_REPLACEMENT"
+    assert not rejected.trades and after == before
+
+
+def test_duplicate_refusal_expires_only_when_the_active_order_retires():
+    (_, before), (duplicate, after), (_, empty), (reuse, end) = _replay("duplicate-reuse")
+    assert duplicate.outcome.reason == "DUPLICATE_ORDER_ID"
+    assert not duplicate.trades and before == after
+    assert len(empty.books) == 1 and empty.order_count == 0
+    assert reuse.outcome.status == "applied" and end.books[0].asks[0].order_id == 1
+
+
+def test_an_unknown_cancel_has_no_market_side_effect():
+    ((rejected, after),) = _replay("absent-cancel")
+    assert rejected.outcome.reason == "ORDER_NOT_ACTIVE" and not after.books
