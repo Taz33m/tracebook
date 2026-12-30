@@ -21,3 +21,20 @@ def test_local_diff_finds_an_extra_ask_and_reports_gaps(tmp_path, capsys):
     assert main(args) == 2
     output = capsys.readouterr()
     assert "new.json" in output.err and "symbol" in output.err and not output.out
+
+
+def test_local_csv_to_json_and_bom(tmp_path, capsys):
+    a, b = tmp_path / "old.CSV", tmp_path / "new.json"
+    a.write_bytes(b'\xef\xbb\xbfsymbol,side,price,quantity,order_id\r\n"X,Y",buy,1,2,001\r\n')
+    b.write_text('[{"symbol":"X,Y","side":"bid","price":1,"quantity":2,"order_id":"001"}]')
+    assert main(["diff", str(a), str(b)]) == 0
+    assert "priority" in capsys.readouterr().out
+    for text in [
+        "a,b",
+        "symbol,side,price,price,quantity",
+        "symbol,side,price,quantity\nX,bid,1",
+        'symbol,side,price,quantity\nX,bid,"1,2',
+    ]:
+        a.write_text(text)
+        assert main(["diff", str(a), str(b)]) == 2
+        assert "old.CSV" in capsys.readouterr().err

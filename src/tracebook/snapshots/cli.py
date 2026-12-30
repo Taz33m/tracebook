@@ -8,7 +8,7 @@ from pathlib import Path
 
 from .compare import compare
 from .model import Snapshot
-from .read import parse_json
+from .read import parse_json, parse_csv
 
 
 def register(commands) -> None:
@@ -25,7 +25,8 @@ def register(commands) -> None:
 
 def read(path: Path) -> Snapshot:
     try:
-        return parse_json(path.read_text(encoding="utf-8-sig"))
+        parser = parse_csv if path.suffix.lower() == ".csv" else parse_json
+        return parser(path.read_bytes().decode("utf-8-sig"))
     except ValueError as exc:
         raise ValueError(f"{path}: {exc}") from exc
 

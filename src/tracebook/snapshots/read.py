@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import csv
+import io
 import json
 from decimal import Decimal, InvalidOperation
 from typing import Iterator, NoReturn
@@ -93,3 +95,27 @@ def parse_json(text: str) -> Snapshot:
             yield from _sides(book, path)
 
     return collect(entries(), symbols)
+
+
+def parse_csv(text: str) -> Snapshot:
+    reader = csv.reader(io.StringIO(text, newline=""), strict=True)
+    try:
+        header = next(reader, [])
+        if not header or len(set(header)) != len(header) or not all(h.strip() for h in header):
+            raise ValueError("expected unique CSV column names")
+        missing = {"symbol", "side", "price"} - set(header)
+        if missing or not {"quantity", "remaining_quantity"}.intersection(header):
+            raise ValueError("CSV requires symbol, side, price, quantity or remaining_quantity")
+
+        def entries() -> Iterator[Row]:
+            for fields in reader:
+                if not fields:
+                    continue
+                loc = f"line {reader.line_num}"
+                if len(fields) != len(header):
+                    raise ValueError(f"{loc}: expected {len(header)} fields, got {len(fields)}")
+                yield _order(dict(zip(header, fields)), loc)
+
+        return collect(entries())
+    except csv.Error as exc:
+        raise ValueError(f"line {reader.line_num}: {exc}") from exc
