@@ -189,3 +189,37 @@ def test_only_actual_decisions_become_observations_with_ordered_fills(project):
         }
         """,
     )
+
+
+def test_node_digest_matches_host_for_unicode_priority_and_wide_ids(project):
+    import json
+
+    from tracebook.conformance.model import BookState
+
+    result = evaluate(
+        project,
+        r"""
+        import { Grid } from './grid.mjs';
+        import { encode } from './wire.mjs';
+        import { snapshot, state, summary } from './observe.mjs';
+        const grid = new Grid('0.025', 3, 2);
+        const bid = {id: 9007199254740993n, side: 'BUY', owner: -9007199254740993n,
+                     lots: 135n, ticks: 41n};
+        const first = snapshot('🚀', [bid, {...bid, id: 1n}, {...bid, id: 3n, side: 'SELL'}], grid);
+        const view = state([first, snapshot('\ue000"\\', [bid], grid)]);
+        console.log(encode({view, ...summary(view)}));
+        for (const bad of [null, {}, [bid, bid], [{...bid, side:'bid'}], [{...bid, owner:-1}]]) {
+          assert.throws(() => snapshot('TEST', bad, grid));
+        }
+        """,
+    )
+    reply = json.loads(result.stdout)
+    state = BookState.from_dict(reply["view"])
+    assert reply["state_hash"] == state.digest()
+    assert reply["resting_order_count"] == state.order_count == 4
+    book = state.books[-1]
+    assert book.symbol == "🚀"
+    assert [order.order_id for order in book.bids] == [9007199254740993, 1]
+    assert book.bids[0].owner == -9007199254740993
+    assert book.bids[0].price == "1.025"
+    assert book.bids[0].remaining_quantity == "0.14"

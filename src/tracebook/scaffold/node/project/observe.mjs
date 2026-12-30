@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto';
+import { encode } from './wire.mjs';
+
 function orderId(id) {
   if (typeof id !== 'bigint' || id <= 0n) throw new Error('expected positive bigint order ID');
   return id;
@@ -22,4 +25,36 @@ export function decision(symbol, reply, grid) {
     });
   }
   return { outcome: { status: 'applied', reason: null, message: null }, trades };
+}
+
+// Construct state objects in sorted key order for the canonical UTF-8 hash.
+// Preserve the engine's per-side priority, even when it differs from FIFO.
+export function snapshot(symbol, orders, grid) {
+  if (!Array.isArray(orders)) throw new Error('snapshot must return an array of orders');
+  const ids = new Set();
+  const asks = [], bids = [];
+  for (const { id, side, ticks, lots, owner } of orders) {
+    if (ids.has(id)) throw new Error(`duplicate native order ID ${id}`);
+    ids.add(id);
+    if (side !== 'BUY' && side !== 'SELL') throw new Error('expected BUY or SELL in snapshot');
+    if (typeof owner !== 'bigint') throw new Error('snapshot owner must be bigint');
+    (side === 'BUY' ? bids : asks).push({
+      order_id: orderId(id), order_type: 'LIMIT', owner,
+      price: grid.price(ticks), remaining_quantity: grid.quantity(lots),
+    });
+  }
+  return { asks, bids, symbol };
+}
+
+export function state(books) {
+  // UTF-8 compares by code point. JS default sort compares UTF-16 code units.
+  return { books: books.sort((a, b) => Buffer.compare(Buffer.from(a.symbol), Buffer.from(b.symbol))) };
+}
+
+export function summary(state) {
+  const count = state.books.reduce((n, book) => n + book.bids.length + book.asks.length, 0);
+  return {
+    state_hash: createHash('sha256').update(encode(state)).digest('hex'),
+    resting_order_count: count,
+  };
 }
