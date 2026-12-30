@@ -41,3 +41,42 @@ def test_explicit_offsets_convert_to_a_common_instant():
 def test_ambiguous_dates_malformed_offsets_or_subnanoseconds_are_not_repaired(raw):
     with pytest.raises(RecordingError):
         Clock.parse(raw)
+
+
+@pytest.mark.parametrize(
+    ("format_name", "rows"),
+    [
+        ("jsonl", b'{"op":"clear","when":"2021-08-01T01:02:03.004"}'),
+        ("csv", b"op,when\nclear,2021-08-01 01:02:03.004"),
+        ("csv-semicolon", b"op;when\nclear;2021-08-01 01:02:03.004"),
+    ],
+)
+def test_calendar_binding_is_opt_in_for_every_input_format(format_name, rows):
+    from io import BytesIO
+    from tracebook.recording import translate_recording, propose_mapping
+
+    draft = propose_mapping(BytesIO(rows), input_format=format_name)
+    draft["reviewed"] = True
+    [rule] = draft["variants"]
+    rule["op"] = "clear"
+    rule["fields"] = {
+        "symbol": {"constant": "DEMO"},
+        "timestamp_ns": {"path": "/when", "elapsed_since": "2021-08-01T00:00:00"},
+    }
+    [event] = translate_recording(BytesIO(rows), draft, input_format=format_name)
+    assert event.timestamp_ns == 3_723_004_000_000
+    rule["fields"]["timestamp_ns"]["elapsed_since"] = "2022-01-01T00:00:00"
+    with pytest.raises(RecordingError, match=r"line [12]: clear.timestamp_ns .*precedes"):
+        list(translate_recording(BytesIO(rows), draft, input_format=format_name))
+
+
+def test_calendar_binding_rejects_field_or_transform_confusion_before_reading():
+    from tracebook.recording._binding import bind
+
+    spec = {"path": "/stamp", "elapsed_since": "2022-01-01T00:00:00"}
+    with pytest.raises(RecordingError, match="only valid for timestamp_ns"):
+        bind("quantity", spec)
+    with pytest.raises(RecordingError, match="only one"):
+        bind("timestamp_ns", {**spec, "scale": "0.01"})
+    with pytest.raises(RecordingError, match="expected YYYY"):
+        bind("timestamp_ns", dict(spec, elapsed_since=None))
