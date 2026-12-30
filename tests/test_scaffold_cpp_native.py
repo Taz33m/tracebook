@@ -249,7 +249,9 @@ def liquibook(tmp_path_factory):
     checkout = os.environ.get("TRACEBOOK_LIQUIBOOK_CHECKOUT")
     if not checkout:
         pytest.skip("set TRACEBOOK_LIQUIBOOK_CHECKOUT for the pinned C++ trial")
-    return trial.compile_trial(Path(checkout), tmp_path_factory.mktemp("native") / "C++ trial")
+    root = tmp_path_factory.mktemp("native") / "C++ trial"
+    assert trial.run(Path(checkout), root) == 1
+    return root
 
 
 def test_liquibook_public_replace_loses_priority_on_partial_reduction(liquibook):
@@ -338,3 +340,42 @@ def test_public_liquibook_alone_moves_a_reduced_bid_to_the_tail(tmp_path):
     )
     observed = subprocess.check_output([program], text=True, timeout=10)
     assert observed.splitlines() == ["Before", "1 x 4", "2 x 4", "After", "2 x 4", "1 x 3"]
+
+
+def test_pinned_qualification_reduces_to_two_asks_and_a_decrement(liquibook):
+    from tracebook.conformance import run_conformance
+    from tracebook.events import load_market_events
+
+    root = liquibook / "qualification"
+    report = json.loads((root / "qualification.json").read_bytes())
+    assert not report["qualified"]
+    assert report["checks"]["fixed_cases"]["passed"] == 2
+    assert report["candidate_engine"]["snapshot_id"] == trial.SNAPSHOT
+    failure = report["campaign"]["failure"]
+    assert failure["original_divergence_event"] == 171
+    assert failure["one_minimal"] and failure["minimized_event_count"] == 3
+    events = tuple(load_market_events(root / "reduced.jsonl"))
+    assert [event.op for event in events] == ["new", "new", "reduce"]
+    replay = run_conformance(events, trial.factory(liquibook))
+    assert not replay.operational_failure
+    diff = replay.divergence
+    assert diff.path == "$.state.books[0].asks[0].order_id"
+    assert (diff.reference, diff.candidate) == (events[0].order_id, events[1].order_id)
+
+
+@pytest.mark.parametrize("field", ["name", "revision", "snapshot_id"])
+def test_host_rejects_a_different_pin_before_the_first_event(liquibook, field):
+    from dataclasses import replace
+    from tracebook.conformance import (
+        AdapterProtocolError,
+        ConformanceConfig,
+        ExternalProcessAdapter,
+    )
+
+    identity = replace(trial.IDENTITY, **{field: "wrong"})
+    with pytest.raises(AdapterProtocolError, match=f"candidate {field} does not match"):
+        ExternalProcessAdapter(
+            [sys.executable, str(liquibook / "adapter.py")],
+            ConformanceConfig(),
+            expected_identity=identity,
+        )
