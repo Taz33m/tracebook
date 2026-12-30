@@ -89,6 +89,10 @@ fn snapshot() {
 fn cancel() {
     let mut book = book();
     rejected(book.cancel(BUY.id, at(1)), Reason::Inactive);
+    assert!(
+        book.snapshot().unwrap().is_empty(),
+        "inactive cancellation created an order"
+    );
     applied(book.submit(BUY, at(2)));
     applied(book.cancel(BUY.id, at(3)));
     assert!(book.snapshot().unwrap().is_empty());

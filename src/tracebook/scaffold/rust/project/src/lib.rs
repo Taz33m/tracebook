@@ -37,26 +37,26 @@ impl Adapter {
 
     fn dispatch(&mut self, symbol: &str, command: Command, at: At) -> Reply {
         use std::collections::btree_map::Entry;
-        let mut ephemeral;
-        let book = match self.books.entry(symbol.into()) {
-            Entry::Occupied(entry) => entry.into_mut(),
-            Entry::Vacant(entry) if matches!(command, Command::Submit(_) | Command::Clear) => {
-                entry.insert(Book::open(symbol)?)
-            }
-            Entry::Vacant(_) => {
-                // Exercise the actual inactive-ID path without adding a book
-                // to canonical state for an unknown cancel/reduce/replace.
-                ephemeral = Book::open(symbol)?;
-                &mut ephemeral
-            }
+        let (book, first_event) = match self.books.entry(symbol.into()) {
+            Entry::Occupied(entry) => (entry.into_mut(), false),
+            Entry::Vacant(entry) => (entry.insert(Book::open(symbol)?), true),
         };
-        match command {
+        let result = match command {
             Command::Submit(order) => book.submit(order, at),
             Command::Cancel(id) => book.cancel(id, at),
             Command::Reduce { id, by } => book.reduce(id, by, at),
             Command::Replace(change) => book.replace(change, at),
             Command::Clear => book.clear(at),
+        }?;
+        // Unknown lifecycle requests leave no book in canonical state. Ask
+        // native code first and expose any unexpected resting orders.
+        if first_event
+            && !matches!(command, Command::Submit(_) | Command::Clear)
+            && book.snapshot()?.is_empty()
+        {
+            self.books.remove(symbol);
         }
+        Ok(result)
     }
 
     fn observe(&mut self, event: &MarketEvent, index: u64) -> Result<ObservationFrame, String> {
