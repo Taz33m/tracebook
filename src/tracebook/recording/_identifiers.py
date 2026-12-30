@@ -40,7 +40,8 @@ class IdentifierTable:
         if number is None:
             if len(self._numbers) >= MAX_IDENTIFIERS:
                 raise RecordingError(
-                    f"first_seen exceeds {MAX_IDENTIFIERS} distinct identifiers for this field"
+                    f"first_seen exceeds {MAX_IDENTIFIERS} distinct identifiers for this field. "
+                    "Use a stable external mapping for the entire capture"
                 )
             number = len(self._numbers) + 1
             self._numbers[key] = number

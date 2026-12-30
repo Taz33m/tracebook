@@ -71,3 +71,36 @@ def test_drafts_and_errors_retain_no_identifier_samples(tmp_path, kind, capsysbi
         assert b"new.owner (/participantId)" in failure.err
         assert b"surrounding whitespace" in failure.err
         assert SECRET not in failure.err and not failure.out
+
+
+@pytest.mark.parametrize(
+    ("kind", "field", "line"),
+    [("jsonl", b"new.order_id", 6), ("csv", b"new.owner", 7)],
+)
+def test_exhaustion_neither_recycles_ids_nor_publishes_a_valid_prefix(
+    tmp_path, monkeypatch, kind, field, line, capsysbinary
+):
+    from tracebook.recording import _identifiers
+
+    monkeypatch.setattr(_identifiers, "MAX_IDENTIFIERS", 2)
+    data = (EXAMPLE / ("commands." + kind)).read_bytes()
+    if kind == "csv":
+        # Keep two order IDs. Introduce a third owner on the sixth event.
+        rows = data.splitlines(keepends=True)
+        rows[6] = rows[6].replace(b",7,", b",0007,").replace(b"Desk-B", SECRET)
+        data = b"".join(rows)
+    else:
+        data = data.replace(b'"7"', b'"' + SECRET + b'"')
+    source = tmp_path / "input"
+    source.write_bytes(data)
+    destination = tmp_path / "result"
+    args = [str(source), "--input-format", kind, *MAPPING]
+    for action in ("check", "translate"):
+        for output in ([], ["--output", str(destination)]):
+            assert main(["record", action, *args, *output]) == 2
+            failure = capsysbinary.readouterr()
+            assert not failure.out and SECRET not in failure.err
+            assert f"line {line}: ".encode() + field in failure.err
+            assert b"2 distinct identifiers" in failure.err
+            assert b"entire capture" in failure.err
+            assert list(tmp_path.iterdir()) == [source]
