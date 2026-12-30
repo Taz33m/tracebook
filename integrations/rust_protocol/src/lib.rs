@@ -9,7 +9,7 @@ mod server;
 
 pub use identity::SourceIdentity;
 pub use quantity::QuantityEncoding;
-pub use server::{EngineAdapter, EngineIdentity, run};
+pub use server::{EngineAdapter, EngineIdentity, run, run_with_source};
 
 pub const PROTOCOL_NAME: &str = "tracebook.conformance";
 pub const PROTOCOL_VERSION: u64 = 1;
@@ -109,12 +109,12 @@ const fn default_owner() -> i64 {
 }
 
 #[derive(Debug, Serialize)]
-pub struct ReadyFrame {
+pub struct ReadyFrame<Metadata = EngineMetadata> {
     #[serde(rename = "type")]
     pub kind: &'static str,
     pub protocol: &'static str,
     pub protocol_version: u64,
-    pub engine: EngineMetadata,
+    pub engine: Metadata,
 }
 
 #[derive(Debug, Serialize)]
