@@ -19,6 +19,16 @@ Install with `python -m pip install .` in a fresh environment. Run
 [translate a recorded stream of incoming orders](recording.md).
 Both paths require the current checkout.
 
+| Task | Command |
+| --- | --- |
+| Create a new adapter | `tracebook scaffold LANGUAGE DIR` with `python`, `go`, `rust`, `java`, `node` or `cpp` |
+| Check one translation | `tracebook doctor DIR --only limit --candidate ./adapter` |
+| Run all [21 checks](starter-coverage.md) | `tracebook doctor DIR --extended --candidate ./adapter` |
+| Start from [client-assigned IDs](recording-identifiers.md) | `tracebook record check commands.csv --input-format csv --mapping reviewed.json` |
+
+Run from the directory where the candidate command works. Put doctor
+options before `--candidate`. The remaining arguments go to the adapter.
+
 ## Setup
 
 If this environment already contains `tracebook-sim` 0.5.x, remove that

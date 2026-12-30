@@ -7,6 +7,31 @@ The narrower PythonMatchingEngine comparison remains in
 For a pull-request gate, copy
 [`examples/github-actions/conformance.yml`](examples/github-actions/conformance.yml).
 
+## Try the adapters in this checkout
+
+Use a fresh Python 3.10–3.13 environment at the repository root. The new
+`tracebook` commands come from the checkout. The published 0.8.0 install
+below predates them.
+
+```sh
+python -m pip install .
+tracebook scaffold python my-engine
+tracebook doctor my-engine --only limit --candidate python my-engine/engine.py
+```
+
+The last command exits **2** with `engine.py: implement submit`. The first
+input is a bid for four units at 100. The engine needs to accept it and
+report the resting order. Run the same input against the protocol example.
+
+```sh
+tracebook doctor my-engine --only limit --candidate python examples/conformance_adapter.py
+```
+
+This prints `1/1 starter checks passed`. The example uses the reference
+engine, so it only verifies the handoff. Edit `my-engine/engine.py` to
+connect your engine and rerun the first check. Choose a [different language](docs/adapters.md)
+or [start with two book exports](docs/snapshots.md) if that is easier.
+
 ## Setup
 
 Use Python 3.10 through 3.13.
