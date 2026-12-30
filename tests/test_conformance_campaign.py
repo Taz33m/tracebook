@@ -735,7 +735,9 @@ def test_campaign_is_wired_into_docs_and_ci():
     assert "tracebook-conformance reproduce" in readme
     assert "Generator version 2 specifies SplitMix64" in conformance_docs
     assert "fifo-partial-fill-v1" in conformance_docs
-    assert "tracebook-conformance campaign" in ci_workflow
+    assert "run: just wheel-smoke" in ci_workflow
+    assert "bash tools/smoke_wheel_pair.sh" in (ROOT / "justfile").read_text()
+    assert "tracebook-conformance campaign" in (ROOT / "tools/smoke_wheel_pair.sh").read_text()
     assert "--profile fifo-limit-v1" in external_workflow
     assert "--events-per-trace 50" in external_workflow
 
