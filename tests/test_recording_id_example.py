@@ -38,3 +38,35 @@ def test_uuid_references_across_markets_and_reuse_after_clear():
     assert set(partial.active_order_ids["BBB"]) == {1}
     replay = replay_market_events(events)
     assert replay.applied_events == 10 and not any(replay.active_order_ids.values())
+
+
+def test_single_reviewed_mapping_handles_padded_csv_and_jsonl_command_lifecycles():
+    from io import BytesIO
+
+    data = (EXAMPLE / "commands.csv").read_bytes()
+    mapping = json.loads(RULES.read_bytes())
+    expected = load_market_events(EXPECTED)
+    report = check_recording(EXAMPLE / "commands.jsonl", mapping, expected=expected)
+    for kind, rows in (("csv", data), ("csv-semicolon", data.replace(b",", b";"))):
+        assert (
+            check_recording(BytesIO(rows), mapping, input_format=kind, expected=expected) == report
+        )
+        events = translate_recording(BytesIO(rows), mapping, input_format=kind)
+        assert b"".join(map(canonical_event_jsonl_line, events)) == EXPECTED.read_bytes()
+
+
+def test_quoted_csv_names_keep_separators_escape_sequences_and_numeric_text_distinct():
+    from io import BytesIO
+
+    mapping = json.loads(RULES.read_bytes())
+    commands = (
+        "action,market,clientOrderId,participantId,side,price,qty,target,removed,remaining\r\n"
+        'ADD,X,"desk,1","acct""a",BUY,100,1,,,\r\n'
+        'ADD,X,"1E+3","acct,a",BUY,100,1,,,\r\n'
+        'ADD,X,1000,"acct""a",BUY,100,1,,,\r\n'
+        'DELETE,X,,,,,,"desk,1",,\r\n'
+        "DELETE,X,,,,,,1E+3,,\r\n"
+    )
+    source = BytesIO(commands.encode("utf-8-sig"))
+    events = list(translate_recording(source, mapping, input_format="csv"))
+    assert [(e.order_id, e.owner) for e in events] == [(1, 1), (2, 2), (3, 1), (1, -1), (2, -1)]

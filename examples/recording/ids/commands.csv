@@ -1,0 +1,11 @@
+action,market,clientOrderId,participantId,side,price,qty,target,removed,remaining
+ADD,AAA,c019b003-4c6d-4dcc-9800-6d3e3fdf1edf,Desk-A,BUY,100,5,,,
+ADD,BBB,c019b003-4c6d-4dcc-9800-6d3e3fdf1edf,Desk-B,SELL,50,2,,,
+ADD,AAA,0007,Desk-A,BUY,100,3,,,
+SHRINK,AAA,,,,,,c019b003-4c6d-4dcc-9800-6d3e3fdf1edf,2,
+AMEND,AAA,,,,,,0007,,4
+ADD,AAA,7,Desk-B,SELL,100,5,,,
+DELETE,BBB,,,,,,c019b003-4c6d-4dcc-9800-6d3e3fdf1edf,,
+RESET,AAA,,,,,,,,
+ADD,AAA,0007,,BUY,101,1,,,
+DELETE,AAA,,,,,,0007,,
