@@ -75,3 +75,19 @@ def test_partial_fill_control_does_not_mistake_an_earlier_reduction_for_a_fill()
     assert run_conformance((buy, peer, reduce, reduce), candidate).conformant
     report = run_conformance((buy, peer, sell), candidate)
     assert report.conformant
+
+
+def test_stale_id_control_refuses_reuse_without_changing_the_underlying_book():
+    events = next(c.events for c in cases(extended=True) if c.name == "duplicate-reuse")
+    adapter = Control(ConformanceConfig(), ReferenceEngineAdapter, "retired-id-blocked")
+    try:
+        for index, event in enumerate(events[:-1], 1):
+            adapter.apply(event, index)
+        before = adapter.engine.snapshot()
+        assert before.order_count == 0
+        observed = adapter.apply(events[-1], len(events))
+        assert observed.outcome.reason == "DUPLICATE_ORDER_ID"
+        assert adapter.engine.snapshot() == adapter.snapshot() == before
+        assert observed.state_hash == before.digest()
+    finally:
+        adapter.close()

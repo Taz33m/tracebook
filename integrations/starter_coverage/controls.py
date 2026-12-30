@@ -124,7 +124,7 @@ class Control(Binding):
     def close(self) -> None:
         self.engine.close()
 
-    def _translate(self, event: MarketEvent) -> tuple[MarketEvent, Outcome | None]:
+    def _translate(self, event: MarketEvent) -> tuple[MarketEvent, Outcome | None] | Result:
         live = {(b.symbol, o.order_id): o for b in self.native.books for o in (*b.bids, *b.asks)}
         fault = self.fault
         if event.order_id is None:
@@ -136,7 +136,7 @@ class Control(Binding):
                     if order_id == event.order_id:
                         return replace(event, symbol=symbol), None
             if fault == "retired-id-blocked" and key in self.submitted and key not in live:
-                return event, Outcome("rejected", "DUPLICATE_ORDER_ID")
+                return Result(Outcome("rejected", "DUPLICATE_ORDER_ID"))
         if key in live:
             left = Decimal(live[key].remaining_quantity)
             submitted = self.submitted[key]
@@ -164,9 +164,12 @@ class Control(Binding):
         return _request(fault, event), None
 
     def _execute(self, event: MarketEvent) -> Result:
-        self.index += 1
         self.last = event
-        command, override = self._translate(event)
+        translated = self._translate(event)
+        if isinstance(translated, Result):
+            return translated
+        command, override = translated
+        self.index += 1
         observation = self.engine.apply(command, self.index)
         self.native = self.engine.snapshot()
         if (
