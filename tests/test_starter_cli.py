@@ -7,6 +7,7 @@ from tracebook.scaffold.checks import fixtures
 @pytest.mark.parametrize(
     "language,path",
     [
+        ("node", "engine.mjs"),
         ("cpp", "engine.hpp"),
         ("java", "Engine.java"),
         ("go", "engine.go"),

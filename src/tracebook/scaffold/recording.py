@@ -62,6 +62,7 @@ def annotate(
     code = files[filename].decode("utf-8")
     for hook, indices in groups.items():
         anchor = {
+            "node": f"  {hook}(",
             "java": f"    public Reply {hook}(",
             "cpp": f"    Reply {hook}(",
             "go": f"\t\t{hook.title()}:",
@@ -69,6 +70,7 @@ def annotate(
             "python": f"    def {hook}(",
         }[language]
         prefix = {
+            "node": "  //",
             "java": "    //",
             "cpp": "    //",
             "go": "\t\t//",

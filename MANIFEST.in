@@ -31,6 +31,8 @@ include integrations/regression_pairs/revisions.txt
 include integrations/regression_pairs/results.csv
 recursive-include integrations/scaffold_cpp *.hpp *.cpp
 recursive-include integrations/scaffold_java *.java
+recursive-include integrations/scaffold_node *.mjs
+recursive-include src/tracebook/scaffold/node/project *.mjs *.d.ts *.md
 recursive-include src/tracebook/scaffold/java/project *.java *.py.in *.txt *.md
 recursive-include src/tracebook/scaffold/cpp/project *.hpp *.cpp *.py.in *.txt *.md
 recursive-include integrations/scaffold_go *.go go.mod go.sum
