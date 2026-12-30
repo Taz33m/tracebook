@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import List, Optional
 
 from ..recording import cli as recording_cli
-from ..scaffold import doctor
+from ..scaffold import doctor, cli as scaffold_cli
 from ..snapshots import reference as snapshot_reference
 from ..snapshots import cli as snapshot_cli
 from .._paths import paths_overlap
@@ -113,6 +113,7 @@ def _build_parser(prog: str = "tracebook-conformance") -> argparse.ArgumentParse
         "--json", action="store_true", help="Emit structured per-operation diagnostics."
     )
     _add_candidate_arguments(check)
+    scaffold_cli.register(commands)
     recording_cli.add_commands(commands)
     snapshot_cli.register(commands)
     _add_config_arguments(snapshot_reference.register(commands))
@@ -426,6 +427,8 @@ def main(argv: Optional[List[str]] = None, *, prog: str = "tracebook-conformance
     parser = _build_parser(prog)
     args = parser.parse_args(argv)
     try:
+        if args.command == "scaffold":
+            return scaffold_cli.run(args)
         if args.command == "record":
             return recording_cli.run(args)
         if args.command == "doctor":
