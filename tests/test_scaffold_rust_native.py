@@ -76,3 +76,21 @@ def test_unsupported_config_fails_before_ready(binary, config):
     (error,) = session(binary, dict(HELLO, config=config))
     assert error["code"] == "PROTOCOL_ERROR"
     assert next(iter(config)) in error["message"]
+
+
+@pytest.mark.parametrize(
+    "fields,problem",
+    [
+        ({"op": "new", "order_type": "MARKET"}, "MARKET"),
+        ({"op": "new"}, "side"),
+        ({"op": "cancel", "order_id": 2**64}, "order_id"),
+        ({"op": "reduce", "quantity": 1e-13}, "quantity"),
+        ({"op": "replace"}, "price or quantity"),
+        ({"op": "bogus"}, "operation"),
+    ],
+)
+def test_bad_commands_stop_before_submission(binary, fields, problem):
+    event = {"symbol": "XYZ", "order_id": 1, **fields}
+    _, error = session(binary, HELLO, {"type": "event", "index": 1, "event": event})
+    assert error["code"] == "ADAPTER_ERROR"
+    assert problem in error["message"]
