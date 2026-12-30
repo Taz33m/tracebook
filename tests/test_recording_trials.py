@@ -157,3 +157,42 @@ def test_reference_counts_and_digests_are_complete_for_both_pinned_inputs():
             assert len(bytes.fromhex(pin[key].removeprefix("sha256:"))) == 32
             with pytest.raises(ValueError, match=key):
                 compare_evidence(pin, {**pin, key: "changed"})
+
+
+def test_trial_accepts_a_matching_miniature_and_rejects_wrong_fill_order():
+    from tracebook.conformance.model import trace_sha256
+    from tracebook.events import MarketEvent
+    from integrations.recording_trials.evidence import Fill, fill_digest
+    from integrations.recording_trials.trial import evaluate
+
+    session = SESSIONS[0]
+    data = (
+        b"ordtype;uid;is_buy;qty;price;timestamp\n"
+        b"new;1;True;5;1.1256;2019-05-23 00:00:00.000000001\n"
+        b"modif;1;;1;;2019-05-23 00:00:00.000000002\n"
+        b"new;2;False;3;1.1256;2019-05-23 00:00:00.000000003\n"
+        b"cancel;1;;1;;2019-05-23 00:00:00.000000004\n"
+    )
+    events = [
+        MarketEvent("new", "ANA", 1, "BUY", price=1.1256, quantity=5, timestamp_ns=1),
+        MarketEvent("reduce", "ANA", 1, quantity=1, timestamp_ns=2),
+        MarketEvent("new", "ANA", 2, "SELL", price=1.1256, quantity=3, timestamp_ns=3),
+        MarketEvent("cancel", "ANA", 1, timestamp_ns=4),
+    ]
+    expected = {
+        "commands": 4,
+        "operations": {"new": 2, "reduce": 1, "cancel": 1},
+        "trace_sha256": trace_sha256(events),
+        "fills": 1,
+        "fills_sha256": fill_digest([Fill(3, 1, 2, 1.1256, 3.0)]),
+        "active": 0,
+    }
+    assert evaluate(session, data, expected) == expected
+    with pytest.raises(ValueError, match="fills_sha256"):
+        evaluate(
+            session, data, dict(expected, fills_sha256=fill_digest([Fill(3, 2, 1, 1.1256, 3.0)]))
+        )
+    with pytest.raises(ValueError, match="trace_sha256"):
+        evaluate(session, data.replace(b"modif;1;;1", b"modif;1;;2"), expected)
+    with pytest.raises(ValueError, match="vocabulary"):
+        evaluate(session, data.replace(b"modif", b"amend"), expected)
