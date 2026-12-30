@@ -35,12 +35,35 @@ def table(name: str, rows: str) -> str:
     )
 
 
+def queue_changes(queue: dict) -> str:
+    rows = []
+    for key, label, left in (
+        ("missing", "Missing order", True),
+        ("unexpected", "Extra order", False),
+    ):
+        for order in queue[key]:
+            rows.append(pair(label, order if left else "—", "—" if left else order))
+    if moved := queue["first_shared_priority_change"]:
+        rows.append(
+            pair(f"Shared position {moved['position']}", moved["expected"], moved["actual"])
+        )
+    for resized in queue["resized"]:
+        rows.append(
+            pair(f"Order {resized['order_id']}", resized["expected"], resized["actual"], delta=True)
+        )
+    for owner in queue["reassigned"]:
+        rows.append(pair(f"Owner of {owner['order_id']}", owner["expected"], owner["actual"]))
+    return "".join(rows)
+
+
 def level(change: dict) -> str:
     name = f"{change['symbol']} · {change['side'].upper()} @ {change['price']}"
     left, right = change["expected"], change["actual"]
     rows = pair("Remaining", left["quantity"], right["quantity"], delta=True)
     if "orders" in left:
         rows += pair("Order count", str(left["orders"]), str(right["orders"]))
+    if queue := change.get("queue"):
+        rows += queue_changes(queue)
     return table(name, rows)
 
 

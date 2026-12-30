@@ -27,3 +27,20 @@ def test_empty_market_inventory_and_tags_are_text():
     assert "<ask>" not in markup and "<only>" not in markup
     assert "X &amp; &lt;ask&gt; · ASK @ 100" in markup and "Order count" in markup
     assert "EMPTY" in markup and "&lt;only&gt;" in markup
+
+
+def test_queue_differences_survive_equal_order_counts_and_equal_depth():
+    def book(*entries):
+        return collect(
+            row("TEST", "ask", 100, q, "row", order_id=i, owner=owner) for i, q, owner in entries
+        )
+
+    left = book(("11", 2, "old"), ("12", 3, "same"), ("<13>", 5, "same"))
+    right = book(("12", 4, "same"), ("11", 1, "new&"), ("77", 5, "same"))
+    details = levels(compare(left, right))
+    assert "Shared position 1</th><td>11</td><td>12" in details
+    assert "Owner of 11</th><td>old</td><td>new&amp;" in details
+    assert "Order 12" in details and ">+1<" in details and ">-1<" in details
+    assert "Missing order</th><td>&lt;13&gt;" in details
+    assert "Extra order</th><td>—</td><td>77" in details
+    assert levels(compare(left, right, depth_only=True)) == ""
