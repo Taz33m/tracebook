@@ -59,6 +59,8 @@ def compile_adapter(run: Path, checkouts: Path) -> Path:
 
     args.extend(
         [
+            # The trial verified the checkout revision before staging this source-only copy.
+            "--declared-revision",
             "--pin-sources",
             str((run / "candidate").resolve()),
             "com.coralblocks.coralme.OrderBook",
