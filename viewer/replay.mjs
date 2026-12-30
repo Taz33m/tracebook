@@ -233,6 +233,19 @@ export function validate(d) {
                 ["protocol", "book_state"].includes(f.category),
                 "failure.category",
             );
+        if ("values" in f)
+            requireField(
+                f.category === "book_state" &&
+                    Array.isArray(f.values) &&
+                    f.values.length === 2 &&
+                    f.values.every((x) => typeof x === "string"),
+                "failure.values",
+            );
+        if ("kind" in f)
+            requireField(
+                f.category === "protocol" && text(f.kind),
+                "failure.kind",
+            );
         requireField(text(f.path) && f.path.startsWith("$"), "failure.path");
         requireField(
             ["outcome", "trades", "book_state", "protocol"].includes(

@@ -55,3 +55,33 @@ def test_reordering_requires_identical_fills_including_multiplicity():
     last = steps[-1]
     duplicate = replace(last.candidate, trades=last.candidate.trades[:1] * 2)
     assert not render_window(report, [last._replace(candidate=duplicate)])["frames"][0]["reordered"]
+
+
+def test_window_localizes_exact_snapshot_identifiers_without_dumping_the_book():
+    class ChangedId(ReferenceEngineAdapter):
+        def snapshot(self):
+            state = super().snapshot()
+            book = state.books[0]
+            changed = replace(book.bids[0], order_id=book.bids[0].order_id + 1)
+            return replace(state, books=(replace(book, bids=(changed,)),))
+
+    order_id = 2**53 + 1
+    order = MarketEvent.from_mapping(
+        dict(op="new", symbol="X", side="BUY", order_id=order_id, price=4, quantity=1)
+    )
+    steps = []
+    report = run_conformance([order], ChangedId, on_step=steps.append)
+    failure = render_window(report, steps)["failure"]
+    assert failure["path"] == "$.state.books[0].bids[0].order_id"
+    assert failure["values"] == [str(order_id), str(order_id + 1)]
+
+
+def test_window_identifies_adapter_shutdown_without_disclosing_exception_text():
+    class Broken(ReferenceEngineAdapter):
+        def close(self):
+            raise RuntimeError("private adapter path")
+
+    report = run_conformance([], Broken)
+    data = render_window(report, [])
+    assert data["failure"]["kind"] == "adapter_close_error"
+    assert "private adapter path" not in json.dumps(data)
