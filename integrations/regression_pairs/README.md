@@ -110,3 +110,51 @@ The CSV identifies the fixing commit by its first 12 hex digits. Blank
 reduction fields mean that the input did not separate the builds. The
 harness aborts on adapter errors, revision mismatches, failed replays or
 a deletion that still separates the builds with the original category.
+
+## When both builds fail
+
+[Six events](changed-go.jsonl) · [Workload](transitions.py) · [All four comparisons](transitions.json)
+
+In the Go pair, one account offers five units at 99 and four at 100.
+Another account offers nine at 100, ahead of that second order. The first
+account then buys three at 100 under `CANCEL_RESTING`.
+
+Under Tracebook’s pro-rata rules, both of the buyer’s own asks are
+removed before the allocation at 100. The trade takes three of the nine
+units from the other account, leaving one ask for six units. The older
+build reports zero trades where the reference reports one. The later
+build reports the trade and ends with two asks. Both fail at the same
+event. A pass count misses the change. These are differences relative
+to Tracebook's contract, not claims about intended venue policy.
+
+From a checkout with the tools above, build once and replay the case.
+
+```sh
+work=$(mktemp -d)
+integrations/regression_pairs/build.sh "$work/engines"
+just changed-example "$work/engines" "$work/go"
+```
+
+The recipe checks both version pins, runs each build twice, and rebuilds
+the saved directory independently. It expects the comparison to exit 1.
+The four-event reduction removes a buy and its cancellation. Open the
+two JSON captures under `go/case-0001/reduced/` in the replay viewer.
+
+### How often did the first failure change?
+
+| Pair by fixing revision | Both pass | Fixed | Same first failure | Changed failure | New failure |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Go ce1d453c | 24 | 128 | 36 | 4 | 0 |
+| Rust 25a2ce7f | 426 | 69 | 81 | 0 | 0 |
+| Rust f5ea5ee2 | 495 | 27 | 54 | 0 | 0 |
+| Rust 7b45d670 | 522 | 0 | 54 | 0 | 0 |
+| Total | 1,467 | 224 | 225 | 4 | 0 |
+
+The 192 synthetic combinations vary four ownership patterns, three price
+layouts, eight buy quantities and two self-trade policies. Go uses only
+limit orders. Each Rust pair also runs IOC and FOK, for 576 cases per
+pair. All 1,920 cases completed. The hashes cover the ordered inputs,
+configurations, outcomes and first observed symptoms. These related
+cases are not independent defect counts. Later differences behind an
+earlier failure remain unknown. `just regressions-check "$work/engines"`
+compares the complete results and checks both historical reproducers.

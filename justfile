@@ -62,7 +62,7 @@ check-packages:
     just packages "$tmp/dist"
     just wheel-smoke "$tmp/dist"
 
-# Rebuild eight pinned adapters and check all 60 historical scenarios.
+# Rebuild eight pinned adapters, the 60 historical cases and 1,920 revision comparisons.
 regressions:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -87,7 +87,10 @@ regressions-check engines:
     just investigate "$d/masked.jsonl" "$candidate" "$control" "$tmp/review" --self-trade-policy CANCEL_RESTING
     cmp "$d/reduced.jsonl" "$tmp/review/reduced.jsonl"
     diff -u "$d/proof.json" "$tmp/review/proof.json"
-    echo "Historical comparisons, deletion checks and full reduction report agree."
+    python "$d/transitions.py" "$1" > "$tmp/transitions.json"
+    diff -u "$d/transitions.json" "$tmp/transitions.json"
+    just changed-example "$1" "$tmp/changed"
+    echo "60 historical cases (36 reduced), 1,920 revision comparisons and both reproducers agree."
 
 # Run pure replay invariants, then exercise the real page in a browser.
 viewer: viewer-model
@@ -105,3 +108,25 @@ investigate trace candidate control destination *options:
     trace=$1 candidate=$2 control=$3 destination=$4
     shift 4
     tracebook-conformance investigate "$trace" --candidate-cmd "$candidate" --control-cmd "$control" --output-dir "$destination" "$@"
+
+# Reproduce and verify an actual change in symptoms on two pinned Go builds.
+[positional-arguments]
+changed-example engines destination:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    d=integrations/regression_pairs
+    read -r family repo before after < "$d/revisions.txt"
+    baseline=$(python -c 'import shlex,sys;print(shlex.quote(sys.argv[1]))' "$1/$before")
+    candidate=$(python -c 'import shlex,sys;print(shlex.quote(sys.argv[1]))' "$1/$after")
+    for option in --output-dir --verify; do
+        code=0
+        tracebook-conformance compare "$d/changed-go.jsonl" --algorithm pro_rata \
+            --self-trade-policy CANCEL_RESTING --baseline-cmd "$baseline" --candidate-cmd "$candidate" \
+            --baseline-version "$before" --candidate-version "$after" --repeat 2 --reduce-trials 50 \
+            "$option" "$2" > /dev/null || code=$?
+        if [[ $code != 1 ]]; then
+            echo "Expected the Go change to exit 1, got $code" >&2
+            exit 1
+        fi
+    done
+    python "$d/check_changed.py" "$2"
