@@ -3,5 +3,6 @@
 from ._input import RecordingError
 from ._inspect import propose_mapping
 from ._mapping import validate_mapping
+from ._translate import translate_recording
 
-__all__ = ["RecordingError", "propose_mapping", "validate_mapping"]
+__all__ = ["RecordingError", "propose_mapping", "translate_recording", "validate_mapping"]
