@@ -8,6 +8,7 @@ import json
 from decimal import Decimal, InvalidOperation
 from typing import Iterator, NoReturn
 
+from .columns import project
 from .model import Row, Snapshot, collect, row, label
 
 
@@ -72,10 +73,15 @@ def _sides(book: object, path: str) -> Iterator[Row]:
                 raise ValueError(f"{loc}: expected [price, quantity] or an order")
 
 
-def parse_json(text: str) -> Snapshot:
+def parse_json(text: str, mapping: dict[str, str] | None = None) -> Snapshot:
     data = decode(text)
     if isinstance(data, list):
-        return collect(_order(item, f"$[{idx}]") for idx, item in enumerate(data))
+        return collect(
+            _order(project(item, mapping, f"$[{idx}]"), f"$[{idx}]")
+            for idx, item in enumerate(data)
+        )
+    if mapping:
+        raise ValueError("column mapping requires a flat JSON row array or CSV")
     books = [data]
     if isinstance(data, dict) and "books" in data:
         if "bids" in data or "asks" in data or not isinstance(data["books"], list):
@@ -97,14 +103,15 @@ def parse_json(text: str) -> Snapshot:
     return collect(entries(), symbols)
 
 
-def parse_csv(text: str) -> Snapshot:
+def parse_csv(text: str, mapping: dict[str, str] | None = None) -> Snapshot:
     reader = csv.reader(io.StringIO(text, newline=""), strict=True)
     try:
         header = next(reader, [])
         if not header or len(set(header)) != len(header) or not all(h.strip() for h in header):
             raise ValueError("expected unique CSV column names")
-        missing = {"symbol", "side", "price"} - set(header)
-        if missing or not {"quantity", "remaining_quantity"}.intersection(header):
+        fields = project(dict.fromkeys(header), mapping, "CSV header")
+        missing = {"symbol", "side", "price"} - set(fields)
+        if missing or not {"quantity", "remaining_quantity"}.intersection(fields):
             raise ValueError("CSV requires symbol, side, price, quantity or remaining_quantity")
 
         def entries() -> Iterator[Row]:
@@ -114,7 +121,7 @@ def parse_csv(text: str) -> Snapshot:
                 loc = f"line {reader.line_num}"
                 if len(fields) != len(header):
                     raise ValueError(f"{loc}: expected {len(header)} fields, got {len(fields)}")
-                yield _order(dict(zip(header, fields)), loc)
+                yield _order(project(dict(zip(header, fields)), mapping, loc), loc)
 
         return collect(entries())
     except csv.Error as exc:

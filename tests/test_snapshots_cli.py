@@ -38,3 +38,26 @@ def test_local_csv_to_json_and_bom(tmp_path, capsys):
         a.write_text(text)
         assert main(["diff", str(a), str(b)]) == 2
         assert "old.CSV" in capsys.readouterr().err
+
+
+def test_independent_column_maps_and_exact_remaining_quantity(tmp_path, capsys):
+    left, right = tmp_path / "left.csv", tmp_path / "right.json"
+    mapping = tmp_path / "map.json"
+    left.write_text("pair,side,px,qty,id\nX,bid,3,5,9\n")
+    right.write_text(
+        '[{"symbol":"X","side":"buy","price":3,"remaining_quantity":5,'
+        '"quantity":95,"order_id":9}]'
+    )
+    mapping.write_text('{"symbol":"pair","price":"px","quantity":"qty","order_id":"id"}')
+    args = ["diff", str(left), str(right), "--expected-map", str(mapping)]
+    assert main(args) == 0
+    capsys.readouterr()
+    for bad in (
+        '{"symbol":"pair","quantity":"unknown"}',
+        '{"price":"quantity"}',
+        '{"size":"quantity"}',
+        '{"symbol":"pair","price":"px","order_id":"oid"}',
+    ):
+        mapping.write_text(bad)
+        assert main(args) == 2
+        assert capsys.readouterr().err

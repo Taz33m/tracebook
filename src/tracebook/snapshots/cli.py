@@ -6,6 +6,8 @@ import argparse
 import json
 from pathlib import Path
 
+from .columns import columns
+from .read import decode
 from .compare import compare
 from .model import Snapshot
 from .read import parse_json, parse_csv
@@ -15,6 +17,13 @@ def register(commands) -> None:
     parser = commands.add_parser("diff", help="Compare two order book exports without an adapter.")
     parser.add_argument("expected", type=Path)
     parser.add_argument("actual", type=Path)
+    for name in ("expected", "actual"):
+        parser.add_argument(
+            f"--{name}-map",
+            type=Path,
+            metavar="JSON",
+            help=f"Map canonical fields to {name} export columns.",
+        )
     parser.add_argument(
         "--depth-only", action="store_true", help="Compare only price-level totals."
     )
@@ -23,10 +32,11 @@ def register(commands) -> None:
     )
 
 
-def read(path: Path) -> Snapshot:
+def read(path: Path, mapping: Path | None = None) -> Snapshot:
     try:
         parser = parse_csv if path.suffix.lower() == ".csv" else parse_json
-        return parser(path.read_bytes().decode("utf-8-sig"))
+        fields = columns(decode(mapping.read_text(encoding="utf-8-sig"))) if mapping else None
+        return parser(path.read_bytes().decode("utf-8-sig"), fields)
     except ValueError as exc:
         raise ValueError(f"{path}: {exc}") from exc
 
@@ -63,6 +73,10 @@ def describe(report: dict) -> str:
 
 
 def run(args: argparse.Namespace) -> int:
-    report = compare(read(args.expected), read(args.actual), depth_only=args.depth_only)
+    report = compare(
+        read(args.expected, args.expected_map),
+        read(args.actual, args.actual_map),
+        depth_only=args.depth_only,
+    )
     print(json.dumps(report, indent=2) if args.json else describe(report))
     return int(not report["matches"])

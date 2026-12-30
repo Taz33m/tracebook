@@ -1,0 +1,39 @@
+"""Declarative projection of flat exports, without changing the source."""
+
+from __future__ import annotations
+
+from .model import label
+
+FIELDS = {"symbol", "side", "price", "quantity", "order_id"}
+
+
+def columns(value: object) -> dict[str, str]:
+    if not isinstance(value, dict) or not value:
+        raise ValueError("expected a nonempty JSON column mapping")
+    unknown = set(value) - FIELDS
+    if unknown:
+        raise ValueError(f"unknown column mapping {sorted(unknown)!r}")
+    names = {k: label(v, k) for k, v in value.items()}
+    targets = [names.get(k, k) for k in FIELDS]
+    if len(set(targets)) != len(targets):
+        raise ValueError("a source column cannot represent two fields")
+    return names
+
+
+def project(record: object, mapping: dict[str, str] | None, loc: str) -> dict:
+    if not isinstance(record, dict):
+        raise ValueError(f"{loc}: expected a row object")
+    if mapping is None:
+        return record
+    output = {}
+    for field in sorted(FIELDS):
+        column = mapping.get(field, field)
+        if field == "quantity" and field not in mapping and "remaining_quantity" in record:
+            column = "remaining_quantity"
+            if column in mapping.values():
+                raise ValueError(f"{loc}: remaining_quantity mapped twice")
+        if column in record:
+            output[field] = record[column]
+        elif field != "order_id" or field in mapping:
+            raise ValueError(f"{loc}: missing source column {column!r} for {field}")
+    return output
