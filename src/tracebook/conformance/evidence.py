@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import stat
+import tempfile
 from copy import deepcopy
 from functools import lru_cache
 from pathlib import Path
@@ -757,6 +758,15 @@ def _verify_loaded_plan(plan_path: Path, plan: dict, expected_revision: Optional
     return {**unsigned, "manifest_id": _content_id(unsigned)}
 
 
+def _publish_evidence_file(destination: Path, data: bytes) -> None:
+    """Publish a complete file without replacing a concurrent writer."""
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".tracebook-", dir=destination.parent) as staging:
+        staged = Path(staging) / "report"
+        staged.write_bytes(data)
+        os.link(staged, destination)
+
+
 def write_evidence_manifest(
     plan_path: str | Path,
     output: Optional[str | Path] = None,
@@ -784,9 +794,7 @@ def write_evidence_manifest(
         raise ConformanceError("evidence manifest must not overwrite the evidence plan")
     manifest = _verify_loaded_plan(resolved_plan, plan, expected_revision)
     try:
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        with destination.open("xb") as handle:
-            handle.write(_json_bytes(manifest))
+        _publish_evidence_file(destination, _json_bytes(manifest))
     except FileExistsError as exc:
         raise ConformanceError(f"evidence manifest already exists: {destination}") from exc
     except OSError as exc:
