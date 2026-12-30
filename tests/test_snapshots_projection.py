@@ -57,3 +57,19 @@ def test_nested_level_mapping_selects_only_visible_depth():
 def test_nested_fields_must_be_applicable_and_cannot_override_the_book(row, fields, reason):
     with pytest.raises(ValueError, match=reason):
         parse_json('{"symbol":"X","bids":[' + row + '],"asks":[]}', fields)
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        '{"symbol":"X","books":[]}',
+        '{"symbol":"X","bids":[],"asks":[],"orders":[{"price":1,"quantity":2}]}',
+        '{"symbol":"X","bids":[],"asks":[],"Orders":[]}',
+        '{"books":[{"symbol":"X","bids":[],"asks":[],"books":[]}]}',
+        '[{"symbol":"X","side":"bid","price":1,"quantity":2,"asks":[]}]',
+        '{"symbol":"X","bids":[{"price":1,"quantity":2,"orders":[]}],"asks":[]}',
+    ],
+)
+def test_mixed_representations_cannot_hide_a_second_book_or_queue(data):
+    with pytest.raises(ValueError):
+        parse_json(data)

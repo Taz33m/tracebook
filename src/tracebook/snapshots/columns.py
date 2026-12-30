@@ -45,7 +45,11 @@ def project(
         raise ValueError(f"{loc}: expected a row object")
     if nested and ("symbol" in record or "side" in record):
         raise ValueError(f"{loc}: nested orders inherit symbol and side from their book")
+    if {"bids", "asks", "books"}.intersection(record):
+        raise ValueError(f"{loc}: a price or order row cannot also contain a book")
     mapping = mapping or {}
+    if isinstance(record.get("orders"), list) and "quantity" not in mapping:
+        raise ValueError(f"{loc}: map the aggregate quantity explicitly to ignore nested orders")
     output = {}
     for field in sorted(FIELDS - {"symbol", "side"} if nested else FIELDS):
         column = mapping.get(field, field)
