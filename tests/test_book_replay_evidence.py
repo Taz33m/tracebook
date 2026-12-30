@@ -244,3 +244,64 @@ def test_audit_refuses_incomplete_or_changed_revisions():
         factories = iter((Faulty, replacement))
         with pytest.raises(BookReplayError, match=error):
             recheck_book_replay(saved, lambda c: next(factories)(c), audit_deletions=True)
+
+
+@pytest.mark.parametrize("control", [Reference, None])
+def test_extract_validated_campaign_as_standalone_replay_pair(tmp_path, capsys, control):
+    import hashlib
+
+    campaign = run_book_replay_campaign(
+        Faulty, traces=1, events_per_trace=40, control_factory=control
+    )
+    artifact, events, report = [tmp_path / name for name in ("campaign", "trace", "report")]
+    artifact.write_text(json.dumps(campaign.to_dict()))
+    assert (
+        main(["extract", str(artifact), "--output", str(report), "--events-output", str(events)])
+        == 0
+    )
+    assert (
+        hashlib.sha256(events.read_bytes()).hexdigest()
+        == campaign.failure.minimization.report.trace_hash
+    )
+    result = json.loads(report.read_text())
+    assert ("control_report" in result) == (control is not None)
+    capsys.readouterr()
+    assert main(["recheck", str(report), "--events", str(events), "--candidate-cmd", CONTROL]) == 0
+    assert json.loads(capsys.readouterr().out)["verdict"] == "resolved"
+
+
+def test_extract_refuses_output_aliases_and_bad_provenance_without_writes(tmp_path):
+    evidence = tmp_path / "campaign"
+    output = tmp_path / "out"
+    payload = run_book_replay_campaign(Faulty, traces=1, events_per_trace=20).to_dict()
+    evidence.write_text(json.dumps(payload))
+    for collision in (evidence, output):
+        assert (
+            main(
+                [
+                    "extract",
+                    str(evidence),
+                    "--output",
+                    str(collision),
+                    "--events-output",
+                    str(output),
+                ]
+            )
+            == 2
+        )
+    payload["failure"]["minimized_trace_sha256"] = "bad"
+    evidence.write_text(json.dumps(payload))
+    assert (
+        main(
+            [
+                "extract",
+                str(evidence),
+                "--output",
+                str(tmp_path / "report"),
+                "--events-output",
+                str(output),
+            ]
+        )
+        == 2
+    )
+    assert list(tmp_path.iterdir()) == [evidence]

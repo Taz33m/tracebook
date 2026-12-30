@@ -244,6 +244,20 @@ the embedded reduction, then replays the reduced trace. This checks the
 failure evidence only. Earlier traces and the unexamined suffix stay outside
 the recheck.
 
+To keep the regression as a standalone test case, extract the replay input
+and corresponding report offline. A paired input retains its control report.
+The new JSONL file uses the normalized bytes that produced the trace digest.
+
+```bash
+python -m tracebook.book_replay extract campaign.json \
+  --events-output regression.jsonl --output regression.json
+python -m tracebook.book_replay recheck regression.json \
+  --events regression.jsonl --candidate-cmd './new-mirror'
+```
+
+For a standalone minimization, add `--events original.jsonl` to the extract
+command. A successful export exits 0. It does not launch a candidate.
+
 ## Generated Campaigns And Reduction
 
 The v1 generator uses a specified SplitMix64 stream rather than Python's
