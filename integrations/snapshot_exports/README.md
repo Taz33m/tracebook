@@ -35,6 +35,7 @@ build the Rust engine nor validate a snapshot checksum.
 Point `crate` at that unpacked crate. From the repository root, run
 
 ```sh
+crate=/path/to/orderbook-rs-0.16.1
 d="$crate/src/orderbook/tests/fixtures"
 TRACEBOOK_ORDERBOOK_RS_FIXTURES="$d" python -m pytest -q tests/test_snapshots_levels.py
 maps=examples/snapshots/rust
