@@ -91,8 +91,10 @@ python test_engine.py Hooks.test_reduction_priority
 tracebook run qualification/reduced.jsonl --candidate python adapter.py
 ```
 
-Two fresh builds produced byte-identical qualification directories. On
-Tracebook 0.8.0 the failed qualification ID was
+Two fresh builds produced byte-identical qualification directories. The same
+files were observed on macOS with CPython 3.11.12 and 3.13.0 using Clang,
+and with CPython 3.12.10 using GCC 15. On Tracebook 0.8.0 the failed
+qualification ID was
 `sha256:eed8987ea285759202d66f7152c881afea2d5c936eaeaa3bd6cecd6a2bae7f1b`.
 
 ## Scope and source checks
@@ -103,7 +105,9 @@ This trial uses six decimal places for lots and rejects sizes above
 compares sizes using a signed `int`. Zero ticks would request a market order
 so the translation rejects them for this limit profile. Replacement uses
 validated cancel-and-new. It scans native queues by source ID on lookup.
-The trial measures observable matching behavior.
+The native decimal check submits three lots as `0.000003`, trades one
+and observes a remaining quantity of `0.000002`. A size of `2147.483648`
+exceeds the guard and stops the session with a translation error.
 
 The trial checks Git HEAD and hashes all 24 files under `src/`. The observed
 snapshot must match the independent Git export
