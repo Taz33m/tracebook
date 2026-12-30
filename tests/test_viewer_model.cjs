@@ -48,3 +48,47 @@ test("empty traces and rejected orders preserve legitimate boundary values", asy
         };
     validate(data);
 });
+
+test("only terminal differences can be reported and fill order counts duplicates", async () => {
+    const { validate, alignFills, difference } = await model;
+    const d = affected(),
+        f = d.frames.at(-1);
+    const [x, y] = f.reference.trades;
+    f.reference.trades = [x, x, y];
+    f.candidate.trades = [y, x, x];
+    validate(d);
+    assert.deepEqual(
+        alignFills(f.reference.trades, f.candidate.trades).ranks,
+        [1, 2, 0],
+    );
+    assert.equal(difference(f).path, d.failure.path);
+    assert.throws(() => validate({ ...d, failure: null }), /event 4/);
+    f.candidate.trades = [y, x, y];
+    assert.throws(() => validate(d), /reordered/);
+    f.reordered = false;
+    validate(d);
+    d.failure.path = "$.observation.trades";
+    assert.throws(() => validate(d), /failure.path/);
+    d.frames[1].candidate.resting_order_count++;
+    assert.throws(() => validate(d), /event 2/);
+});
+
+test("allow terminal adapter and snapshot errors even when observations agree", async () => {
+    const { validate } = await model;
+    const d = fixed();
+    d.failure = {
+        category: "protocol",
+        index: 4,
+        operational: true,
+        path: "$",
+    };
+    d.frames[0].candidate.outcome.message = "adapter-specific text";
+    validate(d);
+    d.frames.at(-1).candidate = null;
+    validate(d);
+    d.frames[0].candidate = null;
+    assert.throws(() => validate(d), /candidate/);
+    const mixed = affected();
+    mixed.failure.operational = true;
+    validate(mixed);
+});

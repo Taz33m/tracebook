@@ -1,4 +1,4 @@
-import { ReplayError, validate } from "./replay.mjs";
+import { ReplayError, validate, alignFills } from "./replay.mjs";
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, cls) => {
@@ -162,25 +162,8 @@ function show(i) {
         n = Math.max(a.length, b.length);
     const rows = el("div", null, "fills");
     chart.append(rows);
-    const match = (t) =>
-        JSON.stringify([
-            t.symbol,
-            t.buy_order_id,
-            t.sell_order_id,
-            t.price,
-            t.quantity,
-        ]);
-    // Match each occurrence exactly once. Equal executions can repeat.
-    const positions = new Map();
-    for (let j = b.length - 1; j >= 0; j--) {
-        const key = match(b[j]);
-        if (!positions.has(key)) positions.set(key, []);
-        positions.get(key).push(j);
-    }
-    const ranks = a.map((t) => positions.get(match(t))?.pop());
-    const paired = a.length === b.length && ranks.every((j) => j !== undefined);
+    const { ranks, paired, moved } = alignFills(a, b);
     const linked = paired && n === 2;
-    const moved = paired && ranks.some((k, j) => k !== j);
     for (let j = 0; j < Math.min(100, n); j++) {
         const row = el("div", null, "pair");
         const color = (k) => (linked ? (k ? "orange" : "green") : "");
