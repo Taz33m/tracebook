@@ -59,3 +59,36 @@ asserted. The test also compares the displayed depth in
 `snapshot_v4_resting_trailing_stop.json` and
 `snapshot_v5_0_14_0_pending_stops.json`. It makes no claim about pending
 stops, owner data, order priority or matching behavior.
+
+## Repeat the pro-rata series
+
+The [series capture](series/main.go) runs the pinned Go engine in pro-rata
+mode and wraps the unmodified output of `TakeSnapshot()` with an event
+index. It uses 0.01 price ticks, 0.000001 quantity lots, and a fixed clock.
+To print [all four checkpoints](../../examples/snapshots/series/fine.jsonl)
+from the repository root, run
+
+```sh
+(cd integrations/intrepid_orderbook &&
+  GOWORK=off GOTOOLCHAIN=local GOPROXY=off go run -mod=readonly ../snapshot_exports/series/main.go fine)
+```
+
+Use `coarse` for checkpoints 2 and 4. A second argument repeats the
+[four-order cycle](../../examples/snapshots/series/pro-rata.jsonl) with
+fresh client IDs, starting at 11. For example, `fine 256` emits 1,024
+checkpoints in one engine run. To verify both checked-in files byte for
+byte and run the longer comparison with Tracebook, use
+
+```sh
+TRACEBOOK_TEST_GO_NATIVE=1 python -m pytest -q tests/test_snapshots_series_native.py
+```
+
+| Capture | Pairs compared | Skipped event states | Differences | Last pair |
+| --- | ---: | ---: | ---: | --- |
+| Every event | 1,024 | 0 | 256 | Match |
+| Every second event | 512 | 512 | 0 | Match |
+
+The first difference occurs at event 3, and event 4 matches again.
+Each cycle ends with an empty book. These counts apply to this repeated
+workload and its sampling offset. Other workloads can expose differences
+at different checkpoints.
