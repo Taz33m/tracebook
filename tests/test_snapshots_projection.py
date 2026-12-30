@@ -147,3 +147,22 @@ def test_interpret_native_side_codes_only_from_an_explicit_vocabulary():
 def test_malformed_side_codes_rejected_even_for_empty_data(sides):
     with pytest.raises(ValueError, match="side"):
         parse_json("[]", {"side_values": sides})
+
+
+def test_requested_market_cannot_fill_in_a_missing_mapped_column_or_hide_conflicts():
+    mapping = {"symbol": "market"}
+    with pytest.raises(ValueError, match="missing source column"):
+        parse_csv("side,price,quantity\n", mapping, "X")
+    with pytest.raises(ValueError, match="missing source column"):
+        parse_json('[{"side":"buy","price":1,"quantity":1}]', mapping, "X")
+    with pytest.raises(ValueError, match="conflicting symbol"):
+        parse_csv("symbol,market,side,price,quantity\nY,X,buy,1,1", mapping, "X")
+    good = parse_csv("symbol,market,side,price,quantity\nX,X,buy,1,1", mapping, "X")
+    assert good.symbols == {"X"}
+
+
+def test_implicit_remaining_quantity_cannot_collide_with_another_column_on_empty_input():
+    with pytest.raises(ValueError, match="two fields"):
+        parse_json("[]", {"owner": "remaining_quantity"})
+    with pytest.raises(ValueError, match="two fields"):
+        parse_csv("symbol,side,price,qty", {"fields": {"quantity": "qty", "order_id": "qty"}})

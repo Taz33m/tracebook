@@ -97,11 +97,17 @@ def _sides(book: object, path: str, spec: Projection) -> Iterator[Row]:
 def _market(
     item: object, symbol: str | None, loc: str, mapping: dict[str, str] | None = None
 ) -> object:
-    if symbol is None or not isinstance(item, dict):
+    if not isinstance(item, dict):
         return item
     name = (mapping or {}).get("symbol", "symbol")
+    if mapping and "symbol" in mapping and name not in item:
+        raise ValueError(f"{loc}: missing source column {name!r} for symbol")
+    if "symbol" in item and item["symbol"] != item[name]:
+        raise ValueError(f"{loc}: conflicting symbol and {name!r}")
+    if symbol is None:
+        return item
     if name in item and item[name] != symbol:
-        raise ValueError(f"{loc}: symbol does not agree with --symbol {symbol!r}")
+        raise ValueError(f"{loc}: symbol does not agree with requested market {symbol!r}")
     return {**item, name: symbol}
 
 
@@ -189,8 +195,8 @@ def parse_csv(
         if not header or len(set(header)) != len(header) or not all(h.strip() for h in header):
             raise ValueError("expected unique CSV column names")
         header_fields = dict.fromkeys(header, "")
-        if symbol:
-            header_fields[(spec.fields or {}).get("symbol", "symbol")] = symbol
+        if symbol and "symbol" not in (spec.fields or {}):
+            header_fields["symbol"] = symbol
         project(header_fields, spec.fields, "CSV header")
 
         def entries() -> Iterator[Row]:
