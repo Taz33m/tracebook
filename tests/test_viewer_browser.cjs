@@ -147,6 +147,7 @@ test("drop opens one local capture and leaves the page intact for excess files",
     assert.ok(await page.isHidden("#drop"));
     await drag.evaluate((d) => {
         d.items.add(new File(["bad"], "extra.json"));
+        d.items.add(new File(["bad"], "third.json"));
     });
     await page.dispatchEvent("body", "drop", { dataTransfer: drag });
     assert.match(await page.innerText("#error"), /one replay/);
@@ -447,4 +448,45 @@ test("navigate truncated evidence, return to the failure and scroll JSON indepen
     await page.click("#fixed");
     assert.equal(await page.textContent("#window"), "Input events");
     assert.ok(await page.isHidden("#jump"));
+});
+
+const localFile = (data, name) => ({
+    name,
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(data)),
+});
+async function openComparison(page, a = affected(), b = fixed()) {
+    await page.setInputFiles("#file", [
+        localFile(a, "one.json"),
+        localFile(b, "two.json"),
+    ]);
+    await page.waitForSelector("#comparison");
+}
+
+test("pair selection is atomic and switches builds at the same event", async (t) => {
+    const page = await viewer(t);
+    await openComparison(page);
+    await page.click("#left");
+    assert.equal(
+        await page.locator(".row strong").nth(1).innerText(),
+        "#185199",
+    );
+    await page.click("#right");
+    assert.equal(
+        await page.locator(".row strong").nth(1).innerText(),
+        "#146075",
+    );
+    await page.click("#prev");
+    await page.click("#left");
+    assert.match(await page.textContent("#step"), /Event 03/);
+    const wrong = fixed();
+    wrong.config.tick_size = "0.5";
+    await page.setInputFiles("#file", [
+        localFile(affected(), "a.json"),
+        localFile(wrong, "x.json"),
+    ]);
+    await page.waitForSelector("#error:text('tick_size')");
+    assert.match(await page.textContent("#step"), /Event 03/);
+    await page.click("#affected");
+    assert.ok(await page.isHidden("#comparison"));
 });

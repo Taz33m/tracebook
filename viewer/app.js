@@ -1,3 +1,4 @@
+import { compareCaptures } from "./compare.mjs";
 import {
     ReplayError,
     validate,
@@ -14,7 +15,7 @@ const el = (tag, text, cls) => {
     return n;
 };
 
-let data, mode, index;
+let data, mode, index, comparison, timeline;
 const fmt = (n) => String(n).padStart(2, "0");
 // Lifecycle messages also carry a default LIMIT type. Only a new order
 // uses that type, and a market order's zero price is a placeholder.
@@ -46,7 +47,25 @@ function describe(e) {
     }
 }
 
-function load(d, key, filename) {
+function openPair(files) {
+    const [a, b] = files;
+    const pair = { ...compareCaptures(a.run, b.run), files, pane: 0 };
+    const target = pair.first ?? pair.shared.at(-1);
+    load(a.run, null, a.name, pair, pair.shared.indexOf(target));
+}
+function chooseSide(side) {
+    ++selection;
+    const file = comparison.files[side];
+    comparison.pane = side;
+    load(file.run, null, file.name, comparison, index);
+}
+$("left").onclick = () => chooseSide(0);
+$("right").onclick = () => chooseSide(1);
+
+function load(d, key, filename, pair = null, target) {
+    comparison = pair;
+    timeline = pair?.shared ?? d.frames;
+    $("comparison").hidden = !pair;
     const previous = mode;
     data = d;
     mode = key;
@@ -91,8 +110,21 @@ function load(d, key, filename) {
           d.compared +
           " →"
         : "Last event · " + d.compared + " →";
+    if (pair) {
+        $("case").textContent = "Local comparison";
+        $("left").setAttribute("aria-pressed", String(pair.pane === 0));
+        $("right").setAttribute("aria-pressed", String(pair.pane === 1));
+        $("window").textContent = "Shared events";
+        $("count").textContent = timeline.length + " / " + d.total;
+        $("source").textContent =
+            "A · " +
+            pair.files[0].name +
+            " / B · " +
+            pair.files[1].name +
+            " · No upload";
+    }
     $("events").replaceChildren();
-    d.frames.forEach(({ event: e, reference: r }, i) => {
+    timeline.forEach(({ event: e, reference: r }, i) => {
         const b = el("button");
         const [action, parameters] = describe(e);
         const label = el("span", action);
@@ -101,7 +133,9 @@ function load(d, key, filename) {
         b.onclick = () => show(i);
         $("events").append(b);
     });
-    show(key && index >= 0 && previous ? index : d.frames.length - 1);
+    show(
+        target ?? (key && index >= 0 && previous ? index : timeline.length - 1),
+    );
 }
 
 function cell(t, e, rank, cls) {
@@ -342,18 +376,21 @@ function renderFills(chart, frame) {
     }
 }
 
+function frameAt(i) {
+    return comparison ? timeline[i]?.sides[comparison.pane] : timeline[i];
+}
 function show(i) {
     index = i;
-    const f = data.frames[i],
+    const f = frameAt(i),
         chart = $("chart");
     chart.replaceChildren();
-    showState(f, data.frames[i - 1]);
+    showState(f, frameAt(i - 1));
     $("prev").disabled = i <= 0;
-    $("next").disabled = i >= data.frames.length - 1;
+    $("next").disabled = i >= timeline.length - 1;
     $("jump").hidden =
-        Boolean(mode) ||
+        Boolean(mode || comparison) ||
         $("next").disabled ||
-        (!data.failure && data.frames.length === data.compared);
+        (!data.failure && timeline.length === data.compared);
     [...$("events").children].forEach((b, j) => {
         b.setAttribute("aria-current", String(i === j));
         if (i === j) {
@@ -439,16 +476,16 @@ function show(i) {
             (r.state_hash === c.state_hash ? "match." : "differ.");
 }
 function selectEvent(i) {
-    if (i < 0 || i >= data.frames.length) return;
+    if (i < 0 || i >= timeline.length) return;
     show(i);
     $("events").children[i].focus({ preventScroll: true });
 }
-$("jump").onclick = () => selectEvent(data.frames.length - 1);
+$("jump").onclick = () => selectEvent(timeline.length - 1);
 $("prev").onclick = () => show(index - 1);
 $("next").onclick = () => show(index + 1);
 document.addEventListener("keydown", (e) => {
     if (
-        !data?.frames.length ||
+        !timeline?.length ||
         e.defaultPrevented ||
         e.altKey ||
         e.ctrlKey ||
@@ -463,14 +500,14 @@ document.addEventListener("keydown", (e) => {
     if (inList)
         Object.assign(targets, {
             Home: 0,
-            End: data.frames.length - 1,
+            End: timeline.length - 1,
             ArrowUp: index - 1,
             ArrowDown: index + 1,
         });
     if (!Object.hasOwn(targets, e.key)) return;
     e.preventDefault();
     const target = targets[e.key];
-    if (target < 0 || target >= data.frames.length) return;
+    if (target < 0 || target >= timeline.length) return;
     if (inList) selectEvent(target);
     else show(target);
 });
@@ -481,17 +518,23 @@ let selection = 0;
 async function openFile(files) {
     if (!files.length) return;
     const request = ++selection;
-    const file = files[0];
-    if (files.length !== 1 || file.size > 5000000) {
-        $("error").textContent = "Choose one replay up to 5 MB.";
+    const chosen = [...files];
+    if (chosen.length > 2 || chosen.some((file) => file.size > 5000000)) {
+        $("error").textContent =
+            "Choose one replay or two to compare, up to 5 MB each.";
         return;
     }
     try {
-        const json = await file.text();
+        const captures = await Promise.all(
+            chosen.map(async (file) => {
+                const run = JSON.parse(await file.text());
+                validate(run);
+                return { run, name: file.name };
+            }),
+        );
         if (request !== selection) return;
-        const replay = JSON.parse(json);
-        validate(replay);
-        load(replay, null, file.name);
+        if (captures.length === 2) openPair(captures);
+        else load(captures[0].run, null, captures[0].name);
     } catch (error) {
         if (request !== selection) return;
         $("error").textContent =

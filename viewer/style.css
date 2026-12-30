@@ -460,3 +460,13 @@ footer {
     outline: 2px solid #d55a26;
     outline-offset: -3px;
 }
+
+#views {
+    display: flex;
+    gap: 3px;
+    padding: 3px;
+    width: fit-content;
+    border: 1px solid var(--rule);
+    border-radius: 7px;
+    margin-bottom: 18px;
+}
