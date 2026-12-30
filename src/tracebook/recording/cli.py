@@ -12,7 +12,7 @@ from ._check import check_recording
 from ._files import MAX_MAPPING, expected_events, mapping_file
 from ._input import RecordingError
 from ._inspect import propose_mapping
-from ._output import publish
+from ._output import publish, verify_trace
 from ._source import INPUT_FORMATS
 from ._translate import translate_recording
 
@@ -64,6 +64,12 @@ def add_commands(commands: argparse._SubParsersAction) -> None:
             "--mapping", required=True, type=Path, help="Reviewed local mapping JSON file."
         )
 
+        if name == "translate":
+            action.add_argument(
+                "--expect-trace",
+                metavar="SHA256",
+                help="Require the trace_sha256 value produced by record check.",
+            )
         if name == "check":
             action.add_argument(
                 "--expected",
@@ -115,6 +121,7 @@ def run(args: argparse.Namespace) -> int:
         events = translate_recording(
             source, _read_mapping(args.mapping), input_format=args.input_format
         )
-        publish((canonical_event_jsonl_line(event) for event in events), args.output)
+        lines = (canonical_event_jsonl_line(event) for event in events)
+        publish(verify_trace(lines, args.expect_trace), args.output)
         return 0
     raise ValueError("unknown recording action")
