@@ -152,3 +152,49 @@ test("drop opens one local capture and leaves the page intact for excess files",
     assert.match(await page.innerText("#error"), /one replay/);
     assert.match(await page.innerText("#source"), /dropped.json/);
 });
+
+test("lifecycle inputs show the operation, target and actual change", async (t) => {
+    const page = await viewer(t, 320);
+    const data = fixed();
+    const id = "9007199254740993",
+        symbol = "X".repeat(70);
+    const event = {
+        order_id: id,
+        symbol,
+        price: null,
+        quantity: null,
+        side: null,
+        order_type: "LIMIT",
+    };
+    for (const [i, e] of [
+        { op: "reduce", quantity: 3 },
+        { op: "replace", price: 2 },
+        { op: "cancel" },
+        { op: "clear", order_id: null },
+    ].entries())
+        Object.assign(data.frames[i].event, event, e);
+    await upload(page, data);
+    await page.waitForSelector("#source:text('capture.json')");
+    const buttons = page.locator("#events button");
+    for (const [i, label] of [
+        "Reduce #" + id + " by 3",
+        "Replace #" + id + " @ 2",
+        "Cancel #" + id,
+        "Clear " + symbol,
+    ].entries()) {
+        await buttons.nth(i).click();
+        assert.ok((await page.textContent("#step")).endsWith(label));
+        assert.ok(
+            await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+        );
+    }
+    Object.assign(data.frames[0].event, {
+        op: "new",
+        order_type: "MARKET",
+        price: 0,
+        side: "BUY",
+    });
+    await upload(page, data, "market.json");
+    await page.waitForSelector("#source:text('market.json')");
+    assert.doesNotMatch(await buttons.first().textContent(), /@ 0/);
+});

@@ -129,9 +129,20 @@ aside {
     border-right: 1px solid var(--rule);
 }
 .cap {
-    height: 54px;
+    min-height: 54px;
     border-bottom: 1px solid var(--rule);
     padding: 0 20px;
+}
+.cap > div {
+    display: flex;
+    flex-shrink: 0;
+}
+#step,
+#intro,
+#title,
+#note,
+#count {
+    overflow-wrap: anywhere;
 }
 .cap button {
     font: 21px Arial;
@@ -300,7 +311,7 @@ footer {
     .cap {
         border-top: 1px solid var(--rule);
         padding: 0 8px;
-        height: 44px;
+        min-height: 44px;
     }
     header > div {
         gap: 12px;
