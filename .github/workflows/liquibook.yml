@@ -1,0 +1,51 @@
+name: Liquibook C++ integration
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/liquibook.yml"
+      - "justfile"
+      - "pyproject.toml"
+      - "MANIFEST.in"
+      - "integrations/scaffold_cpp/**"
+      - "src/tracebook/__init__.py"
+      - "src/tracebook/_version.py"
+      - "src/tracebook/scaffold/**"
+      - "src/tracebook/core/**"
+      - "src/tracebook/events/**"
+      - "src/tracebook/conformance/**"
+      - "tests/test_scaffold_cpp*.py"
+      - "tests/test_starter*.py"
+      - "tests/test_integration_workflow_coverage.py"
+
+permissions:
+  contents: read
+
+jobs:
+  pinned-cpp-adapter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
+        with:
+          just-version: "1.59.0"
+
+      - name: Install C++ build dependencies for the optional trial
+        run: python -m pip install -e . pytest -r src/tracebook/scaffold/cpp/project/requirements.txt
+
+      - name: Fetch the source revision and verify the native change in queue order
+        run: |
+          book="$RUNNER_TEMP/liquibook"
+          git init "$book"
+          git -C "$book" fetch --depth 1 https://github.com/enewhuis/liquibook.git c2bc8e6541e49c598a66f4b24fb740e8193816b8
+          git -C "$book" checkout --detach FETCH_HEAD
+          just cpp-check "$book"
