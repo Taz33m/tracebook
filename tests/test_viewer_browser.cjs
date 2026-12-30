@@ -198,3 +198,46 @@ test("lifecycle inputs show the operation, target and actual change", async (t) 
     await page.waitForSelector("#source:text('market.json')");
     assert.doesNotMatch(await buttons.first().textContent(), /@ 0/);
 });
+
+test("identify the differing values, snapshot fields and terminal failures", async (t) => {
+    const page = await viewer(t, 375);
+    const d = affected();
+    await upload(page, d);
+    await page.waitForSelector("#note:text('buy order id')");
+    assert.match(
+        await page.innerText("#note"),
+        /Fill 1 .*Reference 146075 .*Candidate 185199/,
+    );
+    await page.click("#prev");
+    assert.doesNotMatch(await page.innerText("#note"), /185199/);
+    const state = fixed();
+    state.failure = {
+        category: "book_state",
+        index: 4,
+        path: "$.state.books[0].bids[0].owner",
+        operational: true,
+        values: ["9007199254740993", "9007199254740994"],
+    };
+    await upload(page, state);
+    await page.waitForSelector("#note:text('9007199254740994')");
+    assert.match(
+        await page.innerText("#note"),
+        /9007199254740993 .*shutdown also failed/,
+    );
+    state.failure = {
+        category: "protocol",
+        index: 4,
+        operational: true,
+        path: "$",
+    };
+    state.frames.at(-1).candidate = null;
+    await upload(page, state);
+    await page.waitForSelector("#note:text('observation missing')");
+    state.failure.kind = "adapter_close_error";
+    state.failure.index = state.total = state.compared = 0;
+    state.frames = [];
+    await upload(page, state);
+    await page.waitForSelector("#note:text('shutdown failed')");
+    assert.equal(await page.textContent("#step"), "No observations");
+    assert.equal(await page.locator(".pair").count(), 0);
+});

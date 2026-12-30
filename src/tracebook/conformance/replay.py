@@ -43,6 +43,20 @@ def render_window(report: ConformanceReport, steps: Collection[ReplayStep]) -> d
             }
         )
     diff = report.divergence
+    failure = None
+    if diff is not None:
+        failure = {
+            "index": diff.event_index,
+            "path": diff.path,
+            "category": diff.category,
+            "operational": report.operational_failure,
+        }
+        # The snapshot itself is not in the replay. Preserve only the localized
+        # difference (a scalar or a list length), including exact source IDs.
+        if diff.category == "book_state":
+            failure["values"] = [str(diff.reference), str(diff.candidate)]
+        if diff.category == "protocol":
+            failure["kind"] = diff.kind
     return {
         "format": "tracebook.replay.v1",
         "trace": report.trace_hash,
@@ -50,15 +64,6 @@ def render_window(report: ConformanceReport, steps: Collection[ReplayStep]) -> d
         "config": report.config.to_dict(),
         "compared": report.compared_events,
         "total": report.event_count,
-        "failure": (
-            None
-            if diff is None
-            else {
-                "index": diff.event_index,
-                "path": diff.path,
-                "category": diff.category,
-                "operational": report.operational_failure,
-            }
-        ),
+        "failure": failure,
         "frames": frames,
     }

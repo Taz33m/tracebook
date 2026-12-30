@@ -1,4 +1,4 @@
-import { ReplayError, validate, alignFills } from "./replay.mjs";
+import { ReplayError, validate, alignFills, difference } from "./replay.mjs";
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, cls) => {
@@ -55,7 +55,9 @@ function load(d, key, filename) {
         : d.failure
           ? d.failure.operational
               ? "Adapter error"
-              : "Difference at event " + d.failure.index
+              : d.compared
+                ? "Difference at event " + d.failure.index
+                : "Final state differs."
           : "Reported conformant.";
     $("intro").textContent = key
         ? "Two buyers bid at the same price. A seller takes 13 units from the first bid, leaving 55 at the front of the queue. Which buyer fills first on the next sell?"
@@ -110,6 +112,50 @@ function cell(t, e, rank, cls) {
     box.append(label, el("span", t.quantity + " @ " + t.price));
     return box;
 }
+function failureNote(failure, frame) {
+    if (failure.category === "protocol") {
+        if (frame && !frame.candidate) return "Candidate observation missing.";
+        if (failure.kind === "adapter_close_error")
+            return "Candidate shutdown failed after comparison.";
+        if (failure.kind === "invalid_state_hash")
+            return "Candidate state hash disagrees with its snapshot.";
+        if (failure.kind === "invalid_order_count")
+            return "Candidate resting count disagrees with its snapshot.";
+        return failure.path === "$.state"
+            ? "Candidate snapshot unavailable."
+            : "Adapter failure · " + failure.path;
+    }
+    const suffix = failure.operational
+        ? " Candidate shutdown also failed."
+        : "";
+    if (failure.values)
+        return (
+            "Snapshot difference · Reference " +
+            failure.values[0] +
+            " · Candidate " +
+            failure.values[1] +
+            suffix
+        );
+    const diff = frame && difference(frame);
+    if (!diff) return "Final state differs at " + failure.path + suffix;
+    const field = diff.key.replaceAll("_", " ");
+    const fill =
+        diff.fill !== undefined && diff.key !== "fill_count"
+            ? "Fill " + (diff.fill + 1) + " · "
+            : "";
+    const order = frame.reordered ? "Same fills in a different sequence. " : "";
+    return (
+        order +
+        fill +
+        field +
+        " · Reference " +
+        (diff.reference ?? "none") +
+        " · Candidate " +
+        (diff.candidate ?? "none") +
+        suffix
+    );
+}
+
 function show(i) {
     index = i;
     const f = data.frames[i],
@@ -141,7 +187,9 @@ function show(i) {
     );
     if (!f) {
         $("step").textContent = "No observations";
-        $("note").textContent = data.failure?.path ?? "Empty trace";
+        $("note").textContent = data.failure
+            ? failureNote(data.failure)
+            : "Empty trace";
         return;
     }
     const { reference: r, candidate: c, event: e } = f;
@@ -227,7 +275,11 @@ function show(i) {
             line.append(
                 el(
                     "div",
-                    o ? o.outcome.status + " · no fills" : "No observation",
+                    o
+                        ? o.outcome.reason
+                            ? "Rejected · " + o.outcome.reason
+                            : "Applied · no fills"
+                        : "No observation",
                     "row",
                 ),
             );
@@ -246,14 +298,10 @@ function show(i) {
     ];
     $("note").textContent = mode
         ? notes[i]
-        : !c
-          ? "Candidate observation missing."
-          : moved
-            ? "Same fills in a different sequence."
-            : diff?.index === r.index
-              ? diff.path
-              : "State hashes " +
-                (r.state_hash === c.state_hash ? "match." : "differ.");
+        : diff?.index === r.index
+          ? failureNote(diff, f)
+          : "State hashes " +
+            (r.state_hash === c.state_hash ? "match." : "differ.");
 }
 $("prev").onclick = () => show(index - 1);
 $("next").onclick = () => show(index + 1);
