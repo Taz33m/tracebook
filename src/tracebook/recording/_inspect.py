@@ -99,6 +99,7 @@ class _Profile:
         }
 
 
+_SIDE_FLAGS = {"isbuy", "issell", "isbid", "isask"}
 _CSV_NAMES = {
     "command": "operation",
     "commandtype": "operation",
@@ -154,6 +155,11 @@ def _variant(code: str | int, group: _Profile, selector: str, tabular: bool) -> 
         ):
             continue
         name = _name(path, tabular)
+        if tabular and name in _SIDE_FLAGS:
+            candidates.setdefault("side", []).append(path)
+        if tabular and name == "uid":
+            # A generic UID might identify either an order or a participant.
+            candidates.setdefault("order_id", []).append(path)
         for field, aliases in _NAMES.items():
             if name in aliases or name in _SCALED.get(field, set()):
                 candidates.setdefault(field, []).append(path)
@@ -162,8 +168,10 @@ def _variant(code: str | int, group: _Profile, selector: str, tabular: bool) -> 
     for field, paths in candidates.items():
         if operation and field not in operation.required | operation.optional:
             continue
-        if len(paths) != 1:
+        if len(paths) != 1 or (tabular and _name(paths[0], tabular) == "uid"):
             fields[field] = None
+        elif tabular and _name(paths[0], tabular) in _SIDE_FLAGS:
+            fields[field] = {"path": paths[0], "codes": []}
         elif field == "timestamp_ns" and group.calendar[paths[0]]:
             path = paths[0]
             fields[field] = (
