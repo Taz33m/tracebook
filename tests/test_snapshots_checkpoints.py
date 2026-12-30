@@ -87,3 +87,29 @@ def test_native_sequence_number_is_never_an_event_index(tmp_path, capsys):
     report = json.loads(capsys.readouterr().out)
     assert report["checkpoint"] == {"expected": 5, "actual": None}
     assert "checkpoint" in report["unchecked"]
+
+
+def test_equal_truncated_outcomes_cannot_validate_two_later_snapshots(tmp_path, capsys):
+    frame, outcomes = tmp_path / "frame", tmp_path / "outcomes"
+    args = ["snapshot", str(GO / "events.jsonl"), "--emit"]
+    assert main([*args, "frame"]) == 0
+    frame.write_text(capsys.readouterr().out)
+    assert main([*args, "outcomes", "--at", "4"]) == 0
+    outcomes.write_text(capsys.readouterr().out)
+    compare = ["diff", str(frame), str(frame), "--outcomes", str(outcomes), str(outcomes)]
+    assert main(compare) == 2
+    failed = capsys.readouterr()
+    assert "4 outcomes" in failed.err and "event 5" in failed.err and not failed.out
+    assert main([*args, "outcomes"]) == 0
+    outcomes.write_text(capsys.readouterr().out)
+    assert main([*compare, "--json"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert "outcomes" in report["checked"] and "checkpoint" in report["checked"]
+
+
+def test_initial_checkpoint_cannot_have_fills(tmp_path, capsys):
+    frame, fills = tmp_path / "empty", tmp_path / "fills"
+    frame.write_text(json.dumps(_frame()))
+    fills.write_text('[{"symbol":"X","price":1,"quantity":1,"buy_order_id":1,"sell_order_id":2}]')
+    assert main(["diff", str(frame), str(frame), "--fills", str(fills), str(fills)]) == 2
+    assert "initial" in capsys.readouterr().err
