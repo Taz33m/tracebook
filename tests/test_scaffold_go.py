@@ -175,6 +175,22 @@ def test_go_native_retains_exact_source_ids_and_priority_after_invalid_replace(n
         candidate.close()
 
 
+def test_go_native_denies_zero_units_before_removing_resting_orders(native_go):
+    peer = native_go(ConformanceConfig())
+    try:
+        initial = peer.apply(MarketEvent("new", "X", 1, OrderSide.BUY, price=10, quantity=1), 1)
+        for index, (price, quantity) in enumerate([(0.004, 1), (10, 0)], 2):
+            response = peer.apply(
+                MarketEvent("replace", "X", 1, price=price, quantity=quantity), index
+            )
+            assert response.outcome.reason == "INVALID_REPLACEMENT"
+            assert response.state_hash == initial.state_hash
+        bad = peer.apply(MarketEvent("new", "X", 2, OrderSide.SELL, price=0.004, quantity=2), 4)
+        assert bad.outcome.reason == "INVALID_ORDER" and bad.state_hash == initial.state_hash
+    finally:
+        peer.close()
+
+
 def test_go_native_reports_rounded_away_quantity_as_an_adapter_fault(native_go):
     candidate = native_go(ConformanceConfig(quantity_decimal_places=0))
     try:

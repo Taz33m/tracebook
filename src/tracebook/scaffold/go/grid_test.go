@@ -90,7 +90,7 @@ func TestSupportPriceBoundary(t *testing.T) {
 }
 
 func TestSupportOrderConversion(t *testing.T) {
-	g := testGrid(t, "0.01", 6, 0)
+	g := testGrid(t, "0.01", 6, 6)
 	for _, tc := range []struct {
 		e           Event
 		price, size int64
@@ -111,6 +111,23 @@ func TestSupportOrderConversion(t *testing.T) {
 	} {
 		if price, size, err := g.Order(e, 100, 990000); err == nil || price != 0 || size != 0 {
 			t.Errorf("unsafe conversion of %+v: %d, %d, %v", e, price, size, err)
+		}
+	}
+}
+
+func TestSupportDoNotMutateBeforeRoundingOrUnitChecks(t *testing.T) {
+	g := testGrid(t, "0.01", 6, 0)
+	for _, op := range []string{"new", "replace"} {
+		for _, size := range []json.Number{"0.000001", "0.5"} {
+			p, q, err := g.Order(Event{Op: op, Price: "100", Quantity: size}, 100, 2000000)
+			if err != ErrOutputPrecision || p != 0 || q != 0 {
+				t.Fatal(p, q, err)
+			}
+		}
+		for _, bad := range []Event{{Op: op, Price: "0.004", Quantity: "2"}, {Op: op, Price: "100", Quantity: "0"}} {
+			if _, _, err := g.Order(bad, 100, 2000000); err == nil || err == ErrOutputPrecision {
+				t.Fatal(bad, err)
+			}
 		}
 	}
 }
