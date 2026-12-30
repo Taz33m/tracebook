@@ -195,3 +195,48 @@ def test_recheck_recomputes_identity_budget_and_veto_counts(tmp_path):
     for source, small in (((), result.events), (events, ())):
         with pytest.raises(ConformanceError, match="trace does not match"):
             verify_reduction(source, small, proof, forbidden, forbidden)
+
+
+def test_deletion_audit_checks_both_directions_of_separation(tmp_path):
+    from tracebook.conformance.verify_reduction import verify_reduction
+
+    class Reverse(SharedDrift):
+        def apply(self, event, index):
+            observation = super().apply(event, index)
+            if index == 1 and event.order_id == 4:
+                self.hide = True
+                return replace(observation, state_hash=BookState().digest(), resting_order_count=0)
+            return observation
+
+    events = orders(2, 4)
+    result = minimize_failing_trace(events, Affected, control_factory=Reverse)
+    assert result.one_minimal and result.events == events
+    proof = tmp_path / "pair.json"
+    proof.write_text(json.dumps(result.to_dict()))
+    observed = verify_reduction(events, events, proof, Affected, Reverse, audit_deletions=True)
+    assert observed["verified"]
+    audit = observed["deletion_audit"]
+    assert not audit["one_minimal_for_any_difference"]
+    (survivor,) = audit["separating_deletions"]
+    assert survivor["removed_event"] == 1 and survivor["failing_side"] == "control"
+    assert survivor["trace_sha256"] == trace_sha256(orders(4))
+    drift = run_conformance(orders(4), Reverse).divergence
+    assert (survivor["category"], survivor["path"]) == (drift.category, drift.path)
+
+
+def test_deletion_audit_reports_separating_trials_even_for_exhausted_budget(tmp_path):
+    from tracebook.conformance.verify_reduction import verify_reduction
+
+    events = orders(1, 2, 3, 4)
+    result = minimize_failing_trace(events, Affected, max_runs=1, control_factory=SharedDrift)
+    proof = tmp_path / "partial.json"
+    proof.write_text(json.dumps(result.to_dict()))
+    with pytest.raises(ConformanceError, match="deletion audit exceeds"):
+        verify_reduction(events, events, proof, Affected, SharedDrift, 1, audit_deletions=True)
+    observed = verify_reduction(events, events, proof, Affected, SharedDrift, audit_deletions=True)
+    assert observed["verified"]
+    audit = observed["deletion_audit"]
+    assert audit["checked"] == 4 and not audit["one_minimal_for_any_difference"]
+    assert audit["separating_deletions"][0]["failing_side"] == "candidate"
+    assert [s["removed_event"] for s in audit["separating_deletions"]] == [3]
+    assert audit["separating_deletions"][0]["trace_sha256"] == trace_sha256(orders(1, 2, 4))

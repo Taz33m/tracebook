@@ -144,6 +144,14 @@ exit 2 indicates invalid inputs or a reduction that cannot be run. The
 saved candidate budget cannot exceed `--max-runs` (default 100). The
 report never supplies executable commands.
 
+Add `--audit-deletions` to try every single deletion from a verified reduction
+against both engines. This costs one extra run per side per event, bounded
+separately by `--max-runs`. The audit lists 1-based removed event positions,
+new trace hashes and differences for which exactly one build passes. The
+`failing_side` field identifies the candidate or control. A deletion can
+change the failure class or reverse which build fails, so the audit reports
+this result separately from reproduction of the original failure.
+
 [Run the historical Go and Rust benchmark](../integrations/regression_pairs/README.md).
 
 Replay a corpus reproducer and verify its exact stored divergence:
