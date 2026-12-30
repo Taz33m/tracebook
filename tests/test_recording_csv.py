@@ -1,0 +1,45 @@
+"""CSV command records preserve quoted text, source lines and exact codes."""
+
+from io import BytesIO
+
+import pytest
+
+from tracebook.recording import RecordingError
+from tracebook.recording._csv import rows
+
+
+def test_csv_keeps_strings_and_record_starts_across_newlines_and_bom():
+    stream = BytesIO(
+        b'\xef\xbb\xbf"operation","memo","sequence"\r\n'
+        b'01,"first, one\r\nsecond ""T""",000002\r\n\r\n'
+        b"12,plain,9007199254740993"
+    )
+    assert list(rows(stream)) == [
+        (1, ["operation", "memo", "sequence"]),
+        (2, ["01", 'first, one\r\nsecond "T"', "000002"]),
+        (5, ["12", "plain", "9007199254740993"]),
+    ]
+    assert not stream.closed
+
+
+@pytest.mark.parametrize(
+    ("source", "error"),
+    [
+        (b'ADD,"hidden\nmissing close', "line 2: invalid CSV"),
+        (b'ADD,"hidden"tail', "line 2: invalid CSV"),
+        (b'ADD,"hidden\n\xff"', "line 3: invalid UTF-8"),
+        (b"ADD,hidden\x00", "line 2: unexpected NUL"),
+    ],
+)
+def test_malformed_csv_reports_source_positions_without_data(source, error):
+    with pytest.raises(RecordingError, match=error) as exc:
+        list(rows(BytesIO(b"op,notes\n" + source)))
+    assert "hidden" not in str(exc.value)
+
+
+def test_multiline_record_cannot_bypass_the_byte_limit(monkeypatch):
+    from tracebook.recording import _csv
+
+    monkeypatch.setattr(_csv, "MAX_LINE", 12)
+    with pytest.raises(RecordingError, match="line 3: CSV record exceeds"):
+        list(rows(BytesIO(b'op,notes\nX,"12345\n6789"\n')))
