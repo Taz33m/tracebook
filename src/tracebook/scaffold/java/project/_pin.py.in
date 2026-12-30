@@ -1,0 +1,36 @@
+"""Check a source pin and a direct Java dependency on the compiled engine."""
+
+import re
+import subprocess
+from pathlib import Path
+
+from tracebook.conformance.evidence import candidate_snapshot_id
+
+
+class Pin:
+    def __init__(self, root, engine_class, revision, snapshot):
+        if not re.fullmatch("[0-9a-f]{40}|[0-9a-f]{64}", revision):
+            raise ValueError("expected a full lowercase Git revision")
+        if not all(name.isidentifier() for name in engine_class.split(".")):
+            raise ValueError("expected a fully qualified engine class name")
+        self.root = Path(root)
+        self.engine_class = engine_class
+        self.revision = revision
+        self.snapshot = snapshot
+        self.check_source()
+
+    def check_source(self):
+        if candidate_snapshot_id(self.root) != self.snapshot:
+            raise ValueError("candidate source does not match the reviewed snapshot")
+
+    def verify(self, classes, jar, jdeps):
+        self.check_source()
+        target = self.engine_class.replace(".", "/") + ".class"
+        if not (classes / target).is_file():
+            raise ValueError(f"pinned source did not produce {self.engine_class}")
+        output = subprocess.check_output(
+            [jdeps, "-verbose:class", "-filter:none", jar], text=True, timeout=60
+        )
+        expected = ["starter.Engine", "->", self.engine_class, jar.name]
+        if not any(line.split() == expected for line in output.splitlines()):
+            raise ValueError(f"starter.Engine does not directly reference {self.engine_class}")

@@ -30,12 +30,18 @@ class Adapter(Binding):
         super().__init__(config)
         if config.matching_algorithm != "fifo" or config.self_trade_policy.name != "NONE":
             raise RuntimeError("fifo-limit-v1 requires FIFO and self_trade_policy=NONE")
-        read_build()
+        record = read_build()
         self.jvm = start()
         self.types = self.jvm.JClass("starter.Book")
         self.engine = self.jvm.JClass("starter.Engine")
         self.grid = self.jvm.JClass("starter.Grid")(str(config.tick_size), self.engine.LOT_PLACES)
-        self.metadata = EngineMetadata(self.engine.NAME, self.engine.VERSION, "Java")
+        self.metadata = EngineMetadata(
+            self.engine.NAME,
+            self.engine.VERSION,
+            "Java",
+            record.get("revision"),
+            record.get("snapshot_id"),
+        )
         self.native = {}
 
     def apply(self, event, index):

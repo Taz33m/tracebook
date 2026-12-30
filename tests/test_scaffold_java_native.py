@@ -251,7 +251,7 @@ def coral_root():
 
 @pytest.fixture(scope="module")
 def coralme(tmp_path_factory, coral_root):
-    from integrations.scaffold_java.coral import PINS
+    from integrations.scaffold_java.coral import ENGINE, PINS
     from tracebook.scaffold.checks import fixtures
 
     root = project(tmp_path_factory.mktemp("Java engine"))
@@ -262,8 +262,16 @@ def coralme(tmp_path_factory, coral_root):
         path = root / name
         path.parent.mkdir(exist_ok=True)
         path.write_bytes(data)
-    arguments = [arg for pin in PINS for arg in ("--sources", pin.verify(coral_root))]
-    build(root, *arguments)
+    arguments = [arg for pin in PINS[1:] for arg in ("--sources", pin.verify(coral_root))]
+    build(
+        root,
+        *arguments,
+        "--pin-sources",
+        ENGINE.verify(coral_root),
+        "com.coralblocks.coralme.OrderBook",
+        ENGINE.revision,
+        ENGINE.snapshot,
+    )
     for pin in PINS:
         pin.verify(coral_root)
     return root
@@ -279,6 +287,10 @@ def test_pinned_coralme_passes_native_and_process_checks(coralme):
     report = diagnose(coralme, factory)
     assert report["engine"]["name"] == "CoralME (starter)"
     assert report["engine"]["version"] == "1.11.7"
+    from integrations.scaffold_java.coral import ENGINE
+
+    assert report["engine"]["snapshot_id"] == ENGINE.snapshot
+    assert report["engine"]["revision"] == ENGINE.revision
     assert report["passed"] == len(report["checks"]), report
 
 
@@ -299,3 +311,26 @@ def test_stale_java_translations_fail_before_handshake(starter, tmp_path, change
     (error,) = session(root, HELLO)
     assert error["code"] == "ADAPTER_ERROR"
     assert "rerun python build.py" in error["message"]
+
+
+@pytest.mark.parametrize(
+    ("name", "diagnosis"),
+    [
+        ("example.Market", "does not directly reference"),
+        ("example.Absent", "pinned source did not produce"),
+    ],
+)
+def test_only_direct_dependencies_can_claim_a_java_source_pin(tmp_path, name, diagnosis):
+    from tracebook.conformance.evidence import candidate_snapshot_id
+
+    root = project(tmp_path)
+    library = root / "library"
+    library.mkdir()
+    (library / "Market.java").write_text("package example; public class Market {}")
+    args = ("--pin-sources", library, name, "a" * 40, candidate_snapshot_id(library))
+    result = build(root, *args, check=False)
+    assert result.returncode == 2 and diagnosis in result.stderr
+    assert not (root / "adapter.jar").exists()
+    (library / "Market.java").write_text("stale")
+    failed = build(root, *args, check=False)
+    assert failed.returncode == 2 and "reviewed snapshot" in failed.stderr
