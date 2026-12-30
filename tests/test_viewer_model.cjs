@@ -111,3 +111,66 @@ test("sum execution quantities exactly without mixing symbols or limiting precis
     assert.equal(sum(tiny, tiny), tiny.slice(0, -1) + "2");
     assert.equal(filledQuantity([{ symbol: "Y", quantity: "4" }], "X"), null);
 });
+
+const comparison = import("../viewer/compare.mjs");
+
+test("pair only the same trace, matching settings, event data and recorded reference", async () => {
+    const { compareCaptures } = await comparison;
+    const a = affected(),
+        b = fixed();
+    b.config = Object.fromEntries(Object.entries(b.config).reverse());
+    const pair = compareCaptures(a, b);
+    assert.equal(pair.first.reference.index, 4);
+    assert.equal(pair.first.diff.reference, "185199");
+    assert.equal(pair.first.diff.candidate, "146075");
+    assert.throws(
+        () => compareCaptures(a, { ...b, trace: "sha256:" + "a".repeat(64) }),
+        /trace hashes/,
+    );
+    assert.throws(
+        () => compareCaptures({ ...a, total: 5 }, b),
+        /number of input/,
+    );
+    assert.throws(
+        () =>
+            compareCaptures(a, {
+                ...b,
+                config: { ...b.config, tick_size: "0.01" },
+            }),
+        /tick_size/,
+    );
+    b.frames[2].event.timestamp_ns = "9223372036854775807";
+    assert.throws(() => compareCaptures(a, b), /event 3 .*timestamp_ns/);
+    b.frames[2].event.timestamp_ns = null;
+    for (const peer of [b.frames[2].reference, b.frames[2].candidate])
+        peer.trades[0].quantity = "14";
+    assert.throws(
+        () => compareCaptures(a, b),
+        /reference observations at event 3/,
+    );
+});
+
+test("join truncated windows on source indices and reject disjoint evidence", async () => {
+    const { compareCaptures } = await comparison;
+    const a = affected(),
+        b = fixed();
+    a.total = b.total = b.compared = 10;
+    b.frames = [
+        ...b.frames.slice(2),
+        ...fixed().frames,
+        ...fixed().frames.slice(0, 2),
+    ];
+    b.frames.forEach((f, i) => (f.reference.index = f.candidate.index = i + 3));
+    const pair = compareCaptures(a, b);
+    assert.equal(pair.rows.length, 10);
+    assert.equal(pair.shared.length, 2);
+    assert.equal(pair.first.reference.index, 4);
+    a.total = b.total = b.compared = 12;
+    b.frames.forEach((f, i) => (f.reference.index = f.candidate.index = i + 5));
+    assert.throws(
+        () => compareCaptures(a, b),
+        /No shared events.*1–4 and 5–12/,
+    );
+    const empty = { ...b, frames: [], total: 0, compared: 0 };
+    assert.deepEqual(compareCaptures(empty, empty).rows, []);
+});
