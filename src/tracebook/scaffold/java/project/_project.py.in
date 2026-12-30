@@ -10,9 +10,19 @@ JAR = ROOT / "adapter.jar"
 RECORD = "META-INF/tracebook.json"
 
 
+def libraries():
+    return sorted((ROOT / "lib").glob("*.jar"))
+
+
 def inputs():
-    files = sorted(ROOT.glob("*.java"))
-    return {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in files}
+    digests = {}
+    for file in [*sorted(ROOT.glob("*.java")), *libraries()]:
+        digest = hashlib.sha256()
+        with file.open("rb") as stream:
+            while chunk := stream.read(1024 * 1024):
+                digest.update(chunk)
+        digests[file.relative_to(ROOT).as_posix()] = digest.hexdigest()
+    return digests
 
 
 def read_build():
