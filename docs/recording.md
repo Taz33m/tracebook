@@ -44,8 +44,9 @@ cancellation fails. Running the check with the independent
 
 1. Run `tracebook-conformance record inspect capture.jsonl`. Inspect the field
    names, value types, missing counts and candidate links under `observations`.
-   Treat field names as sensitive. The draft also includes operation labels
-   once a selector is chosen. Ambiguous drafts leave `variants` empty.
+   Treat field names and operation labels as sensitive. Inspect both before
+   sharing. Drafts list labels only after a selector is chosen. Ambiguous
+   drafts leave `variants` empty.
 2. If `operation_field` is null, select the command code explicitly. For a
    smaller editable draft, run the command below. Omit `--mapping-only` to keep
    the observations alongside the rules. They are informational and can be deleted.
