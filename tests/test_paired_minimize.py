@@ -168,3 +168,30 @@ def test_machine_readable_stdout_survives_junit_and_control_summary(tmp_path, ca
     assert json.loads(captured.out)["budget_exhausted"]
     assert "3 → 2 events" in captured.err
     assert "2 control runs" in captured.err and "budget exhausted" in captured.err
+
+
+def test_recheck_recomputes_identity_budget_and_veto_counts(tmp_path):
+    from tracebook.conformance.verify_reduction import verify_reduction
+
+    events = orders(1, 2, 3, 4)
+    result = minimize_failing_trace(events, Affected, control_factory=SharedDrift)
+    proof = tmp_path / "paired.json"
+    data = result.to_dict()
+    proof.write_text(json.dumps(data))
+
+    def verify(**kwargs):
+        return verify_reduction(events, result.events, proof, Affected, SharedDrift, **kwargs)
+
+    assert verify()["verified"]
+    with pytest.raises(ConformanceError, match="budget"):
+        verify(max_runs=99)
+    data["control"]["rejected_trials"] = False
+    proof.write_text(json.dumps(data))
+    assert verify()["mismatch_path"] == "$.control.rejected_trials"
+
+    def forbidden(config):
+        pytest.fail("unexpected launch")
+
+    for source, small in (((), result.events), (events, ())):
+        with pytest.raises(ConformanceError, match="trace does not match"):
+            verify_reduction(source, small, proof, forbidden, forbidden)

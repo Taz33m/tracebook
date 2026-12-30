@@ -127,6 +127,23 @@ reports. The reduced control and candidate reports share a trace hash.
 passing control. This preserves a revision difference, without proving
 causality or global minimality.
 
+To check a saved report, supply the original and reduced files and both
+executables from a trusted checkout.
+
+```sh
+tracebook-conformance verify-reduction events.jsonl reduced.jsonl proof.json \
+  --control-cmd ./fixed-adapter --candidate ./affected-adapter
+```
+
+The verifier checks both input hashes before launching either adapter and
+repeats the reduction with the recorded settings. It compares the freshly
+derived report field by field, ignoring the local source filename. A
+different engine version or veto count will change the result. Exit 0
+means the report matched, exit 1 identifies the first changed field, and
+exit 2 indicates invalid inputs or a reduction that cannot be run. The
+saved candidate budget cannot exceed `--max-runs` (default 100). The
+report never supplies executable commands.
+
 [Run the historical Go and Rust benchmark](../integrations/regression_pairs/README.md).
 
 Replay a corpus reproducer and verify its exact stored divergence:
