@@ -34,3 +34,25 @@ def test_python_starter_compiles_and_reports_the_first_unbound_method(tmp_path, 
     report = json.loads(capsys.readouterr().out)
     assert report["errors"] == 7 and report["passed"] == 0
     assert "implement submit" in report["checks"][0]["divergence"]["message"]
+
+
+def test_generated_unittest_flags_noop_engine_even_with_all_methods_present(tmp_path):
+    import subprocess
+    import sys
+
+    assert main(["scaffold", "python", str(tmp_path / "engine")]) == 0
+    path = tmp_path / "engine"
+    (path / "engine.py").write_text(
+        "from tracebook.scaffold.runtime import Binding, applied\n"
+        "from tracebook.conformance.model import EngineMetadata\n"
+        "class Engine(Binding):\n"
+        "    metadata=EngineMetadata('noop', '1', 'Python')\n"
+        "    def submit(self,event): return applied()\n"
+        "    cancel=clear=reduce=replace=submit\n"
+        "    def books(self): return []\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "test_engine.py"], cwd=path, capture_output=True, text=True, timeout=15
+    )
+    assert result.returncode == 1, result.stderr
+    assert "operation='fifo'" in result.stderr and "book_state" in result.stderr

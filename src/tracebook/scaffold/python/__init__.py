@@ -5,6 +5,7 @@ from importlib.resources import files
 
 def render() -> dict[str, bytes]:
     return {
+        "test_engine.py": files(__name__).joinpath("tests.py").read_bytes(),
         "engine.py": files(__name__).joinpath("engine.py").read_bytes(),
         "README.md": _GUIDE.encode(),
         ".gitignore": b"__pycache__/\n.venv/\n",
@@ -15,6 +16,9 @@ _GUIDE = """# Connect a Python engine
 
 Start in [GETTING_STARTED.md](GETTING_STARTED.md). Use the Python environment
 where you installed Tracebook. No matching engine is bundled here.
+
+Run `python test_engine.py` for local subtests while editing. Use `doctor` to
+include process startup, the handshake, protocol framing and clean shutdown.
 
 Edit `engine.py` and import `applied` and `rejected` from
 `tracebook.scaffold.runtime`. A successful command returns `applied()` or
