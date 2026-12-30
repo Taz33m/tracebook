@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from numbers import Integral
 from typing import Any, Iterable, Mapping, Optional, Tuple, cast
 
@@ -22,6 +22,32 @@ class BookReplayError(ValueError):
     """Raised when a book-replay trace, contract, or adapter is invalid."""
 
 
+def _json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result = {}
+    for name, value in pairs:
+        if name in result:
+            raise BookReplayError(f"duplicate JSON key {name!r}")
+        result[name] = value
+    return result
+
+
+def _reject_constant(value: str) -> None:
+    raise BookReplayError(f"non-finite JSON number {value!r}")
+
+
+def _decode_json(line: str) -> Any:
+    """Use the same exact numeric input for trace files and both wire peers."""
+    try:
+        return json.loads(
+            line,
+            parse_float=Decimal,
+            parse_constant=_reject_constant,
+            object_pairs_hook=_json_object,
+        )
+    except (ValueError, InvalidOperation, RecursionError) as exc:
+        raise BookReplayError(f"invalid JSON: {exc}") from exc
+
+
 def _positive_int(value: Any, field_name: str) -> int:
     if isinstance(value, bool) or not isinstance(value, Integral) or value <= 0:
         raise BookReplayError(f"{field_name} must be a positive integer")
@@ -36,9 +62,14 @@ def _nonnegative_int(value: Any, field_name: str) -> int:
 
 def _positive_decimal(value: Any, field_name: str) -> str:
     try:
-        normalized = canonical_decimal(value)
-    except ValueError as exc:
-        raise BookReplayError(str(exc)) from exc
+        # Bound fixed-point expansion before formatting a short exponent token.
+        number = Decimal(str(value)) if not isinstance(value, bool) else value
+        if isinstance(number, Decimal) and number.is_finite() and number:
+            if abs(number.adjusted()) > 1_000_000:
+                raise BookReplayError("decimal exponent exceeds the fixed-point limit")
+        normalized = canonical_decimal(number)
+    except (ValueError, InvalidOperation) as exc:
+        raise BookReplayError(f"invalid {field_name}: {exc}") from exc
     if Decimal(normalized) <= 0:
         raise BookReplayError(f"{field_name} must be positive")
     return normalized
@@ -47,6 +78,10 @@ def _positive_decimal(value: Any, field_name: str) -> str:
 def _symbol(value: Any) -> str:
     if not isinstance(value, str) or not value.strip():
         raise BookReplayError("symbol must be a non-empty string")
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise BookReplayError("symbol must be valid UTF-8") from exc
     return value.strip()
 
 
@@ -346,9 +381,9 @@ def load_book_replay_events(path: str) -> list[BookReplayEvent]:
             if not line.strip():
                 continue
             try:
-                payload = json.loads(line)
-            except json.JSONDecodeError as exc:
-                raise BookReplayError(f"invalid JSON on line {line_number}: {exc.msg}") from exc
+                payload = _decode_json(line)
+            except BookReplayError as exc:
+                raise BookReplayError(f"invalid JSON on line {line_number}: {exc}") from exc
             try:
                 events.append(BookReplayEvent.from_mapping(payload))
             except (TypeError, ValueError) as exc:

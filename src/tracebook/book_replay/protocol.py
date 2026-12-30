@@ -10,10 +10,12 @@ from .model import (
     PROTOCOL_NAME,
     PROTOCOL_VERSION,
     BookReplayConfig,
+    BookReplayError,
     BookReplayEvent,
     BookReplayObservation,
     BookReplayState,
     EngineMetadata,
+    _decode_json,
 )
 
 
@@ -38,8 +40,8 @@ class _RequestError(ValueError):
 
 def _message(line: str) -> dict:
     try:
-        message = json.loads(line)
-    except json.JSONDecodeError as exc:
+        message = _decode_json(line)
+    except BookReplayError as exc:
         raise _RequestError(str(exc)) from exc
     if not isinstance(message, dict):
         raise _RequestError("protocol message must be an object")
