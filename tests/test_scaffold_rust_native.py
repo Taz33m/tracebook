@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -24,6 +25,24 @@ pytestmark = pytest.mark.skipif(
 )
 
 HELLO = {"type": "hello", "protocol": "tracebook.conformance", "protocol_version": 1}
+
+
+@pytest.fixture(scope="module", autouse=True)
+def cargo_cache():
+    # All copies use the same dependencies. Avoid compiling and retaining a
+    # complete dependency tree in each of pytest's temporary project roots.
+    with tempfile.TemporaryDirectory(prefix="rust-scaffold-") as target:
+        defaults = {
+            "CARGO_TARGET_DIR": target,
+            "CARGO_PROFILE_DEV_DEBUG": "0",
+            "CARGO_PROFILE_TEST_DEBUG": "0",
+            "CARGO_INCREMENTAL": "0",
+        }
+        with pytest.MonkeyPatch.context() as env:
+            for name, value in defaults.items():
+                if name not in os.environ:
+                    env.setenv(name, value)
+            yield
 
 
 def write_project(root):
