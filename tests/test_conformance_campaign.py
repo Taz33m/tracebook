@@ -161,10 +161,16 @@ def test_decimal_profile_never_reduces_by_zero(remaining, reduction):
     assert campaign_module._reduction(Decimal(remaining), profile) == Decimal(reduction)
 
 
-def test_decimal_profile_ignores_the_callers_decimal_context():
-    expected = generate_campaign_trace("fifo-decimal-v1", 42, 200)
-    with localcontext(Context(prec=6, traps=[Inexact])):
-        assert generate_campaign_trace("fifo-decimal-v1", 42, 200) == expected
+@pytest.mark.parametrize("profile", campaign_profile_names())
+@pytest.mark.parametrize("traps", [[], [Inexact]])
+def test_generator_isolates_the_callers_decimal_context(profile, traps):
+    expected = generate_campaign_trace(profile, 42, 200)
+    with localcontext(Context(prec=3, traps=traps)) as caller:
+        actual = generate_campaign_trace(profile, 42, 200)
+        assert caller.prec == 3
+        assert not caller.flags[Inexact]
+    assert actual == expected
+    assert trace_sha256(actual) == trace_sha256(expected)
 
 
 def test_full_fifo_profile_generates_every_instruction_type():
