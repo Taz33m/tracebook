@@ -14,6 +14,8 @@ In a live run, the gateway and the recording translator agreed on all 302,176
 commands. The two matchers produced the same 13,808 fills in the same order.
 The [expected digests](../integrations/recording_trials/expected.json) cover
 the command sequence and ordered fills separately.
+To measure time and memory for inspection, comparison and translation, run
+the [recording scale trial](recording-scale.md).
 
 ## Run a local check
 
