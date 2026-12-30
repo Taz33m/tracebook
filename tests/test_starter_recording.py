@@ -88,3 +88,31 @@ def test_reviewed_amendment_checks_scaled_remaining_quantity(tmp_path, capsys):
         )
         captured = capsys.readouterr()
         assert "expected a positive quantity" in captured.err and not captured.out
+
+
+def test_csv_scaffold_retains_the_source_format_in_both_instructions(tmp_path):
+    source = Path(__file__).parents[1] / "examples/recording/commands.csv"
+    project = tmp_path / "go"
+    assert (
+        main(
+            [
+                "scaffold",
+                "go",
+                str(project),
+                "--recording-format",
+                "csv",
+                "--from-recording",
+                str(source),
+                "--operation-field",
+                "/Command",
+            ]
+        )
+        == 0
+    )
+    instructions = (project / "GETTING_STARTED.md").read_text()
+    assert instructions.count("commands.csv --input-format csv") == 2
+    draft = json.loads((project / "mapping.json").read_text())
+    assert draft["observations"]["rows"] == 7
+    assert draft["operation_field"] == "/Command"
+    assert not (project / "commands.csv").exists()
+    assert main(["scaffold", "python", str(tmp_path / "other"), "--recording-format", "csv"]) == 2

@@ -23,12 +23,17 @@ def register(commands) -> None:
     parser = commands.add_parser(
         "scaffold", help="Create a compilable adapter and failing native checks."
     )
+    parser.add_argument(
+        "--recording-format",
+        choices=["jsonl", "csv"],
+        help="Native recording format (default jsonl).",
+    )
     parser.add_argument("language", choices=sorted(RENDERERS))
     parser.add_argument("destination", type=Path, help="New project directory.")
     parser.add_argument(
         "--from-recording",
         type=Path,
-        metavar="JSONL",
+        metavar="FILE",
         help="Draft a mapping from local native commands (use - for stdin).",
     )
     parser.add_argument(
@@ -73,10 +78,11 @@ def run(args: argparse.Namespace) -> int:
     parts = combine(RENDERERS[language](), fixtures(), {"GETTING_STARTED.md": guide(language)})
     if args.from_recording is not None:
         source = sys.stdin.buffer if args.from_recording == Path("-") else args.from_recording
-        parts = combine(parts, recording_files(source, args.operation_field))
-        parts = annotate(language, COMMANDS[language][2], parts)
-    elif args.operation_field is not None:
-        raise ValueError("--operation-field requires --from-recording")
+        kind = args.recording_format or "jsonl"
+        parts = combine(parts, recording_files(source, args.operation_field, kind))
+        parts = annotate(language, COMMANDS[language][2], parts, kind)
+    elif args.operation_field is not None or args.recording_format is not None:
+        raise ValueError("--operation-field and --recording-format require --from-recording")
     target = publish(args.destination, parts)
     if args.from_recording is not None:
         print("Review mapping.json before translation. Operation labels and field names are local.")
