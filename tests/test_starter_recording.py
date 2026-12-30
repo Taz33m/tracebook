@@ -34,3 +34,26 @@ def test_recording_roundtrip_through_shared_parser(tmp_path, capsys):
     assert main(["record", "translate", source, "--mapping", reviewed, "--output", str(trace)]) == 0
     assert trace.read_bytes() == expected.read_bytes()
     assert main(["snapshot", str(trace)]) == 0
+
+
+def test_scaffold_reads_native_shape_without_copying_raw_events_or_claiming_review(tmp_path):
+    source = tmp_path / "orders.jsonl"
+    source.write_text('{"action":"add","symbol":"PRIVATE_MARKET","seq":98632301}\n')
+    out = tmp_path / "adapter"
+    assert main(["scaffold", "go", str(out), "--from-recording", str(source)]) == 0
+    draft = (out / "mapping.json").read_text()
+    data = json.loads(draft)
+    assert not data["reviewed"] and data["variants"][0]["op"] is None
+    assert data["observations"]["rows"] == 1
+    assert "PRIVATE_MARKET" not in draft and "98632301" not in draft
+    assert (out / "engine.go").exists()
+
+
+def test_ambiguous_native_sample_never_leaves_partial_adapter(tmp_path):
+    path = tmp_path / "sample"
+    path.write_text('{"code":"A","request":"B"}')
+    out = tmp_path / "adapter"
+    args = ["scaffold", "rust", str(out), "--from-recording", str(path)]
+    assert main(args) == 2
+    assert not out.exists()
+    assert main([*args, "--operation-field", "/code"]) == 0
