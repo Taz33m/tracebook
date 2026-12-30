@@ -138,3 +138,22 @@ def test_jsonl_default_explains_how_to_select_csv_without_guessing():
 
     with pytest.raises(RecordingError, match="invalid JSON.*--input-format csv"):
         propose_mapping(BytesIO(b"op,symbol\nCLEAR,X"))
+
+
+@pytest.mark.parametrize("quote_all", [False, True])
+def test_strict_quote_guard_matches_standard_writer_on_nested_boundary_cases(quote_all):
+    import csv
+    from io import StringIO
+    from itertools import product
+
+    cells = ["", "X", '"', '""', ",", "\r", "\r\n", "\n", "12,13", "Y™", '""","""']
+    records = list(product(cells, repeat=3))
+    output = StringIO(newline="")
+    writer = csv.writer(output, quoting=csv.QUOTE_ALL if quote_all else csv.QUOTE_MINIMAL)
+    writer.writerows(records)
+    data = BytesIO(output.getvalue().encode("utf-8-sig"))
+    expected_line = 1
+    for (line, values), expected in zip(rows(data), records, strict=True):
+        assert line == expected_line
+        assert tuple(values) == expected
+        expected_line += 1 + sum(value.count("\n") for value in expected)
