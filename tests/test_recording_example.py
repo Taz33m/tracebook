@@ -70,3 +70,18 @@ def test_units_in_names_suggest_links_without_authorizing_a_multiplier():
     draft["variants"][0].update(op="new", quantity_mode="initial")
     with pytest.raises(RecordingError, match="scale must be a decimal string"):
         translate_recording(COMMANDS, draft)
+
+
+def test_csv_and_nested_native_commands_produce_identical_fifo_evidence():
+    source = EXAMPLE / "commands.csv"
+    mapping = json.loads((EXAMPLE / "reviewed-csv.json").read_bytes())
+    draft = propose_mapping(source, input_format="csv")
+    assert draft["observations"]["rows"] == 7
+    assert draft["operation_field"] == mapping["operation_field"]
+    assert [v["value"] for v in draft["variants"]] == [v["value"] for v in mapping["variants"]]
+    assert draft["variants"][0]["observations"]["fields"]["/Price Ticks"]["types"]["empty"] == 1
+    expected = EXAMPLE / "expected.jsonl"
+    result = translate_recording(source, mapping, input_format="csv")
+    assert b"".join(map(canonical_event_jsonl_line, result)) == expected.read_bytes()
+    nested = json.loads((EXAMPLE / "reviewed.json").read_bytes())
+    assert check_recording(source, mapping, input_format="csv") == check_recording(COMMANDS, nested)

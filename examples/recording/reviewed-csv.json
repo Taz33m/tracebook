@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "operation_field": "/Command",
+  "reviewed": true,
+  "variants": [
+    {
+      "value": "ADD",
+      "op": "new",
+      "quantity_mode": "initial",
+      "fields": {
+        "symbol": "/Market",
+        "timestamp_ns": {"path": "/Ts Us", "scale": "1000"},
+        "order_id": "/Client ID",
+        "owner": "/Participant ID",
+        "side": {"path": "/Direction", "codes": [["1", "BUY"], ["2", "SELL"]]},
+        "order_type": {"path": "/Order Type", "codes": [["L", "LIMIT"], ["M", "MARKET"]]},
+        "price": {"path": "/Price Ticks", "scale": "0.01", "optional": true},
+        "quantity": {"path": "/Qty Lots", "scale": "0.1"}
+      }
+    },
+    {
+      "value": "DECREMENT",
+      "op": "reduce",
+      "quantity_mode": "removed",
+      "fields": {
+        "symbol": "/Market",
+        "timestamp_ns": {"path": "/Ts Us", "scale": "1000"},
+        "order_id": "/Client ID",
+        "quantity": {"path": "/Qty Lots", "scale": "0.1"}
+      }
+    },
+    {
+      "value": "AMEND",
+      "op": "replace",
+      "quantity_mode": "remaining",
+      "fields": {
+        "symbol": "/Market",
+        "timestamp_ns": {"path": "/Ts Us", "scale": "1000"},
+        "order_id": "/Client ID",
+        "quantity": {"path": "/Qty Lots", "scale": "0.1"}
+      }
+    },
+    {
+      "value": "DELETE",
+      "op": "cancel",
+      "fields": {
+        "symbol": "/Market",
+        "timestamp_ns": {"path": "/Ts Us", "scale": "1000"},
+        "order_id": "/Client ID"
+      }
+    },
+    {
+      "value": "RESET",
+      "op": "clear",
+      "fields": {
+        "symbol": "/Market",
+        "timestamp_ns": {"path": "/Ts Us", "scale": "1000"}
+      }
+    }
+  ]
+}
