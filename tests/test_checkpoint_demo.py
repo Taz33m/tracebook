@@ -13,3 +13,9 @@ def test_only_the_order_by_order_series_shows_a_different_split():
     _, _, changed, _ = case(1, False)["frames"]
     assert changed["native"]["total"] == changed["reference"]["total"] == "2"
     assert changed["native"]["orders"] == [["11", "0.666666"], ["12", "1.333334"]]
+
+
+def test_published_demo_matches_measured_cli_inputs():
+    from tools.checkpoint_demo import ROOT, bundle
+
+    assert (ROOT / "viewer/checkpoints.json").read_bytes() == bundle().encode()

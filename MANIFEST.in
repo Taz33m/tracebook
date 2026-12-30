@@ -18,6 +18,7 @@ include examples/snapshots/native.csv
 include examples/recording/commands.csv
 include examples/recording/ids/commands.csv
 include viewer/affected.json
+include viewer/checkpoints.json
 recursive-include experiments *.py *.json
 recursive-include packaging *.md
 include packaging/tracebook-sim/pyproject.toml

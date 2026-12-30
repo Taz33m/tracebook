@@ -68,3 +68,28 @@ def case(every: int, depth: bool) -> dict:
     if report["different_checkpoints"] != sum(f["reference"] != f["native"] for f in frames):
         raise ValueError("the demo would lose a compared field")
     return {"frames": frames, "different": report["different_checkpoints"]}
+
+
+def bundle() -> str:
+    commands = [json.loads(row) for row in TRADES.read_bytes().splitlines()]
+    if len(commands) != 4 or any(
+        row.get("op") != "new" or row.get("price") != 100 or row.get("symbol") != "TEST"
+        for row in commands
+    ):
+        raise ValueError("unexpected scenario, review the viewer before publishing")
+    data = {
+        "events": [
+            {"id": str(row["order_id"]), "side": row["side"], "size": str(row["quantity"])}
+            for row in commands
+        ],
+        "cases": {
+            f"{sample}-{fields}": case(every, fields == "depth")
+            for sample, every in (("all", 1), ("even", 2))
+            for fields in ("orders", "depth")
+        },
+    }
+    return json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+
+
+if __name__ == "__main__":
+    (ROOT / "viewer/checkpoints.json").write_bytes(bundle().encode())
