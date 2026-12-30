@@ -55,10 +55,13 @@ tracebook diff "$d/expected.json" "$d/native.csv" --actual-map "$d/columns.json"
 ```
 
 ```text
+Different across 1 price level
 X ASK @ 100
   expected 6, orders 1
   actual   10, orders 2
   unexpected order 3
+Checked  depth, orders, priority
+Unchecked  owners, fills, outcomes, intermediate_state
 ```
 
 Exit 1 means a difference was found. [Compare your own CSV or JSON
