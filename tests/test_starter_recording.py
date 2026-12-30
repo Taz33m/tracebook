@@ -23,8 +23,9 @@ def test_recording_roundtrip_through_shared_parser(tmp_path, capsys):
         == 0
     )
     assert json.loads(proposal.read_bytes())["reviewed"] is False
+    capsys.readouterr()
     assert main(["record", "translate", source, "--mapping", str(proposal)]) == 2
-    assert "review" in capsys.readouterr().err.lower()
+    assert "review every variant" in capsys.readouterr().err.lower()
     reviewed = str(fixture / "reviewed.json")
     expected = fixture / "expected.jsonl"
     assert (
@@ -71,3 +72,19 @@ def test_recorded_operation_hints_link_to_real_hooks_without_interpolating_label
         assert "| 1 | 1 | Review required |" in guide
         assert "weird" not in guide + code
         assert "weird" in (output / "mapping.json").read_text()
+
+
+def test_reviewed_amendment_checks_scaled_remaining_quantity(tmp_path, capsys):
+    folder = Path(__file__).parents[1] / "examples/recording"
+    amend = (folder / "commands.jsonl").read_text().splitlines()[3]
+    source = tmp_path / "amend.jsonl"
+    for invalid in [0, -2]:
+        row = json.loads(amend)
+        row["order"]["size"] = invalid
+        source.write_text(json.dumps(row))
+        assert (
+            main(["record", "translate", str(source), "--mapping", str(folder / "reviewed.json")])
+            == 2
+        )
+        captured = capsys.readouterr()
+        assert "expected a positive quantity" in captured.err and not captured.out
