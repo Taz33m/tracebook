@@ -89,6 +89,8 @@ regressions-check engines:
     diff -u "$d/proof.json" "$tmp/review/proof.json"
     python "$d/transitions.py" "$1" > "$tmp/transitions.json"
     diff -u "$d/transitions.json" "$tmp/transitions.json"
+    python "$d/export_coverage.py" "$1" > "$tmp/export-coverage.json"
+    diff -u "$d/export-coverage.json" "$tmp/export-coverage.json"
     just changed-example "$1" "$tmp/changed"
     echo "60 historical cases (36 reduced), 1,920 revision comparisons and both reproducers agree."
 

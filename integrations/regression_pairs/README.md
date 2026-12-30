@@ -158,3 +158,27 @@ configurations, outcomes and first observed symptoms. These related
 cases are not independent defect counts. Later differences behind an
 earlier failure remain unknown. `just regressions-check "$work/engines"`
 compares the complete results and checks both historical reproducers.
+
+### What a file-only comparison can see
+
+[Per-build results](export-coverage.json) · [Reproduction](export_coverage.py)
+
+Each revision above contributes one run per input. Of 3,840 runs, 682
+disagreed with the reference on a state, execution or rejection. On the
+same runs the file comparison exposed the following differences.
+
+| Evidence available | Differences found | Missed |
+| --- | ---: | ---: |
+| Final quantity at each price | 652 | 30 |
+| Final queue with IDs and quantities | 682 | 0 |
+| Final quantity at each price and ordered fills | 682 | 0 |
+
+All 30 depth misses occurred on the Go pair. The script checks the price
+totals with independent decimal addition, the queues against native
+snapshots and the flattened fills against per-event trades. The counts
+are specific to this grid of related inputs. An execution can empty
+both books in the wrong order, and a rejection can change neither
+resting orders nor fills. No final snapshot proves lifecycle conformance.
+
+Run `just regressions-check "$work/engines"` with the eight pinned
+binaries above to regenerate the table and check it against the archive.
