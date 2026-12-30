@@ -37,6 +37,18 @@ def _object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return result
 
 
+def _integer(text: str) -> int:
+    if len(text.lstrip("-")) > 64:
+        raise RecordingError("integer exceeds 64 digits")
+    return int(text)
+
+
+def _decimal(text: str) -> Decimal:
+    if len(text) > 128:
+        raise RecordingError("decimal exceeds 128 characters")
+    return Decimal(text)
+
+
 def _invalid_constant(_: str) -> NoReturn:
     raise RecordingError("non-finite JSON number")
 
@@ -48,7 +60,8 @@ def decode_object(data: bytes, location: str) -> dict[str, Any]:
         value = json.loads(
             data.decode("utf-8"),
             object_pairs_hook=_object,
-            parse_float=Decimal,
+            parse_int=_integer,
+            parse_float=_decimal,
             parse_constant=_invalid_constant,
         )
     except RecordingError as exc:

@@ -44,3 +44,15 @@ def test_empty_and_text_streams_are_diagnosed():
         list(records(BytesIO(b"  \r\n")))
     with pytest.raises(RecordingError, match="binary"):
         list(records(StringIO("{}")))
+
+
+@pytest.mark.parametrize(
+    ("number", "message"),
+    [
+        (b"9" * 65, "integer exceeds"),
+        (b"0." + b"2" * 127, "decimal exceeds"),
+    ],
+)
+def test_excessive_numeric_literals_are_rejected_consistently(number, message):
+    with pytest.raises(RecordingError, match=message):
+        list(records(BytesIO(b'{"private":' + number + b"}")))

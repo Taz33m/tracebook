@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from ..core.order import OrderSide, OrderType
@@ -14,7 +16,36 @@ _ENUMS = {"side": tuple(OrderSide.__members__), "order_type": tuple(OrderType.__
 _CONSTANTS = {"symbol", "owner", *_ENUMS}
 
 
+def _decimal(value: Any) -> Decimal:
+    if isinstance(value, str):
+        if len(value) > 128 or not re.fullmatch(
+            r"-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?", value
+        ):
+            raise RecordingError("expected a decimal number")
+    elif type(value) not in (int, Decimal):
+        raise RecordingError("expected a decimal number")
+    try:
+        number = Decimal(value)
+    except InvalidOperation:
+        raise RecordingError("invalid decimal number") from None
+    if not number.is_finite():
+        raise RecordingError("expected a finite decimal")
+    return number
+
+
+def _amount(field: str, value: Any) -> float:
+    number = _decimal(value)
+    parsed = float(number)
+    if not math.isfinite(parsed) or Decimal(str(parsed)) != number:
+        raise RecordingError("would lose precision in the normalized replay number")
+    if field == "quantity" and parsed <= 0:
+        raise RecordingError("expected a positive quantity")
+    return parsed
+
+
 def _normalize(field: str, value: Any) -> Any:
+    if field in {"price", "quantity"}:
+        return _amount(field, value)
     if field in _ENUMS:
         names = _ENUMS[field]
         if value not in names:
