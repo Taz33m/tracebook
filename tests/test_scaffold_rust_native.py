@@ -226,3 +226,12 @@ def test_wrong_fill_ids_fail_both_generated_tests_and_live_comparison(tmp_path):
     assert report.divergence.event_index == 5
     assert report.divergence.path == "$.observation.trades[0].buy_order_id"
     assert (report.divergence.reference, report.divergence.candidate) == (2, 3)
+
+
+def test_cancel_before_replacement_validation_is_detected(tmp_path):
+    check_broken_hook(
+        tmp_path,
+        "if old.ticks == 0 || old.lots == 0 {",
+        "if old.ticks == 0 || old.lots == 0 { self.native.cancel(old.id);",
+        "Book::replace must validate before canceling the old order",
+    )
