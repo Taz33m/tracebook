@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import argparse
+import json
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -270,3 +273,66 @@ def compare_captures(baseline: Capture, candidate: Capture) -> dict:
         "workload": baseline.plan["qualification"],
         "warnings": warnings,
     }
+
+
+def register_subcommand(subparsers) -> None:
+    command = subparsers.add_parser(
+        "evidence-diff",
+        help="Recheck two pinned qualification captures and compare source, cases and traces.",
+        description=(
+            "Check both captures against the bundled reference without launching either "
+            "candidate. A stopped pair can supply recorded failure diagnostics only."
+        ),
+    )
+    for side in ("baseline", "candidate"):
+        command.add_argument(side, type=Path, help=f"{side} workspace, plan or saved manifest")
+        command.add_argument(f"--{side}-revision", required=True, help=f"expected {side} revision")
+        command.add_argument(f"--{side}-snapshot", help=f"independent {side} source SHA-256 ID")
+        command.add_argument(
+            f"--{side}-manifest-id", help=f"independent {side} manifest SHA-256 ID"
+        )
+    command.add_argument("--json", action="store_true", help="Print a machine-readable report.")
+
+
+def _compare_inputs(args: argparse.Namespace) -> dict:
+    captures = {}
+    errors = {}
+    for side in ("baseline", "candidate"):
+        try:
+            captures[side] = load_capture(
+                getattr(args, side),
+                revision=getattr(args, f"{side}_revision"),
+                snapshot=getattr(args, f"{side}_snapshot"),
+                manifest_id=getattr(args, f"{side}_manifest_id"),
+            )
+        except (OSError, ValueError, RuntimeError) as exc:
+            errors[side] = str(exc)
+    if not errors:
+        try:
+            return compare_captures(captures["baseline"], captures["candidate"])
+        except (OSError, ConformanceError) as exc:
+            errors["comparison"] = str(exc)
+    return {
+        "artifact_type": "tracebook.conformance.evidence-diff",
+        "schema_version": 1,
+        "exit_code": OPERATIONAL_FAILURE,
+        "both_verified": False,
+        "errors": errors,
+        **{
+            side: _summary(captures[side]) if side in captures else {"status": "rejected"}
+            for side in ("baseline", "candidate")
+        },
+    }
+
+
+def handle_command(args: argparse.Namespace) -> int:
+    report = _compare_inputs(args)
+    if args.json:
+        print(json.dumps(report, sort_keys=True, allow_nan=False, indent=2))
+    elif report.get("errors"):
+        for side, error in report["errors"].items():
+            print(f"{side} failed verification: {error}", file=sys.stderr)
+    else:
+        for side in ("baseline", "candidate"):
+            print(f"{side} {report[side]['status']}")
+    return int(report["exit_code"])

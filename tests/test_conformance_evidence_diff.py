@@ -352,3 +352,64 @@ def test_both_stopped_preserve_the_planned_inventory_without_fabricating_observa
     assert tail["baseline"]["status"] == tail["candidate"]["status"] == "not-run"
     assert diff["coverage"]["same_prefix"]
     assert not diff["both_verified"]
+
+
+def _args(left, right):
+    return [
+        "evidence-diff",
+        str(left),
+        str(right),
+        "--baseline-revision",
+        "before",
+        "--candidate-revision",
+        "after",
+    ]
+
+
+def test_cli_compares_two_independently_pinned_inputs_read_only(tmp_path, capsys):
+    from tracebook.conformance.cli import main
+
+    left = _capture(tmp_path / "a")
+    right = _capture(tmp_path / "b", "after", engine="new")
+    manifest = write_evidence_manifest(left)
+    args = _args(manifest, right.parent) + [
+        "--baseline-manifest-id",
+        json.loads(manifest.read_bytes())["manifest_id"],
+        "--candidate-snapshot",
+        json.loads(right.read_bytes())["candidate"]["snapshot_id"],
+        "--json",
+    ]
+    assert main(args) == 0
+    original = capsys.readouterr().out
+    result = json.loads(original)
+    assert result["artifact_type"] == "tracebook.conformance.evidence-diff"
+    assert result["both_verified"] and result["coverage"]["shared_events"] == 5000
+    assert result["baseline"]["saved_manifest_checked"]
+    assert not result["candidate"]["saved_manifest_checked"]
+    assert main(args) == 0
+    assert capsys.readouterr().out == original
+    assert not (right.parent / MANIFEST_FILENAME).exists()
+
+
+def test_cli_reports_both_rejections_without_inventing_a_comparison(tmp_path, capsys):
+    from tracebook.conformance.cli import main
+
+    left = _capture(tmp_path / "a", revision="stale")
+    right = _capture(tmp_path / "b", "after")
+    (right.parent / "runs/run-2/candidate/README.md").unlink()
+    assert main(_args(left, right) + ["--json"]) == 2
+    result = json.loads(capsys.readouterr().out)
+    assert "stale" in result["errors"]["baseline"]
+    assert "run-2 candidate tree changed" in result["errors"]["candidate"]
+    assert not result["both_verified"]
+    assert "fixed_cases" not in result
+
+
+def test_cli_needs_each_revision_pin(tmp_path, capsys):
+    from tracebook.conformance.cli import main
+
+    with pytest.raises(SystemExit) as exc:
+        main(["evidence-diff", str(tmp_path), str(tmp_path)])
+    assert exc.value.code == 2
+    stderr = capsys.readouterr().err
+    assert "--baseline-revision" in stderr and "--candidate-revision" in stderr
