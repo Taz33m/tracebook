@@ -73,3 +73,30 @@ def test_wire_preserves_source_tokens_and_rejects_collapsed_fields(project):
         }
         """,
     )
+
+
+def test_node_price_snap_and_exact_decimal_rendering(project):
+    evaluate(
+        project,
+        """
+        import { Grid } from './grid.mjs';
+        import { decode } from './wire.mjs';
+        const grid = new Grid('0.01', 12, 12);
+        const ticks = price => grid.ticks(decode(JSON.stringify({price})).price);
+        assert.equal(ticks(1.015), 101n);
+        assert.equal(ticks(100.004), 10000n);
+        assert.equal(ticks(-5), 0n);
+        assert.equal(grid.price(9007199254740993n), '90071992547409.93');
+        assert.equal(grid.price(100n), '1');
+        assert.throws(() => grid.price(100), /bigint ticks/);
+        assert.throws(() => grid.price(0n), /positive/);
+        assert.throws(() => ticks(1e20), /safe tick/);
+        assert.throws(() => ticks('1.5'), /JSON number/);
+        const even = new Grid('2', 12, 12);
+        assert.equal(even.ticks(5n), 2n);
+        assert.equal(even.ticks(7n), 4n);
+        for (const tick of ['0', '01', '4.00', '1e2', '-1', 0.1, '0.'+'0'.repeat(401)+'1']) {
+          assert.throws(() => new Grid(tick, 1, 1), /tick_size/);
+        }
+        """,
+    )
