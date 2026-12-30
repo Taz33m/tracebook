@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from collections import deque
+from collections import Counter, deque
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from ..events import MarketEvent
 from .compare import ConformanceReport, ReplayStep, run_conformance
-from .model import ConformanceConfig, first_difference
+from .model import ConformanceConfig, ConformanceError, EngineMetadata, first_difference
 from .protocol import AdapterFactory
 from .replay_markdown import REPLAY_WINDOW
 
@@ -91,3 +92,75 @@ def compare_case(
 ) -> Comparison:
     """Run both sides to their own stopping points, including final snapshots and close."""
     return Comparison(case, Run.capture(case, baseline), Run.capture(case, candidate))
+
+
+@dataclass(frozen=True)
+class RevisionReport:
+    cases: tuple[Comparison, ...]
+    strict: bool = False
+
+    @property
+    def exit_code(self) -> int:
+        statuses = {pair.status for pair in self.cases}
+        if "unmeasured" in statuses:
+            return 2
+        failures = {"regression", "changed_failure"}
+        if self.strict:
+            failures.add("same_failure")
+        return int(bool(failures & statuses))
+
+    def to_dict(self) -> dict:
+        counts = Counter(pair.status for pair in self.cases)
+        return {
+            "artifact_type": "tracebook.conformance.revision-comparison",
+            "schema_version": 1,
+            "strict": self.strict,
+            "exit_code": self.exit_code,
+            "case_count": len(self.cases),
+            "counts": {
+                s: counts[s]
+                for s in (
+                    "pass",
+                    "regression",
+                    "fixed",
+                    "same_failure",
+                    "changed_failure",
+                    "unmeasured",
+                )
+            },
+            "cases": [pair.to_dict() for pair in self.cases],
+        }
+
+
+def compare_revisions(
+    cases: Iterable[RevisionCase],
+    baseline: AdapterFactory,
+    candidate: AdapterFactory,
+    *,
+    strict: bool = False,
+) -> RevisionReport:
+    """Load inputs once. Neither peer can affect which traces the other receives."""
+    workload = tuple(cases)
+    if not workload:
+        raise ConformanceError("comparison requires at least one case")
+    names = set()
+    for case in workload:
+        if not isinstance(case.name, str) or not case.name.strip() or case.name in names:
+            raise ConformanceError("comparison requires distinct nonempty case names")
+        names.add(case.name)
+        if not isinstance(case.events, tuple) or not all(
+            isinstance(e, MarketEvent) for e in case.events
+        ):
+            raise ConformanceError("expected a tuple of MarketEvent inputs")
+        if not isinstance(case.config, ConformanceConfig):
+            raise ConformanceError("expected a matching configuration")
+    engines: dict[str, EngineMetadata] = {}
+    results = []
+    for case in workload:
+        pair = compare_case(case, baseline, candidate)
+        for side, run in (("baseline", pair.baseline), ("candidate", pair.candidate)):
+            identity = run.report.candidate_engine
+            if engines.setdefault(side, identity) != identity:
+                raise ConformanceError(f"{side} engine metadata changed at {case.name!r}")
+        results.append(pair)
+    return RevisionReport(tuple(results), strict)

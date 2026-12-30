@@ -4,8 +4,8 @@ from dataclasses import replace
 
 import pytest
 
-from tracebook.conformance import Outcome, ReferenceEngineAdapter
-from tracebook.conformance.revisions import RevisionCase, compare_case
+from tracebook.conformance import ConformanceError, Outcome, ReferenceEngineAdapter
+from tracebook.conformance.revisions import RevisionCase, compare_case, compare_revisions
 from tracebook.events import MarketEvent
 
 
@@ -83,3 +83,47 @@ def test_diagnostic_wording_and_version_do_not_change_semantics():
     pair = compare_case(trace("message", 1), rejects(1), lambda c: Wordy(c, engine_version="new"))
     assert pair.status == "same_failure"
     assert pair.to_dict()["failure_change"] is None
+
+
+def test_equal_failure_counts_do_not_cancel_a_regression():
+    report = compare_revisions([trace("one", 1), trace("two", 2)], rejects(1), rejects(2))
+    assert report.exit_code == 1
+    assert report.to_dict()["counts"] == dict(
+        regression=1, fixed=1, same_failure=0, changed_failure=0, unmeasured=0
+    ) | {"pass": 0}
+    assert [row["status"] for row in report.to_dict()["cases"]] == ["fixed", "regression"]
+
+
+def test_strict_gate_and_unmeasured_precedence():
+    cases = [trace("one", 1)]
+    for strict in [True, False]:
+        report = compare_revisions(cases, rejects(1), rejects(1), strict=strict)
+        assert report.exit_code == int(strict)
+
+    class Broken(rejects(2)):
+        def apply(self, event, index):
+            if event.order_id == 1:
+                raise ValueError("disconnected")
+            return super().apply(event, index)
+
+    mixed = compare_revisions([*cases, trace("two", 2)], rejects(0), Broken)
+    assert mixed.exit_code == 2
+    assert [p.status for p in mixed.cases] == ["unmeasured", "regression"]
+
+
+def test_preflight_before_launch_and_stable_identity():
+    case = trace("one", 1)
+
+    def forbidden(_):
+        pytest.fail("adapter launched before preflight")
+
+    for bad in [[], [case, case], [case, trace("", 2)]]:
+        with pytest.raises(ConformanceError):
+            compare_revisions(bad, forbidden, forbidden)
+    versions = iter(["old", "new"])
+
+    def changing(c):
+        return ReferenceEngineAdapter(c, engine_version=next(versions))
+
+    with pytest.raises(ConformanceError, match="baseline engine metadata"):
+        compare_revisions([case, trace("two", 2)], changing, rejects(1))
