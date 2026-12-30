@@ -283,6 +283,7 @@ footer {
     overflow-wrap: anywhere;
 }
 #error {
+    overflow-wrap: anywhere;
     color: var(--rust);
 }
 #error:empty {

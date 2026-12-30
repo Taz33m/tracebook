@@ -850,6 +850,29 @@ $("open").onclick = () => $("file").click();
 // A file read may finish after another file is selected or the user
 // returns to a captured example. Only the latest selection may commit.
 let selection = 0;
+async function readCapture(file, position) {
+    try {
+        const run = JSON.parse(await file.text());
+        if (run?.format !== "tracebook.replay.v1") {
+            throw new ReplayError(
+                "Choose a v1 replay from the same case. Look for candidate.json with baseline.json or control.json, or export with --replay-output.",
+            );
+        }
+        validate(run);
+        return { run, name: file.name };
+    } catch (error) {
+        const reason =
+            error instanceof ReplayError
+                ? error.message
+                : error instanceof SyntaxError
+                  ? "Invalid JSON. Choose a file generated with --replay-output."
+                  : "Could not read this replay. Try another file.";
+        throw new ReplayError(
+            "File " + position + " · " + file.name + " · " + reason,
+        );
+    }
+}
+
 async function openFile(files, existing = null) {
     if (!files.length) return;
     const request = ++selection;
@@ -858,18 +881,20 @@ async function openFile(files, existing = null) {
         $("error").textContent = "Choose one more replay to compare.";
         return;
     }
-    if (chosen.length > 2 || chosen.some((file) => file.size > 5000000)) {
+    if (chosen.length > 2) {
         $("error").textContent =
             "Choose one replay or two to compare, up to 5 MB each.";
         return;
     }
+    const oversized = chosen.find((file) => file.size > 5000000);
+    if (oversized) {
+        $("error").textContent =
+            oversized.name + " exceeds the 5 MB limit per replay.";
+        return;
+    }
     try {
         const captures = await Promise.all(
-            chosen.map(async (file) => {
-                const run = JSON.parse(await file.text());
-                validate(run);
-                return { run, name: file.name };
-            }),
+            chosen.map((file, i) => readCapture(file, existing ? 2 : i + 1)),
         );
         if (request !== selection) return;
         if (existing) captures.unshift(existing);
@@ -880,9 +905,7 @@ async function openFile(files, existing = null) {
         $("error").textContent =
             error instanceof ReplayError
                 ? error.message
-                : error instanceof SyntaxError
-                  ? "Invalid JSON. Choose a file generated with --replay-output."
-                  : "Could not read this replay. Try another file.";
+                : "Could not open this selection. Try another replay.";
     }
 }
 $("add").onclick = () => $("second").click();
