@@ -282,3 +282,40 @@ def test_cpp_annotates_the_real_hook_and_runs_the_generated_bridge(tmp_path):
     guide = (out / "GETTING_STARTED.md").read_text()
     assert "python build.py" in guide
     assert "tracebook run native.jsonl --candidate python adapter.py" in guide
+
+
+def test_historical_table_keeps_the_dialect_and_native_origin_in_the_review(tmp_path):
+    from integrations.recording_trials.sessions import SESSIONS, reviewed_mapping
+
+    source = tmp_path / "session.csv"
+    source.write_text(
+        "ordtype;uid;is_buy;qty;price;timestamp\n"
+        "new;9;False;12;11.5;2019-05-23 10:01:11.456\n"
+        "modif;9;;5;;2019-05-23 10:01:11.457\n"
+    )
+    original = reviewed_mapping(SESSIONS[0])
+    rules = tmp_path / "rules"
+    rules.write_text(json.dumps(original))
+    out = tmp_path / "generated"
+    assert (
+        main(
+            [
+                "scaffold",
+                "python",
+                str(out),
+                "--from-recording",
+                str(source),
+                "--recording-format",
+                "csv-semicolon",
+                "--reviewed-map",
+                str(rules),
+            ]
+        )
+        == 0
+    )
+    guide = (out / "GETTING_STARTED.md").read_text()
+    assert guide.count("commands.csv --input-format csv-semicolon") == 2
+    assert json.loads((out / "mapping.json").read_bytes()) == original
+    receipt = json.loads((out / "recording-check.json").read_bytes())
+    assert receipt["events_without_timestamp"] == 0
+    assert receipt["operations"] == {"new": 1, "reduce": 1}
