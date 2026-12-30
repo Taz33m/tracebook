@@ -322,3 +322,19 @@ def test_compiler_must_actually_read_the_pinned_header(tmp_path, starter):
     # The failed build must never publish a mislabeled binary.
     ready, _ = session(root, HELLO, {"type": "finish", "event_count": 0}, status=0)
     assert "revision" not in ready["engine"]
+
+
+def test_public_liquibook_alone_moves_a_reduced_bid_to_the_tail(tmp_path):
+    checkout = os.environ.get("TRACEBOOK_LIQUIBOOK_CHECKOUT")
+    if not checkout:
+        pytest.skip("set TRACEBOOK_LIQUIBOOK_CHECKOUT for the standalone C++ probe")
+    include = trial.verify(Path(checkout))
+    program = tmp_path / "reduction"
+    source = Path(trial.__file__).with_name("reduction.cpp")
+    subprocess.run(
+        [os.environ.get("CXX", "c++"), "-std=c++17", "-I", include, source, "-o", program],
+        check=True,
+        timeout=60,
+    )
+    observed = subprocess.check_output([program], text=True, timeout=10)
+    assert observed.splitlines() == ["Before", "1 x 4", "2 x 4", "After", "2 x 4", "1 x 3"]
