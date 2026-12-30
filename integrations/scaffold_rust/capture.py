@@ -21,7 +21,7 @@ from tracebook.conformance.evidence import (
     write_evidence_manifest,
 )
 from tracebook.conformance.model import ConformanceError, PinnedCandidateIdentity
-from integrations.scaffold_rust.build import compile_pinned
+from integrations.scaffold_rust.build import Build, compile_pinned
 from tracebook.scaffold.rust import render
 
 ENGINE = "gocronx/matcher (scaffold trial)"
@@ -101,13 +101,13 @@ def stage_adapter(run: Path) -> None:
             handle.write(content)
 
 
-def qualify_run(run: Path, identity: PinnedCandidateIdentity, params: dict) -> None:
+def qualify_run(run: Path, identity: PinnedCandidateIdentity, params: dict) -> Build:
     """Build using independently observed inputs. The host enforces the plan at every hello."""
     stage_adapter(run)
-    binary = compile_pinned(run, REVISION, checked_candidate(run))
+    build = compile_pinned(run, REVISION, checked_candidate(run))
     checked_candidate(run)
     factory = ExternalProcessAdapterFactory(
-        [str(binary)], expected_identity=identity, timeout_seconds=10, cwd=run
+        [str(build.binary)], expected_identity=identity, timeout_seconds=10, cwd=run
     )
     result = run_qualification(
         factory,
@@ -122,7 +122,9 @@ def qualify_run(run: Path, identity: PinnedCandidateIdentity, params: dict) -> N
     checked_candidate(run)
     if not result.qualified:
         raise ConformanceError(f"{run.name} failed, see {run / 'qualification'}")
+    build.verify()
     print(f"{run.name} qualified {result.qualification_id}", flush=True)
+    return build
 
 
 def trial(checkout: Path, workspace: Path) -> Path:
@@ -130,9 +132,14 @@ def trial(checkout: Path, workspace: Path) -> Path:
     identity = PinnedCandidateIdentity.from_dict(plan["candidate"])
     if identity != PinnedCandidateIdentity(ENGINE, REVISION, SNAPSHOT):
         raise ConformanceError("evidence plan no longer matches the reviewed matcher pin")
+    builds = []
     for record in plan["runs"]:
         run = path.parent / "runs" / record["run_id"]
-        qualify_run(run, identity, plan["qualification"])
+        builds.append(qualify_run(run, identity, plan["qualification"]))
+    for build in builds:
+        build.verify()
+        if build.adapter_snapshot != builds[0].adapter_snapshot:
+            raise ConformanceError("captured runs used different adapters or lockfiles")
     return write_evidence_manifest(
         path, expected_revision=REVISION, expected_plan_id=plan["plan_id"]
     )
