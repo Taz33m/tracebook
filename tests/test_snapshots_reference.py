@@ -63,3 +63,36 @@ def test_export_ordered_executions_and_outcomes_at_same_cutoff(capsys):
     assert json.loads(capsys.readouterr().out) == fills[:1]
     assert main([*args, "outcomes", "--at", "3"]) == 0
     assert json.loads(capsys.readouterr().out) == [dict(status="applied", reason=None)] * 3
+
+
+def test_quickstart_replays_the_go_difference_from_documented_files(capsys):
+    root = Path(__file__).parents[1]
+    example = root / "examples/snapshots"
+    events = root / "integrations/regression_pairs/changed-go.jsonl"
+    args = [
+        "snapshot",
+        str(events),
+        "--algorithm",
+        "pro_rata",
+        "--self-trade-policy",
+        "CANCEL_RESTING",
+    ]
+    assert main(args) == 0
+    assert json.loads(capsys.readouterr().out) == json.loads(
+        (example / "expected.json").read_text()
+    )
+    assert (
+        main(
+            [
+                "diff",
+                str(example / "expected.json"),
+                str(example / "native.csv"),
+                "--actual-map",
+                str(example / "columns.json"),
+            ]
+        )
+        == 1
+    )
+    out = capsys.readouterr().out
+    assert "Different across 1 price level\n" in out
+    assert "X ASK @ 100" in out and "unexpected order 3" in out

@@ -12,7 +12,7 @@ def test_local_diff_finds_an_extra_ask_and_reports_gaps(tmp_path, capsys):
     args = ["diff", str(x), str(y)]
     assert main(args) == 1
     out = capsys.readouterr().out
-    assert "BTCUSD ASK @ 100" in out and "unexpected orders 3" in out and "fills" in out
+    assert "BTCUSD ASK @ 100" in out and "unexpected order 3" in out and "fills" in out
     assert main([*args, "--json"]) == 1
     assert json.loads(capsys.readouterr().out)["differences"][0]["actual"]["quantity"] == "10"
     assert main(["diff", str(x), str(x)]) == 0

@@ -71,7 +71,8 @@ def read(path: Path, mapping: Path | None = None, symbol: str | None = None) -> 
 
 def describe(report: dict, limit: int | None = None) -> str:
     status = "Match" if report["matches"] else "Different"
-    lines = [f"{status} across {report['levels']} price levels"]
+    unit = "price level" if report["levels"] == 1 else "price levels"
+    lines = [f"{status} across {report['levels']} {unit}"]
     for name in report["missing_symbols"]:
         lines.append(f"Missing symbol {name}")
     for name in report["unexpected_symbols"]:
@@ -87,7 +88,8 @@ def describe(report: dict, limit: int | None = None) -> str:
             q = d["queue"]
             for what in ("missing", "unexpected"):
                 if q[what]:
-                    lines.append(f"  {what} orders " + ", ".join(q[what]))
+                    noun = "order" if len(q[what]) == 1 else "orders"
+                    lines.append(f"  {what} {noun} " + ", ".join(q[what]))
             for size in q["resized"]:
                 lines.append(f"  order {size['order_id']}  {size['expected']} -> {size['actual']}")
             for owner in q["reassigned"]:
