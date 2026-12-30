@@ -123,3 +123,28 @@ def test_scaled_and_unscaled_candidates_are_not_arbitrarily_ranked():
     fields = draft["variants"][0]["fields"]
     assert fields["price"] is None
     assert fields["timestamp_ns"] is None
+
+
+@pytest.mark.parametrize(
+    "bad_row",
+    [
+        {"msg": {"label\n": 1}},
+        {"x" * 511 + "~": 1},
+        {"too": json.loads('{"deep":' * 16 + "1" + "}" * 16)},
+    ],
+)
+def test_late_invalid_path_still_fails_even_when_unrelated_to_the_selector(bad_row):
+    capture = b'{"op":"clear"}\n' * 30 + json.dumps({"op": "clear", **bad_row}).encode()
+    with pytest.raises(RecordingError, match="line 31: expected an object JSON Pointer"):
+        propose_mapping(BytesIO(capture))
+
+
+def test_compiled_selector_preserves_empty_and_escaped_keys_through_late_ambiguity():
+    capture = b'{"":{"a/b~":{"op":"cancel"}}}\n' * 20
+    first = propose_mapping(BytesIO(capture))
+    assert first["operation_field"] == "//a~1b~0/op"
+    assert first["variants"][0]["observations"]["rows"] == 20
+    late = capture + b'{"":{"a/b~":{"op":"cancel"}},"type":"clear"}'
+    assert propose_mapping(BytesIO(late))["operation_field"] is None
+    selected = propose_mapping(BytesIO(late), operation_field=first["operation_field"])
+    assert selected["variants"][0]["observations"]["rows"] == 21
