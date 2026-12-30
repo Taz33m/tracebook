@@ -141,3 +141,48 @@ def test_mapping_loader_preserves_decimal_spelling_and_ignores_a_leading_bom(tmp
     mapping, actual = mapping_file(path)
     assert str(mapping["tick"]) == "1.2300000000000000001"
     assert actual == encoded
+
+
+FIXTURES = Path(__file__).parents[1] / "examples" / "recording"
+
+
+def _reviewed(dest, lang="python", kind="jsonl"):
+    mapping = "reviewed-csv.json" if kind == "csv" else "reviewed.json"
+    return [
+        "scaffold",
+        lang,
+        str(dest),
+        "--from-recording",
+        str(FIXTURES / ("commands." + kind)),
+        "--recording-format",
+        kind,
+        "--reviewed-map",
+        str(FIXTURES / mapping),
+    ]
+
+
+def test_preapproved_map_follows_real_quantity_semantics_instead_of_suggestions(tmp_path):
+    for lang in ("go", "rust", "python"):
+        dest = tmp_path / lang
+        assert main(_reviewed(dest, lang)) == 0
+        instructions = (dest / "GETTING_STARTED.md").read_text().lower()
+        assert "| 1 | removed | `reduce` |" in instructions
+        assert "| 2 | remaining | `replace` |" in instructions
+        assert "suggested hook" not in instructions
+        report = json.loads((dest / "recording-check.json").read_text())
+        assert report["events"] == 7 and not report["expected_trace_checked"]
+        assert (dest / "mapping.json").read_bytes() == (FIXTURES / "reviewed.json").read_bytes()
+
+
+def test_reviewed_starter_must_check_every_command_before_writing(tmp_path):
+    path = tmp_path / "broken.jsonl"
+    path.write_bytes(
+        (FIXTURES / "commands.jsonl").read_bytes() + b'{"header":{"action":"UNKNOWN"}}\n'
+    )
+    out = tmp_path / "adapter"
+    args = _reviewed(out)
+    assert main(args + ["--operation-field", "/op"]) == 2
+    args[4] = str(path)
+    assert main(args) == 2
+    assert main([*args[:3], *args[-2:]]) == 2
+    assert not out.exists()
