@@ -9,7 +9,7 @@ import sysconfig
 import tempfile
 from pathlib import Path
 
-from _bridge import OUTPUT, ROOT, source_id
+from _bridge import OUTPUT, source_id, sources
 
 
 def main():
@@ -30,9 +30,10 @@ def main():
     except ImportError:
         parser.error("run python -m pip install -r requirements.txt before building")
 
-    flags = ["-std=c++17", "-shared", "-fPIC", "-fvisibility=hidden"]
+    flags = ["-std=c++17", "-fPIC", "-fvisibility=hidden"]
+    link = ["-shared"]
     if sys.platform == "darwin":
-        flags += ["-undefined", "dynamic_lookup"]
+        link += ["-undefined", "dynamic_lookup"]
     include = Path(sysconfig.get_path("include"))
     if not (include / "Python.h").is_file():
         parser.error(f"install the Python development headers, missing {include}/Python.h")
@@ -41,7 +42,7 @@ def main():
 
     current = source_id()
     flags.append(f'-DTRACEBOOK_ADAPTER_SOURCE="{current}"')
-    with tempfile.TemporaryDirectory(dir=ROOT) as work:
+    with tempfile.TemporaryDirectory(dir=OUTPUT.parent) as work:
         built = Path(work) / OUTPUT.name
         if args.pin_headers:
             from _headers import Headers
@@ -50,13 +51,16 @@ def main():
                 headers = Headers(*args.pin_headers)
             except (OSError, ValueError) as error:
                 parser.error(str(error))
-            depfile = Path(work) / "inputs.d"
-            flags.extend(headers.flags(depfile))
-        command = [compiler, *flags, str(ROOT / "bridge.cpp"), "-o", str(built)]
-        subprocess.run(command, check=True)
+        objects = []
+        for source in sources():
+            obj = Path(work) / source.with_suffix(".o").name
+            pin = headers.flags(obj.with_suffix(".d")) if args.pin_headers else []
+            subprocess.run([compiler, *flags, *pin, "-c", source, "-o", obj], check=True)
+            objects.append(obj)
+        subprocess.run([compiler, *link, *objects, "-o", built], check=True)
         if args.pin_headers:
             try:
-                headers.check_build(depfile)
+                headers.check_build(*(obj.with_suffix(".d") for obj in objects))
             except (OSError, ValueError) as error:
                 parser.error(str(error))
         if current != source_id():

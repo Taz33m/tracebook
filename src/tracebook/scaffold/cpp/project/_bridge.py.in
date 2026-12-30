@@ -8,10 +8,18 @@ ROOT = Path(__file__).resolve().parent
 OUTPUT = ROOT / ("_tracebook_cpp" + sysconfig.get_config_var("EXT_SUFFIX"))
 
 
+def sources():
+    files = [ROOT / "bridge.cpp"]
+    implementation = ROOT / "engine.cpp"
+    if implementation.is_file():
+        files.append(implementation)
+    return files
+
+
 def source_id():
     digest = hashlib.sha256()
-    for path in ("native.hpp", "engine.hpp", "bridge.cpp"):
-        data = (ROOT / path).read_bytes()
+    for path in (ROOT / "native.hpp", ROOT / "engine.hpp", *sources()):
+        data = path.read_bytes()
         digest.update(len(data).to_bytes(8, "big"))
         digest.update(data)
     return digest.hexdigest()
