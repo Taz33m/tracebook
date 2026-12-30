@@ -14,19 +14,24 @@ MAX_DEPTH = 16
 MAX_PATH = 512
 
 
-def split_path(path: object) -> tuple[str, ...]:
+def _validate_path(path: object) -> str:
     if (
         not isinstance(path, str)
         or not path.startswith("/")
         or len(path) > MAX_PATH
         or path.count("/") > MAX_DEPTH
-        or re.search(r"~(?![01])", path)
+        or ("~" in path and re.search(r"~(?![01])", path))
         or not path.isprintable()
     ):
         raise RecordingError(
             f"expected an object JSON Pointer (e.g. /order/id, "
             f"max {MAX_DEPTH} keys and {MAX_PATH} printable characters)"
         )
+    return path
+
+
+def split_path(path: object) -> tuple[str, ...]:
+    path = _validate_path(path)
     return tuple(key.replace("~1", "/").replace("~0", "~") for key in path[1:].split("/"))
 
 
@@ -44,8 +49,8 @@ class FieldPath:
         return self.text
 
 
-def csv_column(path: str | FieldPath) -> str:
-    keys = path.keys if isinstance(path, FieldPath) else split_path(path)
+def csv_column(path: FieldPath) -> str:
+    keys = path.keys
     if len(keys) != 1 or not keys[0] or keys[0].strip() != keys[0]:
         raise RecordingError(f"CSV needs a single column at {path}; escape literal / as ~1")
     return keys[0]
@@ -84,7 +89,7 @@ def walk(row: dict[str, Any], parent: str = "") -> Iterator[tuple[str, Any]]:
     """Keep arrays opaque. An order command must correspond to one row."""
     for key, value in row.items():
         path = parent + pointer(key)
-        split_path(path)
+        _validate_path(path)
         yield path, value
         if isinstance(value, dict):
             yield from walk(value, path)

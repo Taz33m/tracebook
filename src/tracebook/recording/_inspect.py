@@ -8,7 +8,17 @@ from itertools import islice
 from typing import Any
 
 from ._binding import numeric_text
-from ._fields import CSVCell, MAX_FIELDS, csv_column, label, lookup, pointer, split_path, walk
+from ._fields import (
+    CSVCell,
+    MAX_FIELDS,
+    FieldPath,
+    csv_column,
+    label,
+    lookup,
+    pointer,
+    split_path,
+    walk,
+)
 from ._input import RecordingError, Source
 from ._operations import OPERATIONS
 from ._source import CSV_DELIMITERS, commands
@@ -207,14 +217,12 @@ def propose_mapping(
     source: Source, *, operation_field: str | None = None, input_format: str = "jsonl"
 ) -> dict[str, Any]:
     """Return an unreviewed JSON-ready draft in one pass, even for stdin."""
-    if operation_field is not None:
-        split_path(operation_field)
+    selector = FieldPath(operation_field) if operation_field is not None else None
     tabular = input_format in CSV_DELIMITERS
-    columns = [csv_column(operation_field)] if tabular and operation_field is not None else []
+    columns = [csv_column(selector)] if tabular and selector is not None else []
     profile = _Profile()
     groups: dict[str | int, _Profile] = {}
     candidates: set[str] = set()
-    selector = operation_field
     header_paths: tuple[str, ...] = ()
     variant_fields = 0
     for number, row in commands(source, input_format, csv_columns=columns):
@@ -236,7 +244,7 @@ def propose_mapping(
                     )
             if operation_field is None:
                 if profile.rows == 1 and len(candidates) == 1:
-                    selector = next(iter(candidates))
+                    selector = FieldPath(next(iter(candidates)))
                 if len(candidates) != 1:
                     selector = None
             if selector is None:
@@ -275,9 +283,9 @@ def propose_mapping(
     return {
         "schema_version": 1,
         "reviewed": False,
-        "operation_field": selector,
+        "operation_field": selector.text if selector is not None else None,
         "variants": (
-            [_variant(code, group, selector, tabular) for code, group in groups.items()]
+            [_variant(code, group, selector.text, tabular) for code, group in groups.items()]
             if selector is not None
             else []
         ),
