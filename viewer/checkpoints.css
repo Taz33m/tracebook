@@ -21,9 +21,12 @@ a:hover { color: var(--rust) }
 .brand { font-size: 1.3rem; letter-spacing: -.05em; font-weight: bold; text-decoration: none }
 .kicker, legend, small, h2 span, footer { font: .79rem/1.5 var(--mono) }
 .kicker, legend { color: var(--muted); text-transform: uppercase; letter-spacing: .08em }
-.kicker { margin: 2.5rem 0 .8rem }
-h1 { font-size: clamp(2.6rem, 6vw, 5rem); line-height: .96; letter-spacing: -.065em; margin: 0 }
-.intro { max-width: 58ch; font-size: 1.13rem; line-height: 1.42; margin: 1.2rem 0 1.8rem }
+.opening { display: grid; grid-template-columns: 55% 1fr; align-items: end; gap: 5%; margin: 2.25rem 0 }
+.kicker { margin: 0 0 .9rem }
+.context { max-width: 25rem; padding-bottom: .15rem }
+.context a { font-size: .9rem; font-weight: 500 }
+h1 { font-size: clamp(2.25rem, 5.65vw, 4.75rem); line-height: .96; letter-spacing: -.065em; margin: 0 }
+.intro { max-width: 58ch; font-size: clamp(1.05rem, 1.5vw, 1.22rem); line-height: 1.36; margin: 0 0 1rem }
 form { gap: 1rem 2rem }
 fieldset { display: flex; border: 0; margin: 0; padding: 0; min-width: 0 }
 legend { padding: 0; margin-bottom: .4rem }
@@ -54,10 +57,17 @@ tbody tr:last-child > * { font-weight: bold; border-top: 1px solid }
     .compare:not([hidden]) { grid-template-columns: 100%; gap: .3rem }
     header, nav { font-size: .83rem; gap: .7rem }
     .brand { font-size: 1.15rem }
-    .kicker { margin-top: 1.5rem }
-    .intro { font-size: 1rem; margin: 1rem 0 1.3rem }
+    .opening { display: block; margin: 1.35rem 0 1.2rem }
+    h1 { font-size: clamp(2rem, 10.8vw, 3.4rem) }
+    .kicker { margin-bottom: .6rem }
+    .intro { font-size: 1rem; margin: .8rem 0 .5rem }
     fieldset { width: 100% }
     label span { padding: .7rem .35rem; font-size: .875rem }
+    form { gap: .7rem }
+    .compare > section { grid-row: 1 }
+    h2 { margin-top: .95rem; margin-bottom: .5rem }
+    th, td { padding-block: .48rem }
+    #note { font-size: .9rem; margin: .75rem 0 }
     button { min-height: 2.8rem }
     #verdict { font-size: 1.1rem; margin-top: 1rem; padding: .7rem 0 }
     table { font-size: clamp(.68rem, 3.3vw, .96rem) }

@@ -17,10 +17,17 @@
         </nav>
     </header>
     <main>
-        <p class="kicker">Pro rata · Reference vs Go</p>
-        <h1>Two units left.<br>Who owns them?</h1>
-        <p class="intro">Two sellers offer three units at the same price. A buyer takes one.
-            Both engines agree on the total left to sell. Check what remains on each order.</p>
+        <div class="opening">
+            <div>
+                <p class="kicker">Pro rata · Reference vs Go</p>
+                <h1>Two units left.<br>Who owns them?</h1>
+            </div>
+            <div class="context">
+                <p class="intro">Two sellers offer three units at 100. A buyer takes one.
+                    Both engines agree on the total left to sell. Compare the two orders.</p>
+                <a href="pro-rata.html">View printable report ↗</a>
+            </div>
+        </div>
         <form id="settings" aria-label="Comparison settings">
             <fieldset>
                 <legend>Compare</legend>
@@ -30,7 +37,7 @@
             <fieldset>
                 <legend>Observe</legend>
                 <label><input type="radio" name="sample" value="all" checked><span>Every event</span></label>
-                <label><input type="radio" name="sample" value="even"><span>Every second event</span></label>
+                <label><input type="radio" name="sample" value="even"><span>Every 2nd event</span></label>
             </fieldset>
         </form>
         <p role="status" id="verdict">Loading the recorded books…</p>
