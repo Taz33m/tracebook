@@ -1,0 +1,29 @@
+"""Load only a local build made from the current scaffold's C++ files."""
+
+import hashlib
+import sysconfig
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+OUTPUT = ROOT / ("_tracebook_cpp" + sysconfig.get_config_var("EXT_SUFFIX"))
+
+
+def source_id():
+    digest = hashlib.sha256()
+    for path in ("native.hpp", "engine.hpp", "bridge.cpp"):
+        data = (ROOT / path).read_bytes()
+        digest.update(len(data).to_bytes(8, "big"))
+        digest.update(data)
+    return digest.hexdigest()
+
+
+def load_native():
+    if not OUTPUT.is_file():
+        raise RuntimeError(f"missing {OUTPUT.name}, run python build.py")
+    try:
+        import _tracebook_cpp as cpp
+    except ImportError as error:
+        raise RuntimeError(f"cannot load {OUTPUT.name}, rerun python build.py: {error}") from error
+    if Path(cpp.__file__).resolve() != OUTPUT or getattr(cpp, "source_id", None) != source_id():
+        raise RuntimeError("C++ adapter sources changed, rerun python build.py")
+    return cpp

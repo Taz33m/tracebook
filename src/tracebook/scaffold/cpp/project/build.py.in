@@ -9,6 +9,8 @@ import sysconfig
 import tempfile
 from pathlib import Path
 
+from _bridge import OUTPUT, ROOT, source_id
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -31,14 +33,16 @@ def main():
     for path in [include, pybind11.get_include(), *args.includes]:
         flags += ["-I", str(path)]
 
-    root = Path(__file__).resolve().parent
-    output = root / ("_tracebook_cpp" + sysconfig.get_config_var("EXT_SUFFIX"))
-    with tempfile.TemporaryDirectory(dir=root) as work:
-        built = Path(work) / output.name
-        command = [compiler, *flags, str(root / "bridge.cpp"), "-o", str(built)]
+    current = source_id()
+    flags.append(f'-DTRACEBOOK_ADAPTER_SOURCE="{current}"')
+    with tempfile.TemporaryDirectory(dir=ROOT) as work:
+        built = Path(work) / OUTPUT.name
+        command = [compiler, *flags, str(ROOT / "bridge.cpp"), "-o", str(built)]
         subprocess.run(command, check=True)
-        built.replace(output)
-    print(f"Built {output.name}")
+        if current != source_id():
+            parser.error("C++ sources changed during the build, run python build.py again")
+        built.replace(OUTPUT)
+    print(f"Built {OUTPUT.name}")
 
 
 if __name__ == "__main__":
