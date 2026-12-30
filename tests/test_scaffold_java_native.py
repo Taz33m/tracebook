@@ -424,3 +424,33 @@ def test_captured_java_qualifications_match_with_fresh_jars(tmp_path, coral_root
     (workspace / first["candidate_root"] / "extra").touch()
     with pytest.raises(ValueError, match="candidate tree changed"):
         verify_evidence_manifest(manifest, expected_revision=trial.ENGINE.revision)
+
+
+def test_coralme_public_api_differs_from_wire_validation(coralme):
+    native = subprocess.check_output(
+        ["java", "-cp", coralme / "adapter.jar", ROOT / "integrations/scaffold_java/Boundary.java"],
+        text=True,
+        timeout=30,
+    )
+    assert native.splitlines() == [
+        "Zero ticks rested = true",
+        "Active after removing five of four = false",
+    ]
+    zero = command("new", order_id=1, side="BUY", price=0, quantity=4)
+    valid = command("new", order_id=2, side="BUY", price=100, quantity=4)
+    over = command("reduce", order_id=2, quantity=5)
+    _, rejected, accepted, excess, snapshot, _ = session(
+        coralme,
+        HELLO,
+        zero,
+        dict(valid, index=2),
+        dict(over, index=3),
+        {"type": "snapshot", "index": 3},
+        {"type": "finish", "event_count": 3},
+        status=0,
+    )
+    assert rejected["outcome"]["reason"] == "INVALID_ORDER"
+    assert excess["outcome"]["reason"] == "INVALID_ORDER"
+    assert accepted["state_hash"] == excess["state_hash"]
+    (order,) = snapshot["state"]["books"][0]["bids"]
+    assert (order["order_id"], order["remaining_quantity"]) == (2, "4")
