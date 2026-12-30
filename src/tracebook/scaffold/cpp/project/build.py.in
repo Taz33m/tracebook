@@ -1,0 +1,45 @@
+"""Compile the C++17 bridge for this Python interpreter."""
+
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+import sysconfig
+import tempfile
+from pathlib import Path
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("-I", dest="includes", action="append", type=Path, default=[])
+    args = parser.parse_args()
+    compiler = shutil.which(os.environ.get("CXX", "c++"))
+    if not compiler:
+        parser.error("install a C++17 compiler or set CXX to its executable")
+    try:
+        import pybind11
+    except ImportError:
+        parser.error("run python -m pip install -r requirements.txt before building")
+
+    flags = ["-std=c++17", "-shared", "-fPIC", "-fvisibility=hidden"]
+    if sys.platform == "darwin":
+        flags += ["-undefined", "dynamic_lookup"]
+    include = Path(sysconfig.get_path("include"))
+    if not (include / "Python.h").is_file():
+        parser.error(f"install the Python development headers, missing {include}/Python.h")
+    for path in [include, pybind11.get_include(), *args.includes]:
+        flags += ["-I", str(path)]
+
+    root = Path(__file__).resolve().parent
+    output = root / ("_tracebook_cpp" + sysconfig.get_config_var("EXT_SUFFIX"))
+    with tempfile.TemporaryDirectory(dir=root) as work:
+        built = Path(work) / output.name
+        command = [compiler, *flags, str(root / "bridge.cpp"), "-o", str(built)]
+        subprocess.run(command, check=True)
+        built.replace(output)
+    print(f"Built {output.name}")
+
+
+if __name__ == "__main__":
+    main()
