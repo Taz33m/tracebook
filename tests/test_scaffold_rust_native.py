@@ -372,3 +372,13 @@ def test_positive_native_results_never_become_wire_zero(matcher, cross):
     assert "quantity_decimal_places=0" in error["message"]
     expected_location = "fill[0]" if cross else "resting order 1"
     assert expected_location in error["message"]
+
+
+def test_doctor_passes_real_rust_matcher_including_tick_grid(matcher, tmp_path):
+    from tracebook.scaffold.checks import fixtures
+    from tracebook.scaffold.doctor import diagnose
+    from tracebook.scaffold.project import publish
+
+    factory = ExternalProcessAdapterFactory([str(matcher)])
+    report = diagnose(publish(tmp_path / "rust", fixtures()), factory)
+    assert report["passed"] == len(report["checks"]) == 8, report
