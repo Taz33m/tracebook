@@ -39,9 +39,11 @@ class Hooks(unittest.TestCase):
         self.submit(bid())
         self.assertEqual(self.queue(), [(31, "BUY", 100, 4, -7)])
         self.assertEqual(self.book.submit(bid(owner=1), self.at()), cpp.Reject.DUPLICATE_ORDER_ID)
-        invalid = cpp.Limit(9, cpp.Side.SELL, 0, 1, 7)
-        self.assertEqual(self.book.submit(invalid, self.at()), cpp.Reject.INVALID_ORDER)
-        self.assertEqual(self.queue(), [(31, "BUY", 100, 4, -7)], "rejection mutated state")
+        for ticks, lots in ((0, 1), (100, 0)):
+            with self.subTest(ticks=ticks, lots=lots):
+                invalid = cpp.Limit(9, cpp.Side.SELL, ticks, lots, 7)
+                self.assertEqual(self.book.submit(invalid, self.at()), cpp.Reject.INVALID_ORDER)
+                self.assertEqual(self.queue(), [(31, "BUY", 100, 4, -7)], "rejection mutated state")
 
     def test_cancel(self):
         self.assertEqual(self.book.cancel(31, self.at()), cpp.Reject.ORDER_NOT_ACTIVE)
