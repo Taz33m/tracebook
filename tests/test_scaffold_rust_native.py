@@ -187,3 +187,28 @@ def test_completed_scaffold_runs_real_matcher(matcher, case):
     assert report.conformant, report.divergence
     assert report.compared_events == len(events)
     assert report.candidate_engine.version == "b8d48356c8a2"
+
+
+def test_wrong_fill_ids_fail_both_generated_tests_and_live_comparison(tmp_path):
+    root = matcher_project(tmp_path)
+    hook = root / "src/engine.rs"
+    code = hook.read_text(encoding="utf-8")
+    assert code.count("trade.buy_id.get()") == 1
+    hook.write_text(code.replace("trade.buy_id.get()", "trade.sell_id.get()"), encoding="utf-8")
+
+    native = subprocess.run(
+        ["cargo", "test", "--test", "native"],
+        cwd=root,
+        timeout=180,
+        capture_output=True,
+        text=True,
+    )
+    assert native.returncode != 0
+    assert "Book::submit must report maker price and source IDs" in native.stdout, native
+    broken = build(root)
+    events = load_market_events(FIXTURES / "fifo-lifecycle.jsonl")
+    report = run_conformance(events, ExternalProcessAdapterFactory([str(broken)]))
+    assert not report.operational_failure
+    assert report.divergence.event_index == 5
+    assert report.divergence.path == "$.observation.trades[0].buy_order_id"
+    assert (report.divergence.reference, report.divergence.candidate) == (2, 3)
