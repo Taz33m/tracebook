@@ -53,6 +53,7 @@ _PROJECT = (
     "src/input.rs",
     "src/output.rs",
     "src/engine.rs",
+    "src/lifecycle.rs",
     "tests/native.rs",
     "src/snapshot.rs",
 )

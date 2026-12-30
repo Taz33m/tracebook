@@ -1,5 +1,6 @@
 pub mod engine;
 mod input;
+pub mod lifecycle;
 mod output;
 mod snapshot;
 mod units;
