@@ -111,3 +111,94 @@ The starter supports FIFO with self-trade policy `NONE`. Unsupported
 order classes fail the adapter, including `MARKET`, `IOC` and `FOK`.
 The historical adapter returned a business rejection for non-limit
 orders. No qualification here covers those classes.
+
+## Repeat the side-by-side comparison
+
+The July 2026 study names `88e80980`, the common base of
+[draft #30](https://github.com/geseq/orderbook/pull/30) and
+[core-only #31](https://github.com/geseq/orderbook/pull/31).
+The adapter and the amendment method were in the proposed changes.
+On July 25 the maintainer merged #31. That merge added the native
+API without taking on the adapter or its CI job.
+
+| Input to the trial | Public revision |
+| --- | --- |
+| Merged engine | [088c6cfe3e284e207cf9ffe1ffd04364e5ff32a7](https://github.com/geseq/orderbook/commit/088c6cfe3e284e207cf9ffe1ffd04364e5ff32a7) |
+| Archived adapter | [c548804a7b3836fc56ce7e892961c927e04ad60c](https://github.com/Taz33m/orderbook/blob/c548804a7b3836fc56ce7e892961c927e04ad60c/cmd/tracebook-adapter/main.go) |
+| Original baseline | [88e80980c691bcb62be8bd59ef9b2c04706e7c51](https://github.com/geseq/orderbook/commit/88e80980c691bcb62be8bd59ef9b2c04706e7c51) |
+
+From this Tracebook checkout, after caching the public engine above,
+run the first command for the generated binding alone. The second and
+third commands add the historical comparison.
+
+```sh
+python -m integrations.scaffold_go.geseq > "$work/starter.json"
+go mod download -json github.com/Taz33m/orderbook@c548804a7b3836fc56ce7e892961c927e04ad60c
+python -m integrations.scaffold_go.geseq --with-draft > "$work/paired.json"
+```
+
+The [builder](../integrations/scaffold_go/geseq/build.py) disables module
+downloads during the trial. It checks the draft module checksum and
+both adapter file hashes. It compares all 26 Go files outside the old
+adapter, plus `go.mod` and `go.sum`, byte for byte across the module
+archives. The archives differ only in the README, an old qualification
+workflow and the adapter directory. The two temporary executables use
+the same [pinned dependency graph](../integrations/scaffold_go/geseq/go.mod).
+The draft binary uses its original `main.go` with the draft commit as the
+link-time version. The historical unit tests are counted but the paired
+command runs only the generated and new native Go tests.
+
+The [trial](../integrations/scaffold_go/geseq/study.py) requires clean
+starter checks and qualifications. It refuses to emit a paired report if
+the suite hash, selected fixed cases, campaign IDs, per-trace hashes or
+coverage counts differ. The JSON keeps the separate `boundaries` results
+even on success. Exit 0 means the study completed. Inspect that section
+for semantic differences outside the three profiles.
+
+### Measured workloads
+
+The local run used Tracebook 0.8.0, Go 1.26.5 and macOS arm64. Both
+adapters matched 11/11 standard cases and 21/21 including the extra
+ten. Each row below describes each candidate separately, using suite
+v2, seed 42 and a minimization budget of 100 runs.
+
+| Profile | Fixed | Generated | Events | Capabilities | Candidate runs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `fifo-limit-v1` | 3/3 | 25/25 | 5,000 | 10/10 | 28 |
+| `fifo-decimal-v1` | 3/3 | 25/25 | 5,000 | 10/10 | 28 |
+| `fifo-partial-fill-v1` | 3/3 | 25/25 | 5,000 | 10/10 | 28 |
+
+The `fifo-limit-v1` campaign ID matched the original study's
+`sha256:59d70645ff13f12fa4af23af69631714df22ef5f25cd1104b0c1124f98f71f6a`.
+That study used Tracebook 0.5.0. Engine identity, package version and
+the starter's smaller initial pool sizes differ. Timings and complete
+qualification IDs are outside this comparison.
+
+### Count the files
+
+Physical Go lines include comments and blanks. Both columns exclude
+dependency sources, module manifests and the Python research harness.
+The generated runtime count excludes the template `engine.go`, which the
+translation replaces.
+
+| Go source | Archived | Starter |
+| --- | ---: | ---: |
+| Engine-specific file including any inline protocol support | 865 | 174 |
+| Generated runtime | 0 | 1,186 |
+| Total runtime | 865 | 1,360 |
+| Trial-specific tests | 130 | 165 |
+| Generated tests | 0 | 945 |
+
+The [shared support](../src/tracebook/scaffold/go) includes 295 lines of
+FIFO helpers and 891 other runtime lines for framing, conversions,
+validation and hashing. The starter also performs adapter-side checks
+for duplicates and inactive IDs. Those cases exercise the full binding.
+The implementation is a local trial by the Tracebook project. The
+upstream maintainer has accepted the native API only.
+
+With both archives cached, run the executable comparisons from the
+repository root.
+
+```sh
+TRACEBOOK_TEST_GESEQ=1 TRACEBOOK_TEST_GESEQ_DRAFT=1 python -m pytest -q tests/test_scaffold_go_adoption*.py
+```
