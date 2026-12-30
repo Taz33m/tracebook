@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any, Iterator
 
 from ..events import MarketEvent, MarketReplayError
-from ._fields import label, lookup
+from ._fields import MISSING, label, lookup
 from ._input import RecordingError, Source, records
 from ._mapping import Variant, compile_mapping
 
@@ -14,7 +14,9 @@ def _event(row: dict[str, Any], variant: Variant) -> MarketEvent:
     data: dict[str, Any] = {"op": variant.op}
     for field, binding in variant.fields.items():
         try:
-            data[field] = binding.read(row)
+            value = binding.read(row)
+            if value is not MISSING:
+                data[field] = value
         except RecordingError as exc:
             raise RecordingError(f"{variant.op}.{field} ({binding.path}): {exc}") from None
     try:

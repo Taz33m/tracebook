@@ -9,7 +9,7 @@ from decimal import Context, Decimal, InvalidOperation
 from typing import Any
 
 from ..core.order import OrderSide, OrderType
-from ._fields import label, lookup, split_path
+from ._fields import MISSING, label, lookup, split_path
 from ._input import RecordingError
 
 _ENUMS = {"side": tuple(OrderSide.__members__), "order_type": tuple(OrderType.__members__)}
@@ -90,11 +90,14 @@ class Binding:
     constant: str | int | None = None
     scale: Decimal | None = None
     codes: dict[str | int, str] | None = None
+    optional: bool = False
 
     def read(self, row: dict[str, Any]) -> Any:
         if self.path is None:
             return self.constant
-        value = lookup(row, self.path)
+        value = lookup(row, self.path, optional=self.optional)
+        if value is MISSING:
+            return MISSING
         if self.codes is not None:
             code = label(value)
             if code not in self.codes:
@@ -126,6 +129,14 @@ def bind(field: str, spec: object) -> Binding:
         if field not in _CONSTANTS:
             raise RecordingError("this field must come from the recording")
         return Binding(field, None, _normalize(field, spec["constant"]))
+    optional = False
+    if isinstance(spec, dict) and "path" in spec and "optional" in spec:
+        spec = spec.copy()
+        optional = spec.pop("optional")
+        if type(optional) is not bool:
+            raise RecordingError("optional must be a boolean")
+        if spec.keys() == {"path"}:
+            spec = spec["path"]
     scale = None
     codes = None
     if isinstance(spec, dict) and spec.keys() == {"path", "scale"}:
@@ -143,4 +154,4 @@ def bind(field: str, spec: object) -> Binding:
     if not isinstance(spec, str):
         raise RecordingError("expected a native field path or a supported binding object")
     split_path(spec)
-    return Binding(field, spec, scale=scale, codes=codes)
+    return Binding(field, spec, scale=scale, codes=codes, optional=optional)
