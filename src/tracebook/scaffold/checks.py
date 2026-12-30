@@ -67,6 +67,11 @@ def cases() -> tuple[Check, ...]:
         Check(
             "clear", "Clearing TEST removes all resting orders.", (first, second, _event("clear"))
         ),
+        Check(
+            "tick-grid",
+            "On a 0.01 grid a bid at 100.004 rests at 100.",
+            (_event("new", order_id=1, owner=1, side="BUY", price=100.004, quantity=1),),
+        ),
     )
 
 
