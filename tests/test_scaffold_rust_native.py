@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from tracebook.conformance import ExternalProcessAdapterFactory, run_conformance
-from tracebook.events import load_market_events
+from tracebook.events import MarketEvent, load_market_events
 from tracebook.scaffold.rust import render
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -235,3 +235,32 @@ def test_cancel_before_replacement_validation_is_detected(tmp_path):
         "if old.ticks == 0 || old.lots == 0 { self.native.cancel(old.id);",
         "Book::replace must validate before canceling the old order",
     )
+
+
+def test_unknown_lifecycle_exposes_unexpected_native_mutation(tmp_path):
+    check_broken_hook(
+        tmp_path,
+        "if !self.native.cancel(id) {",
+        """if !self.native.cancel(id) {
+            self.submit(Limit { id, side: Side::Buy, ticks: 10, lots: 20, owner: 7 }, _at)?;""",
+        "inactive cancellation created an order",
+    )
+    broken = build(tmp_path)
+    report = run_conformance(
+        [MarketEvent("cancel", "FRESH", 1)], ExternalProcessAdapterFactory([str(broken)])
+    )
+    assert not report.operational_failure
+    assert report.divergence.event_index == 1
+    assert report.divergence.category == "book_state"
+
+
+def test_empty_symbols_follow_native_lifecycle(matcher):
+    events = [
+        MarketEvent("cancel", "ABSENT", 1),
+        MarketEvent("replace", "ABSENT", 1, price=3),
+        MarketEvent("reduce", "ABSENT", 1, quantity=1),
+        MarketEvent("clear", "Z"),
+        MarketEvent("new", "A", 1, side="BUY", price=0.004, quantity=1),
+    ]
+    report = run_conformance(events, ExternalProcessAdapterFactory([str(matcher)]))
+    assert report.conformant, report.divergence
