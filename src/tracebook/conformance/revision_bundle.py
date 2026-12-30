@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import stat
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -59,3 +60,48 @@ def write_comparison(
         if not os.path.samestat(parent.stat(), os.fstat(fd)):
             raise ConformanceError("comparison destination changed")
         publish_directory(root, destination, fd)
+
+
+def verification_root(path: Path) -> Path:
+    root = path.expanduser().absolute()
+    index = root / "comparison.json"
+    if root.is_symlink() or not root.is_dir() or index.is_symlink() or not index.is_file():
+        raise ConformanceError("verification requires a comparison directory with comparison.json")
+    return root.resolve(strict=True)
+
+
+def _check_directory(saved: Path, fresh: Path, relative: Path) -> None:
+    """Walk only paths created by the fresh run. Include unexpected entries in the check."""
+    expected = {entry.name for entry in fresh.iterdir()}
+    found = {entry.name for entry in saved.iterdir()}
+    if expected != found:
+        name = min(expected ^ found)
+        raise ConformanceError(f"comparison inventory differs at {str(relative/name)!r}")
+    for name in sorted(expected):
+        original = saved / name
+        current = fresh / name
+        info = original.lstat()
+        label = str(relative / name)
+        if current.is_dir():
+            if not stat.S_ISDIR(info.st_mode):
+                raise ConformanceError(f"expected comparison directory at {label!r}")
+            _check_directory(original, current, relative / name)
+            continue
+        if not stat.S_ISREG(info.st_mode) or info.st_size != current.stat().st_size:
+            raise ConformanceError(f"comparison evidence differs at {label!r}")
+        with original.open("rb") as left, current.open("rb") as right:
+            while chunk := right.read(65536):
+                if left.read(len(chunk)) != chunk:
+                    raise ConformanceError(f"comparison evidence differs at {label!r}")
+            if left.read(1):
+                raise ConformanceError(f"comparison evidence differs at {label!r}")
+
+
+def verify_comparison(
+    directory: Path, report: RevisionReport, data: dict, reductions: dict[str, Reduction]
+) -> None:
+    """Rebuild all evidence from explicit adapters. Never take commands from a report."""
+    with TemporaryDirectory() as isolated:
+        fresh = Path(isolated) / "review"
+        write_comparison(fresh, report, data, reductions)
+        _check_directory(verification_root(directory), fresh, Path())

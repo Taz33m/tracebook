@@ -21,7 +21,7 @@ from .suite import load_conformance_suite
 from .external import ExternalProcessAdapterFactory
 from .model import ConformanceConfig, ConformanceError
 from .protocol import AdapterFactory
-from .revision_bundle import new_output, write_comparison
+from .revision_bundle import new_output, write_comparison, verification_root, verify_comparison
 from .revision_reduce import reduce_comparison
 from .revisions import RevisionCase, compare_revisions
 
@@ -48,7 +48,14 @@ def register_compare(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--baseline-cmd", required=True, help="Baseline adapter command and arguments."
     )
-    parser.add_argument(
+    artifacts = parser.add_mutually_exclusive_group()
+    artifacts.add_argument(
+        "--verify",
+        type=Path,
+        metavar="DIR",
+        help="Rebuild evidence from supplied inputs and check every saved output.",
+    )
+    artifacts.add_argument(
         "--output-dir",
         type=Path,
         help="New directory for the report and both local replays per case.",
@@ -118,6 +125,7 @@ def run_compare(args: argparse.Namespace, candidate: AdapterFactory) -> int:
         raise ConformanceError("--baseline-cmd requires a command")
     baseline = ExternalProcessAdapterFactory(command, timeout_seconds=args.timeout)
     destination = new_output(args.output_dir) if args.output_dir else None
+    previous = verification_root(args.verify) if args.verify else None
     workload, source = workload_from_args(args)
     report = compare_revisions(
         workload,
@@ -141,6 +149,9 @@ def run_compare(args: argparse.Namespace, candidate: AdapterFactory) -> int:
             reductions[row["case_id"]] = reduced
     if destination:
         write_comparison(destination, report, data, reductions)
+    if previous:
+        verify_comparison(previous, report, data, reductions)
+        print("All saved comparison files match the fresh runs.", file=sys.stderr)
     print(json.dumps(data, sort_keys=True, indent=2, allow_nan=False))
     print(
         " · ".join(f"{n} {key.replace('_', ' ')}" for key, n in data["counts"].items() if n),

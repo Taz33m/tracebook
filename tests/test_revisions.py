@@ -302,3 +302,48 @@ def test_cli_reduces_changes_exports_two_rechecked_captures_and_preserves_roles(
         assert replay["trace"] == result["comparison"][role]["trace"]["sha256"]
     assert main(args) == 2
     assert "already exists" in capsys.readouterr().err
+
+
+def test_cli_verify_rebuilds_the_pass_and_rejects_replay_tampering(tmp_path, capsys):
+    import json
+    from tracebook.conformance.cli import main
+
+    trace_path = tmp_path / "pass.jsonl"
+    trace_path.write_text(json.dumps(trace("test", 9).events[0].to_dict()) + "\n")
+    dest = tmp_path / "report"
+    args = peer_args(trace_path)
+    assert main(args + ["--output-dir", str(dest)]) == 0
+    capsys.readouterr()
+    verify = args + ["--verify", str(dest)]
+    assert main(verify) == 0
+    assert "match the fresh runs" in capsys.readouterr().err
+    replay = dest / "case-0001" / "baseline.json"
+    replay.write_bytes(replay.read_bytes().replace(b'"X"', b'"Y"'))
+    assert main(verify) == 2
+    streams = capsys.readouterr()
+    assert "baseline.json" in streams.err and not streams.out
+
+
+def test_rebuild_checks_extra_missing_symlink_and_reduced_evidence(tmp_path):
+    from tracebook.conformance.revision_bundle import write_comparison, verify_comparison
+    from tracebook.conformance.revision_reduce import reduce_comparison
+
+    report = compare_revisions([trace("changed", 1, 2, 3)], rejects(1), rejects(2))
+    reduced = reduce_comparison(report.cases[0], rejects(1), rejects(2), 20)
+    dest = tmp_path / "review"
+    args = (dest, report, report.to_dict(), {"case-0001": reduced})
+    write_comparison(*args)
+    verify_comparison(*args)
+    extra = dest / "extra"
+    extra.write_bytes(b"")
+    with pytest.raises(ConformanceError, match="extra"):
+        verify_comparison(*args)
+    extra.unlink()
+    replay = dest / "case-0001" / "reduced" / "candidate.json"
+    copy = tmp_path / "copy"
+    replay.rename(copy)
+    with pytest.raises(ConformanceError, match="candidate.json"):
+        verify_comparison(*args)
+    replay.symlink_to(copy)
+    with pytest.raises(ConformanceError, match="candidate.json"):
+        verify_comparison(*args)
