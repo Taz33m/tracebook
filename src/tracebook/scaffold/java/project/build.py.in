@@ -23,7 +23,13 @@ def tool(name):
 
 
 def sources(path):
-    files = sorted(path.resolve().rglob("*.java"))
+    # Match candidate_snapshot_id: Git metadata is not part of the pinned tree.
+    root = path.resolve()
+    files = sorted(
+        file
+        for file in root.rglob("*.java")
+        if file.is_file() and ".git" not in file.relative_to(root).parts
+    )
     if not files:
         raise ValueError(f"no Java sources found under {path}")
     return files
