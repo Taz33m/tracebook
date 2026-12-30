@@ -51,6 +51,7 @@ _PROJECT = (
     "src/units.rs",
     "src/input.rs",
     "src/output.rs",
+    "src/snapshot.rs",
 )
 
 
