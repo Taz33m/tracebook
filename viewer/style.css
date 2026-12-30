@@ -435,3 +435,13 @@ footer {
     color: var(--rust);
     font-weight: bold;
 }
+
+.volume,
+.rejection {
+    display: block;
+    text-transform: none;
+    letter-spacing: 0;
+}
+.rejection {
+    color: var(--rust);
+}

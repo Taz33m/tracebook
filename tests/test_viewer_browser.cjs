@@ -367,3 +367,42 @@ test("align repeated executions with their original candidate ranks across pages
     assert.equal(await page.locator(".rank").last().textContent(), "→ #1");
     assert.deepEqual(JSON.parse(await page.textContent("#raw")).frame, frame);
 });
+
+test("event volume counts all pages and distinguishes missing observations from zero", async (t) => {
+    const page = await viewer(t, 375);
+    assert.deepEqual(await page.locator(".volume").allTextContents(), [
+        "69 units traded",
+        "69 units traded",
+    ]);
+    const d = sweep(100);
+    d.frames.at(-1).reference.trades[0].quantity = "0.000000000000000001";
+    d.frames.at(-1).candidate.trades = [];
+    d.frames.at(-1).candidate.outcome = {
+        status: "rejected",
+        reason: "INVALID_ORDER",
+        message: null,
+    };
+    d.failure = {
+        category: "outcome",
+        index: 4,
+        path: "$.observation.outcome.reason",
+        operational: false,
+    };
+    await upload(page, d);
+    await page.waitForSelector(".rejection");
+    assert.deepEqual(await page.locator(".volume").allTextContents(), [
+        "99.000000000000000001 units traded",
+        "0 units traded",
+    ]);
+    assert.match(await page.innerText(".rejection"), /INVALID_ORDER/);
+    d.frames.at(-1).candidate = null;
+    d.failure = {
+        category: "protocol",
+        index: 4,
+        path: "$",
+        operational: true,
+    };
+    await upload(page, d);
+    await page.waitForSelector(".label > div:text('Unavailable')");
+    assert.equal(await page.locator(".volume").count(), 1);
+});
