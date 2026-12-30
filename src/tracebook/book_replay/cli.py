@@ -26,21 +26,24 @@ from .model import (
     BookReplayConfig,
     BookReplayError,
     _event_line,
+    _decode_json,
     load_book_replay_events,
     trace_sha256,
 )
 
 
-from .revision import compare_book_replay_revisions
+from .evidence import read_book_replay_evidence
+from .revision import compare_book_replay_revisions, recheck_book_replay
 
 
-def _add_candidate_arguments(parser: argparse.ArgumentParser) -> None:
+def _add_candidate_arguments(parser: argparse.ArgumentParser, *, saved_mode: bool = False) -> None:
     parser.add_argument("--timeout", type=float, default=5.0)
-    parser.add_argument(
-        "--verify-snapshots",
-        action="store_true",
-        help="Request and check full snapshots after each matching observation.",
-    )
+    if not saved_mode:
+        parser.add_argument(
+            "--verify-snapshots",
+            action="store_true",
+            help="Request and check full snapshots after each matching observation.",
+        )
     candidate = parser.add_mutually_exclusive_group(required=True)
     candidate.add_argument("--candidate-cmd", help="Candidate command as one shell-style string.")
     candidate.add_argument(
@@ -122,6 +125,13 @@ def _build_parser() -> argparse.ArgumentParser:
         "--control-cmd", help="Require this mirror to pass every campaign trace and reduction."
     )
     _add_candidate_arguments(campaign)
+    recheck = commands.add_parser(
+        "recheck", help="Re-evaluate a saved semantic failure against a new revision."
+    )
+    recheck.add_argument("evidence", help="Saved L3 failure report.")
+    recheck.add_argument("--events", help="Original source trace JSONL.")
+    recheck.add_argument("--output", help="New JSON file (default stdout).")
+    _add_candidate_arguments(recheck, saved_mode=True)
     return parser
 
 
@@ -281,6 +291,21 @@ def main(argv: Optional[List[str]] = None) -> int:
                 return 0
             return 2 if campaign.failure.minimization.report.operational_failure else 1
 
+        if args.command == "recheck":
+            _require_distinct_paths(args.evidence, args.events, args.output)
+            with reserve_outputs(args.output) as outputs:
+                payload = _decode_json(_resolve_path(args.evidence).read_text(encoding="utf-8"))
+                source = (
+                    load_book_replay_events(str(_resolve_path(args.events)))
+                    if args.events
+                    else None
+                )
+                saved = read_book_replay_evidence(payload, source)
+                result = recheck_book_replay(saved, _candidate_factory(args))
+                _emit(result, args.output, outputs)
+                if args.output:
+                    print(f"Recheck {result['verdict']}", file=sys.stderr)
+                return result["exit_code"]
         events_path = _resolve_path(args.events)
         events_output = args.events_output if args.command == "minimize" else None
         _require_distinct_paths(str(events_path), args.output, events_output)

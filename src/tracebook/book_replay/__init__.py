@@ -41,9 +41,17 @@ from .minimize import BookReplayMinimizationResult, minimize_book_replay_failure
 from .protocol import BookReplayAdapter, BookReplayAdapterFactory, serve_book_replay_stdio
 from .reference import ReferenceBookReplayAdapter
 
-from .revision import BookReplayRevisionComparison, compare_book_replay_revisions
+from .evidence import SavedBookReplay, read_book_replay_evidence
+from .revision import (
+    BookReplayRevisionComparison,
+    compare_book_replay_revisions,
+    recheck_book_replay,
+)
 
 __all__ = [
+    "SavedBookReplay",
+    "read_book_replay_evidence",
+    "recheck_book_replay",
     "BookReplayRevisionComparison",
     "compare_book_replay_revisions",
     "ARTIFACT_SCHEMA_VERSION",

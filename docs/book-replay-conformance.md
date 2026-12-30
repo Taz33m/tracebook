@@ -199,6 +199,17 @@ replace the reduction. The report records both control runs on the source
 and reduced inputs and the total `control_runs`. The candidate budget counts
 candidate sessions. A control protocol failure or metadata change aborts.
 
+## Recheck a saved failure
+
+Use `recheck REPORT --events ORIGINAL.jsonl --candidate-cmd './new-mirror'`
+to run a fresh session using the recorded snapshot policy. Supply the input
+explicitly. The runner ignores paths and commands inside a report. It checks
+the normalized digest, trigger and reference field before starting a mirror.
+The result includes the saved and current reports. Exit codes are 0 for
+resolution, 1 for a reproduced or changed semantic failure, and 2 for an
+operational failure or invalid evidence. A reproduction requires the same
+event index, trigger, field, mismatch kind and observed values.
+
 ## Generated Campaigns And Reduction
 
 The v1 generator uses a specified SplitMix64 stream rather than Python's
