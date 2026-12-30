@@ -13,6 +13,8 @@ from .evidence import (
     PLAN_FILENAME,
     _StoppedRun,
     _check_saved_manifest,
+    _content_id,
+    _publish_evidence_file,
     _reference_workload,
     _required_text,
     _sha256_id,
@@ -291,6 +293,9 @@ def register_subcommand(subparsers) -> None:
         command.add_argument(
             f"--{side}-manifest-id", help=f"independent {side} manifest SHA-256 ID"
         )
+    command.add_argument(
+        "--output", type=Path, help="Publish comparison JSON to a new file outside both workspaces."
+    )
     command.add_argument("--json", action="store_true", help="Print a machine-readable report.")
 
 
@@ -309,7 +314,17 @@ def _compare_inputs(args: argparse.Namespace) -> dict:
             errors[side] = str(exc)
     if not errors:
         try:
-            return compare_captures(captures["baseline"], captures["candidate"])
+            report = compare_captures(captures["baseline"], captures["candidate"])
+            report["pins"] = {
+                side: {
+                    key: getattr(args, f"{side}_{key}")
+                    for key in ("revision", "snapshot", "manifest_id")
+                    if getattr(args, f"{side}_{key}") is not None
+                }
+                for side in ("baseline", "candidate")
+            }
+            report["diff_id"] = _content_id(report)
+            return report
         except (OSError, ConformanceError) as exc:
             errors["comparison"] = str(exc)
     return {
@@ -413,10 +428,44 @@ def render_summary(report: dict) -> str:
     return "\n".join(lines)
 
 
+def _output_path(args: argparse.Namespace) -> Path | None:
+    if args.output is None:
+        return None
+    path = args.output.expanduser()
+    if path.is_symlink() or path.exists():
+        raise ConformanceError(f"evidence diff output already exists: {path}")
+    try:
+        destination = path.resolve()
+        for source in (args.baseline, args.candidate):
+            path = source.expanduser()
+            root = (path if path.is_dir() else path.parent).resolve()
+            # Check filesystem identity as well as spelling on case-insensitive volumes.
+            if (
+                destination == root
+                or root in destination.parents
+                or (
+                    root.exists()
+                    and any(
+                        parent.exists() and parent.samefile(root) for parent in destination.parents
+                    )
+                )
+            ):
+                raise ConformanceError("evidence diff output must be outside both capture roots")
+    except RuntimeError as exc:
+        raise ConformanceError("could not resolve evidence paths") from exc
+    return destination
+
+
 def handle_command(args: argparse.Namespace) -> int:
+    destination = _output_path(args)
     report = _compare_inputs(args)
+    encoded = json.dumps(report, sort_keys=True, allow_nan=False, indent=2) + "\n"
+    if destination is not None and "errors" not in report:
+        _publish_evidence_file(destination, encoded.encode("utf-8"))
     if args.json:
-        print(json.dumps(report, sort_keys=True, allow_nan=False, indent=2))
+        print(encoded, end="")
     else:
         print(render_summary(report), file=sys.stderr if "errors" in report else sys.stdout)
+        if destination is not None and "errors" not in report:
+            print(f"Comparison written to {_display(str(destination))}")
     return int(report["exit_code"])

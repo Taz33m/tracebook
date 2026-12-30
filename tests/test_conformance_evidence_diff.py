@@ -446,3 +446,61 @@ def test_terminal_escapes_untrusted_metadata_and_distinguishes_receipt_checks(tm
     assert "verified from plan" in output
     assert "25/25 both matched" in output
     assert "10/10 capabilities" in output
+
+
+def test_archived_diff_preserves_pins_and_is_identical_to_json_stdout(tmp_path, capsys):
+    from tracebook.conformance.cli import main
+    from tracebook.conformance.evidence import _content_id
+
+    left = _capture(tmp_path / "a")
+    right = _stopped(tmp_path / "b", generated=True)
+    output = tmp_path / "review/diff.json"
+    args = _args(left.parent, right) + ["--output", str(output), "--json"]
+    assert main(args) == 1
+    assert output.read_bytes() == capsys.readouterr().out.encode()
+    result = json.loads(output.read_bytes())
+    assert result["pins"] == {
+        "baseline": {"revision": "before"},
+        "candidate": {"revision": "after"},
+    }
+    assert result.pop("diff_id") == _content_id(result)
+    original = output.read_bytes()
+    assert main(args) == 2
+    assert "already exists" in capsys.readouterr().err
+    assert output.read_bytes() == original
+
+
+def test_output_cannot_write_into_either_capture_through_a_parent_symlink(tmp_path, capsys):
+    from tracebook.conformance.cli import main
+
+    left = _capture(tmp_path / "a")
+    right = _capture(tmp_path / "b", "after")
+    alias = tmp_path / "indirect"
+    alias.symlink_to(right.parent / "runs/run-2/candidate", target_is_directory=True)
+    for destination in (left.parent / "review.json", alias / "subdir/report.json"):
+        assert main(_args(left.parent, right) + ["--output", str(destination)]) == 2
+        assert "outside both capture roots" in capsys.readouterr().err
+        assert not destination.exists()
+    assert not (alias / "subdir").exists()
+
+
+def test_rejected_inputs_never_publish_a_comparison(tmp_path, capsys):
+    from tracebook.conformance.cli import main
+
+    left = _capture(tmp_path / "a")
+    right = _capture(tmp_path / "b", "stale")
+    destination = tmp_path / "review/diff.json"
+    assert main(_args(left, right) + ["--output", str(destination)]) == 2
+    assert "candidate verification failed" in capsys.readouterr().err
+    assert not destination.parent.exists()
+
+
+def test_unresolvable_output_path_is_an_operation_error(tmp_path, capsys):
+    from tracebook.conformance.cli import main
+
+    left = _capture(tmp_path / "a")
+    right = _capture(tmp_path / "b", "after")
+    loop = tmp_path / "loop"
+    loop.symlink_to(loop)
+    assert main(_args(left, right) + ["--output", str(loop / "report.json")]) == 2
+    assert "Conformance operation failed" in capsys.readouterr().err
