@@ -43,3 +43,18 @@ def test_multiline_record_cannot_bypass_the_byte_limit(monkeypatch):
     monkeypatch.setattr(_csv, "MAX_LINE", 12)
     with pytest.raises(RecordingError, match="line 3: CSV record exceeds"):
         list(rows(BytesIO(b'op,notes\nX,"12345\n6789"\n')))
+
+
+@pytest.mark.parametrize("bad", [b'A,note"unclosed', b'A, "quoted"', b'A,xx""'])
+def test_stray_quote_inside_ordinary_field_is_rejected(bad):
+    with pytest.raises(RecordingError, match="line 1: unexpected quote in CSV column 2"):
+        list(rows(BytesIO(bad)))
+
+
+def test_column_limit_does_not_count_escaped_quotes_or_embedded_delimiters(monkeypatch):
+    from tracebook.recording import _csv
+
+    monkeypatch.setattr(_csv, "MAX_FIELDS", 2)
+    assert list(rows(BytesIO(b'A,"""B,,\n,,C"""\n'))) == [(1, ["A", '"B,,\n,,C"'])]
+    with pytest.raises(RecordingError, match="line 2: CSV exceeds 2 columns"):
+        list(rows(BytesIO(b'A,"one\nsecond",extra')))

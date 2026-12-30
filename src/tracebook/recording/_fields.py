@@ -7,6 +7,7 @@ from typing import Any, Iterator
 
 from ._input import RecordingError
 
+MAX_FIELDS = 512
 MAX_DEPTH = 16
 MAX_PATH = 512
 
