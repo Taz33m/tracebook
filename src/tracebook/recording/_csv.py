@@ -5,7 +5,7 @@ from __future__ import annotations
 import csv
 import re
 import unicodedata
-from typing import BinaryIO, Iterator
+from typing import BinaryIO, Iterable, Iterator
 
 from ._fields import CSVCell, MAX_FIELDS, MAX_PATH, pointer
 from ._input import MAX_LINE, RecordingError, physical_lines
@@ -93,13 +93,20 @@ def _header(names: list[str], number: int) -> None:
         seen[canonical] = column
 
 
-def table(stream: BinaryIO) -> Iterator[tuple[int, dict[str, str | CSVCell]]]:
+def table(
+    stream: BinaryIO, required_columns: Iterable[str] = ()
+) -> Iterator[tuple[int, dict[str, str | CSVCell]]]:
     reader = rows(stream)
     header = next(reader, None)
     if header is None:
         raise RecordingError("expected a CSV header")
     number, names = header
     _header(names, number)
+    for column in required_columns:
+        if column not in names:
+            raise RecordingError(
+                f"line {number}: CSV header missing mapped column {pointer(column)}"
+            )
     seen = False
     for number, row in reader:
         if len(row) != len(names):
