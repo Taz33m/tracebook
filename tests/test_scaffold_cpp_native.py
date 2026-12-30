@@ -153,8 +153,12 @@ def rejecting(tmp_path_factory):
     path = root / "engine.hpp"
     text = path.read_text().replace("public:", "    Queue orders;\npublic:")
     hooks = {
-        "submit": "return Reject::InvalidOrder;",
+        "submit": """
+        if (order.id == 88) return Fills{{4, 6, 99, 2}, {4, 0, 99, 1}};
+        return Reject::InvalidOrder;""",
         "cancel": """
+        if (id == 97) orders.push_back({id, Side::Sell, 6, 0, -1});
+        if (id == 98) orders.push_back({id, static_cast<Side>(9), 1, 1, -1});
         if (id == 99) orders.push_back({id, Side::Buy, 1, 1, -1});
         return Reject::Inactive;""",
         "reduce": "return Reject::Inactive;",
@@ -413,3 +417,25 @@ Reply Book::cancel(Units id, At) {
     implementation.unlink()
     (error,) = session(root, HELLO)
     assert "sources changed" in error["message"]
+
+
+@pytest.mark.parametrize(
+    ("command", "where", "reason"),
+    [
+        (event("cancel", order_id=97), "snapshot 'A' order[0]", "remaining_quantity"),
+        (event("cancel", order_id=98), "snapshot 'A' order[0]", "unknown native side"),
+        (
+            event("new", order_id=88, price=1, quantity=2, side="SELL"),
+            "fill[1]",
+            "sell_order_id",
+        ),
+    ],
+)
+def test_malformed_native_rows_fail_with_exact_event_and_position(
+    rejecting, command, where, reason
+):
+    _, error = session(rejecting, HELLO, command)
+    assert error["code"] == "ADAPTER_ERROR"
+    assert "event 1" in error["message"]
+    assert where in error["message"]
+    assert reason in error["message"]
