@@ -263,3 +263,17 @@ def test_reviewed_file_accepts_editor_bom_without_weakening_duplicate_key_checks
     with pytest.raises(RecordingError, match="mapping: duplicate"):
         record(*args)
     assert not capsys.readouterr().out
+
+
+def test_stdin_file_descriptor_uses_the_same_missing_fixture_diagnostic(tmp_path, monkeypatch):
+    import sys
+    from tracebook.recording._files import expected_events
+
+    path = tmp_path / "redirected"
+    path.write_text('{"event":1}')
+    with path.open() as stream:
+        monkeypatch.setattr(sys, "stdin", stream)
+        with pytest.raises(RecordingError, match="independent"):
+            expected_events("-", path)
+        with pytest.raises(RecordingError, match="normalized replay fixture"):
+            list(expected_events("-", tmp_path / "missing.jsonl"))

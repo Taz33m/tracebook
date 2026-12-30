@@ -31,7 +31,11 @@ def _same_recording(source: str, expected: Path) -> bool:
         descriptor = sys.stdin.buffer.fileno()
     except (AttributeError, OSError):
         return False
-    return os.path.samestat(os.fstat(descriptor), expected.expanduser().stat())
+    try:
+        return os.path.samestat(os.fstat(descriptor), expected.expanduser().stat())
+    except FileNotFoundError:
+        # Match file input by letting the normalized fixture loader explain the error.
+        return False
 
 
 def expected_events(source: str, path: Path | None):
