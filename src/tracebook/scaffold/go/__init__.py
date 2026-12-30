@@ -19,6 +19,8 @@ _RESOURCES = (
     "hooks.go",
     "main.go",
     "main_test.go",
+    "queue.go",
+    "queue_test.go",
     "request.go",
     "request_test.go",
     "result.go",
