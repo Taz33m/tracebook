@@ -6,6 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
+	"strconv"
+	"strings"
+	"unicode/utf16"
 	"unicode/utf8"
 )
 
@@ -41,13 +45,7 @@ func readFields(data []byte, fields map[string]any, nullable ...string) error {
 			return fmt.Errorf("%s: %w", name, err)
 		}
 		if bytes.Equal(raw, []byte("null")) {
-			allowed := false
-			for _, field := range nullable {
-				if field == name {
-					allowed = true
-				}
-			}
-			if !allowed {
+			if !slices.Contains(nullable, name) {
 				return fmt.Errorf("%s cannot be null", name)
 			}
 			continue
@@ -57,6 +55,9 @@ func readFields(data []byte, fields map[string]any, nullable ...string) error {
 		}
 		if err := json.Unmarshal(raw, dest); err != nil {
 			return fmt.Errorf("%s: %w", name, err)
+		}
+		if s, ok := dest.(*string); ok && strings.ContainsRune(*s, utf8.RuneError) && !validPairs(raw) {
+			return fmt.Errorf("%s contains an unpaired UTF-16 surrogate", name)
 		}
 	}
 	if _, err := d.Token(); err != nil {
@@ -80,4 +81,33 @@ func parseConfig(raw []byte) (Config, error) {
 		}
 	}
 	return c, c.validate()
+}
+
+// encoding/json substitutes U+FFFD for unpaired surrogates, which could merge
+// distinct symbols. Inspect only affected strings, after JSON syntax validation.
+// An actual replacement character or literal backslash escape is valid.
+func validPairs(raw []byte) bool {
+	unit := func(escape []byte) rune {
+		n, _ := strconv.ParseUint(string(escape[2:6]), 16, 16)
+		return rune(n)
+	}
+	for {
+		i := bytes.IndexByte(raw, '\\')
+		if i < 0 {
+			return true
+		}
+		raw = raw[i:]
+		if raw[1] != 'u' {
+			raw = raw[2:]
+			continue
+		}
+		first := unit(raw)
+		raw = raw[6:]
+		if utf16.IsSurrogate(first) {
+			if !bytes.HasPrefix(raw, []byte(`\u`)) || utf16.DecodeRune(first, unit(raw)) == utf8.RuneError {
+				return false
+			}
+			raw = raw[6:]
+		}
+	}
 }
