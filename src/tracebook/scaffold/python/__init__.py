@@ -29,8 +29,10 @@ exceptions are adapter errors. Reserve stdout for the existing wire loop.
 Build each execution with `self.fill(symbol, buy_id, sell_id, price, size)`.
 Build resting orders with `self.resting(source_id, owner, price, remaining)`.
 Keep prices and quantities as decimal strings, integers or Decimals. The
-helpers apply output rounding. Use your own native tick and lot conversions
-on submission.
+helpers apply output rounding. Convert canonical values to ticks and lots
+before submission. Convert native values back before calling either helper.
+For example, 125 ticks of 0.01 and 40 lots of 0.1 mean price "1.25" and
+quantity "4".
 
 Return one `BookSnapshot(symbol, bids, asks)` for each open book, including
 empty ones. Use tuples in native price and priority order. The binding sorts
