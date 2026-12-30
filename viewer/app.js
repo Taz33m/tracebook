@@ -10,6 +10,36 @@ const el = (tag, text, cls) => {
 
 let data, mode, index;
 const fmt = (n) => String(n).padStart(2, "0");
+// Lifecycle messages also carry a default LIMIT type. Only a new order
+// uses that type, and a market order's zero price is a placeholder.
+function describe(e) {
+    const { op, symbol, order_id, side, quantity, order_type, price } = e;
+    const id = "#" + order_id;
+    const at = price === null ? "" : " @ " + price;
+    switch (op) {
+        case "new":
+            return [
+                side + " " + quantity + " " + symbol,
+                id + (order_type === "MARKET" ? "" : at),
+                order_type + " · " + side + " " + quantity,
+            ];
+        case "clear":
+            return ["Clear " + symbol, "All orders", "Clear " + symbol];
+        case "cancel":
+            return ["Cancel " + symbol, id, "Cancel " + id];
+        case "reduce":
+            return [
+                "Reduce " + symbol,
+                id + " by " + quantity,
+                "Reduce " + id + " by " + quantity,
+            ];
+        case "replace": {
+            const change = (quantity === null ? "" : " to " + quantity) + at;
+            return ["Replace " + symbol, id + change, "Replace " + id + change];
+        }
+    }
+}
+
 function load(d, key, filename) {
     const previous = mode;
     data = d;
@@ -43,23 +73,9 @@ function load(d, key, filename) {
     $("events").replaceChildren();
     d.frames.forEach(({ event: e, reference: r }, i) => {
         const b = el("button");
-        const label = el(
-            "span",
-            [e.side || e.op, e.quantity, e.symbol]
-                .filter((x) => x != null)
-                .join(" "),
-        );
-        label.append(
-            el(
-                "small",
-                [
-                    e.order_id && "#" + e.order_id,
-                    e.price != null && "@ " + e.price,
-                ]
-                    .filter(Boolean)
-                    .join(" "),
-            ),
-        );
+        const [action, parameters] = describe(e);
+        const label = el("span", action);
+        label.append(el("small", parameters));
         b.append(el("b", fmt(r.index)), label);
         b.onclick = () => show(i);
         $("events").append(b);
@@ -90,6 +106,7 @@ function cell(t, e, rank, cls) {
                   : t.buy_order_id + " / " + t.sell_order_id,
         ),
     );
+    if (t.symbol !== e.symbol) label.append(el("small", t.symbol));
     box.append(label, el("span", t.quantity + " @ " + t.price));
     return box;
 }
@@ -128,15 +145,7 @@ function show(i) {
         return;
     }
     const { reference: r, candidate: c, event: e } = f;
-    $("step").textContent =
-        "Event " +
-        fmt(r.index) +
-        " / " +
-        (e.order_type || e.op) +
-        " · " +
-        (e.side || e.op) +
-        " " +
-        (e.quantity ?? "");
+    $("step").textContent = "Event " + fmt(r.index) + " / " + describe(e)[2];
     const header = el("div", null, "label");
     for (const [name, o] of [
         ["Reference", r],
