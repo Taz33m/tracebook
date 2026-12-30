@@ -50,7 +50,10 @@ def _variant(item: dict) -> Variant:
         except RecordingError as exc:
             raise RecordingError(f"fields.{field}: {exc}") from None
     if op == "new" and "price" not in fields:
-        if bindings["order_type"].constant not in {None, "MARKET"}:
+        order_type = bindings["order_type"]
+        if order_type.constant not in {None, "MARKET"} or (
+            order_type.codes and set(order_type.codes.values()) != {"MARKET"}
+        ):
             raise RecordingError("non-market orders require a price")
     return Variant(op, bindings)
 

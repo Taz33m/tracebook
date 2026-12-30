@@ -85,3 +85,18 @@ def test_limit_orders_cannot_be_declared_without_a_price():
         validate_mapping(mapping(item))
     item["fields"]["order_type"]["constant"] = "MARKET"
     validate_mapping(mapping(item))
+
+
+def test_all_declared_instruction_codes_must_be_translatable():
+    item = variant(
+        "new",
+        order_id="/id",
+        side="/dir",
+        quantity="/q",
+        order_type={"path": "/t", "codes": [["M", "MARKET"], ["I", "IOC"]]},
+    )
+    item["quantity_mode"] = "initial"
+    with pytest.raises(RecordingError, match="require a price"):
+        validate_mapping(mapping(item))
+    item["fields"]["price"] = {"path": "/px", "optional": True}
+    validate_mapping(mapping(item))
