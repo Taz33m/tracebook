@@ -210,6 +210,13 @@ resolution, 1 for a reproduced or changed semantic failure, and 2 for an
 operational failure or invalid evidence. A reproduction requires the same
 event index, trigger, field, mismatch kind and observed values.
 
+For a saved comparison, the verdict must be `regression`. Supply
+`--control-cmd` to check the baseline again. A fresh baseline must pass
+and match any recorded control metadata. Without this option a prior control
+is labeled `recorded_only`. Use `--require-same-engine` for a reproduction
+check pinned to the saved candidate metadata. Identity failures return 2.
+Engine metadata is self-reported. Record build identifiers separately.
+
 For a minimization report, supply the original trace to `--events`.
 The runner reconstructs the reduced input from the retained positions
 and checks both digests, the trigger, engine metadata, snapshot policy

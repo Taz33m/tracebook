@@ -329,6 +329,12 @@ def read_book_replay_evidence(
     trace = tuple(events)
     if any(not isinstance(e, BookReplayEvent) for e in trace):
         raise BookReplayError("invalid event in source trace")
+    if payload.get("artifact_type") == "tracebook.book-replay.comparison":
+        _header(payload, "comparison")
+        _expect(payload.get("verdict"), "regression", "paired regression verdict")
+        report = _failure(_object(payload.get("candidate_report"), "candidate report"), trace)
+        control = _passing_control(payload.get("control_report"), trace, report)
+        return SavedBookReplay(trace, report, tuple(range(1, len(trace) + 1)), control)
     if payload.get("artifact_type") == "tracebook.book-replay.minimization":
         return _reduction(payload, trace)
     report = _failure(payload, trace)

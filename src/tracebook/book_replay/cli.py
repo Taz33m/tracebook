@@ -30,8 +30,6 @@ from .model import (
     load_book_replay_events,
     trace_sha256,
 )
-
-
 from .evidence import read_book_replay_evidence
 from .revision import compare_book_replay_revisions, recheck_book_replay
 
@@ -131,6 +129,10 @@ def _build_parser() -> argparse.ArgumentParser:
     recheck.add_argument("evidence", help="Saved L3 failure report.")
     recheck.add_argument("--events", help="Original source trace JSONL.")
     recheck.add_argument("--output", help="New JSON file (default stdout).")
+    recheck.add_argument("--control-cmd", help="Also retest the baseline against the saved input.")
+    recheck.add_argument(
+        "--require-same-engine", action="store_true", help="Require the saved candidate metadata."
+    )
     _add_candidate_arguments(recheck, saved_mode=True)
     return parser
 
@@ -301,7 +303,14 @@ def main(argv: Optional[List[str]] = None) -> int:
                     else None
                 )
                 saved = read_book_replay_evidence(payload, source)
-                result = recheck_book_replay(saved, _candidate_factory(args))
+                result = recheck_book_replay(
+                    saved,
+                    _candidate_factory(args),
+                    control_factory=(
+                        _control_factory(args) if args.control_cmd is not None else None
+                    ),
+                    require_same_engine=args.require_same_engine,
+                )
                 _emit(result, args.output, outputs)
                 if args.output:
                     print(f"Recheck {result['verdict']}", file=sys.stderr)
