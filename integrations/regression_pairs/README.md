@@ -1,0 +1,104 @@
+# When a smaller failure loses the regression
+
+[Eight orders](masked.jsonl) · [Two-order reproducer](reduced.jsonl) · [Paired report](proof.json) · [All 60 runs](results.csv)
+
+A seller offers nine units at 99. The same account submits a fill-or-kill buy for
+six at 99. With `CANCEL_RESTING`, none of those nine units are eligible to
+fill the buy. The buy should leave the book untouched. In the affected Rust
+build, the sell order disappears.
+
+The eight-event input also contains another queue at 100. Removing the first
+four events lets an earlier buy hit that queue. Both builds then disagree with
+Tracebook over which makers should remain. A reducer preserving only the
+book-state failure class can stop there and discard the fill-or-kill order.
+
+| Input | Order IDs kept | Parent | Fix |
+| --- | --- | --- | --- |
+| Original | 10, 11, 12, 1, 2, 3, 4, 5 | Differs | Passes |
+| Default reduction | 2, 3, 4 | Differs | Differs |
+| With `--control-cmd` | 1, 5 | Differs | Passes |
+
+The paired run rejected two trials that also failed on the fix. It ran the
+parent 13 times and the fix seven times. Both builds use the same adapter.
+
+## What the benchmark measures
+
+We selected four documented upstream changes in two engines. Each run checks
+the commit immediately before the change and the fixing commit against the
+same Tracebook reference. The inputs are synthetic reconstructions built
+from upstream reports. Both taker sides and quantity multipliers 1, 2 and 5
+give six variations of each of ten configurations. Three additional
+orders away from the touch give the reducer context to discard.
+
+| Upstream change | Cases | Parent differs, fix passes | Both differ | Both pass |
+| --- | ---: | ---: | ---: | ---: |
+| [Go pro-rata handling of own orders](https://github.com/intrepidkarthi/orderbook/commit/ce1d453c6fdfdaf8a730bb2905d7495b89cb5067) | 30 | 18 | 6 | 6 |
+| [Rust fill-or-kill eligibility](https://github.com/joaquinbejar/OrderBook-rs/commit/25a2ce7fbcd44bebeae6a503b23221b018422438) | 12 | 12 | 0 | 0 |
+| [Rust self-cross residual](https://github.com/joaquinbejar/OrderBook-rs/commit/f5ea5ee2fa5e77e18c530649b1bbffcb27950b6d) | 6 | 6 | 0 | 0 |
+| [Rust unreachable maker](https://github.com/joaquinbejar/OrderBook-rs/commit/7b45d670dd114662dee0cc0236d7921bec2d6c3e) | 12 | 0 | 6 | 6 |
+| **Total** | **60** | **36** | **12** | **12** |
+
+On the 36 separating inputs, a fresh replay of the default reductions
+retained the contrast in **30/36**. Paired reduction retained it in **36/36**
+with 234 candidate runs and 102 control runs, excluding verification.
+All six gains come from the same masking pattern. These counts describe
+this suite only. They do not estimate detection rates in other engines.
+
+### Why 24 cases are excluded from reduction
+
+- **Six negative controls.** The Go maker and taker have different owners.
+  Both versions agree with Tracebook.
+- **Six allocation differences.** Two eligible orders split an uneven
+  pro-rata fill. The Go adapter uses six decimal places internally. For the
+  base case, the fixed build gives the first maker 1.071429 units and
+  Tracebook expects 1.071428571429. Both revisions differ from the reference.
+- **Six policy differences.** Under `CANCEL_RESTING`, both Rust builds
+  remove an own order behind enough foreign liquidity to fill the taker.
+  Tracebook keeps that order. This policy differs from the one changed by
+  the upstream fix.
+- **Six blind spots.** Under `CANCEL_INCOMING`, both Rust builds produce
+  the same observed fills and resting state when the taker finishes before
+  reaching its own order. The adapter maps a native self-trade prevention
+  result to `applied`. The normalized observations cannot distinguish the
+  terminal cancellation reason from a successful fill in these cases.
+
+### What minimal means
+
+The harness separately replays both builds after each of **84 single-event
+deletions**. Zero deletions preserve the original divergence category and
+the contrast. Six deletions in `fok-partial` still distinguish the builds
+by book state instead of trades. The CSV records these in `changed_category`.
+A one-minimal example is relative to the predicate. A different predicate
+can produce a shorter witness. Even a passing control cannot prove the
+root cause of a failure.
+
+## Reproduce
+
+Use a fresh Python 3.10–3.13 environment in the repository root, Git, Bash,
+Go 1.26.5, rustup and a native linker. The build fetches and compiles eight
+upstream revisions from [the pins](revisions.txt). No upstream code is
+vendored. The two Rust locks pin pricelevel 0.8.0 and 0.9.1 respectively.
+The older adapter uses the pre-namespace clock constructor and lacks the
+new duplicate-ID error variant. All inputs use unique IDs.
+
+```sh
+python3 -m pip install -e .
+rustup toolchain install 1.100.0 --profile minimal
+d=integrations/regression_pairs
+work=$(mktemp -d)
+"$d/build.sh" "$work/engines"
+python3 "$d/benchmark.py" "$work/engines" --traces "$work/inputs" > "$work/results.csv"
+diff -u "$d/results.csv" "$work/results.csv"
+
+tracebook-conformance minimize "$d/masked.jsonl" \
+  --self-trade-policy CANCEL_RESTING \
+  --control-cmd "$work/engines/25a2ce7fbcd44bebeae6a503b23221b018422438" \
+  --events-output "$work/reduced.jsonl" --output "$work/proof.json" \
+  --candidate "$work/engines/111def110fde5eee5c756463f7546e3e22fb4f8f"
+cmp "$d/reduced.jsonl" "$work/reduced.jsonl"
+```
+
+The CSV identifies the fixing commit by its first 12 hex digits. Blank
+reduction fields mean that the input did not separate the builds. The
+harness aborts on adapter errors, revision mismatches, failed replays or
+a deletion that still separates the builds with the original category.

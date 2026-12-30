@@ -1,0 +1,61 @@
+case,revision,policy,side,scale,events,before,after,baseline_ids,baseline_separates,paired_ids,paired_separates,deletions,changed_category,candidate_runs,control_runs,vetoes
+own-liquidity,ce1d453c6fdf,NONE,buy,1,5,trades,pass,2 3,1,2 3,1,2,,4,2,0
+own-liquidity,ce1d453c6fdf,NONE,buy,2,5,trades,pass,2 3,1,2 3,1,2,,4,2,0
+own-liquidity,ce1d453c6fdf,NONE,buy,5,5,trades,pass,2 3,1,2 3,1,2,,4,2,0
+own-liquidity,ce1d453c6fdf,NONE,sell,1,5,trades,pass,2 3,1,2 3,1,2,,4,2,0
+own-liquidity,ce1d453c6fdf,NONE,sell,2,5,trades,pass,2 3,1,2 3,1,2,,4,2,0
+own-liquidity,ce1d453c6fdf,NONE,sell,5,5,trades,pass,2 3,1,2 3,1,2,,4,2,0
+own-liquidity,ce1d453c6fdf,CANCEL_INCOMING,buy,1,5,book_state,pass,2 3,1,2 3,1,2,,4,2,0
+own-liquidity,ce1d453c6fdf,CANCEL_INCOMING,buy,2,5,book_state,pass,2 3,1,2 3,1,2,,4,2,0
+own-liquidity,ce1d453c6fdf,CANCEL_INCOMING,buy,5,5,book_state,pass,2 3,1,2 3,1,2,,4,2,0
+own-liquidity,ce1d453c6fdf,CANCEL_INCOMING,sell,1,5,book_state,pass,2 3,1,2 3,1,2,,4,2,0
+own-liquidity,ce1d453c6fdf,CANCEL_INCOMING,sell,2,5,book_state,pass,2 3,1,2 3,1,2,,4,2,0
+own-liquidity,ce1d453c6fdf,CANCEL_INCOMING,sell,5,5,book_state,pass,2 3,1,2 3,1,2,,4,2,0
+own-liquidity,ce1d453c6fdf,CANCEL_RESTING,buy,1,5,book_state,pass,2 3,1,2 3,1,2,,4,2,0
+own-liquidity,ce1d453c6fdf,CANCEL_RESTING,buy,2,5,book_state,pass,2 3,1,2 3,1,2,,4,2,0
+own-liquidity,ce1d453c6fdf,CANCEL_RESTING,buy,5,5,book_state,pass,2 3,1,2 3,1,2,,4,2,0
+own-liquidity,ce1d453c6fdf,CANCEL_RESTING,sell,1,5,book_state,pass,2 3,1,2 3,1,2,,4,2,0
+own-liquidity,ce1d453c6fdf,CANCEL_RESTING,sell,2,5,book_state,pass,2 3,1,2 3,1,2,,4,2,0
+own-liquidity,ce1d453c6fdf,CANCEL_RESTING,sell,5,5,book_state,pass,2 3,1,2 3,1,2,,4,2,0
+other-owner,ce1d453c6fdf,NONE,buy,1,5,pass,pass,,,,,,,,,
+other-owner,ce1d453c6fdf,NONE,buy,2,5,pass,pass,,,,,,,,,
+other-owner,ce1d453c6fdf,NONE,buy,5,5,pass,pass,,,,,,,,,
+other-owner,ce1d453c6fdf,NONE,sell,1,5,pass,pass,,,,,,,,,
+other-owner,ce1d453c6fdf,NONE,sell,2,5,pass,pass,,,,,,,,,
+other-owner,ce1d453c6fdf,NONE,sell,5,5,pass,pass,,,,,,,,,
+uneven-allocation,ce1d453c6fdf,NONE,buy,1,6,trades,trades,,,,,,,,,
+uneven-allocation,ce1d453c6fdf,NONE,buy,2,6,trades,trades,,,,,,,,,
+uneven-allocation,ce1d453c6fdf,NONE,buy,5,6,trades,trades,,,,,,,,,
+uneven-allocation,ce1d453c6fdf,NONE,sell,1,6,trades,trades,,,,,,,,,
+uneven-allocation,ce1d453c6fdf,NONE,sell,2,6,trades,trades,,,,,,,,,
+uneven-allocation,ce1d453c6fdf,NONE,sell,5,6,trades,trades,,,,,,,,,
+fok-partial,25a2ce7fbcd4,CANCEL_RESTING,buy,1,6,trades,pass,1 2 3,1,1 2 3,1,3,book_state,7,2,0
+fok-partial,25a2ce7fbcd4,CANCEL_RESTING,buy,2,6,trades,pass,1 2 3,1,1 2 3,1,3,book_state,7,2,0
+fok-partial,25a2ce7fbcd4,CANCEL_RESTING,buy,5,6,trades,pass,1 2 3,1,1 2 3,1,3,book_state,7,2,0
+fok-partial,25a2ce7fbcd4,CANCEL_RESTING,sell,1,6,trades,pass,1 2 3,1,1 2 3,1,3,book_state,7,2,0
+fok-partial,25a2ce7fbcd4,CANCEL_RESTING,sell,2,6,trades,pass,1 2 3,1,1 2 3,1,3,book_state,7,2,0
+fok-partial,25a2ce7fbcd4,CANCEL_RESTING,sell,5,6,trades,pass,1 2 3,1,1 2 3,1,3,book_state,7,2,0
+fok-masked,25a2ce7fbcd4,CANCEL_RESTING,buy,1,8,book_state,pass,2 3 4,0,1 5,1,2,,13,7,2
+fok-masked,25a2ce7fbcd4,CANCEL_RESTING,buy,2,8,book_state,pass,2 3 4,0,1 5,1,2,,13,7,2
+fok-masked,25a2ce7fbcd4,CANCEL_RESTING,buy,5,8,book_state,pass,2 3 4,0,1 5,1,2,,13,7,2
+fok-masked,25a2ce7fbcd4,CANCEL_RESTING,sell,1,8,book_state,pass,2 3 4,0,1 5,1,2,,13,7,2
+fok-masked,25a2ce7fbcd4,CANCEL_RESTING,sell,2,8,book_state,pass,2 3 4,0,1 5,1,2,,13,7,2
+fok-masked,25a2ce7fbcd4,CANCEL_RESTING,sell,5,8,book_state,pass,2 3 4,0,1 5,1,2,,13,7,2
+residual,f5ea5ee2fa5e,CANCEL_INCOMING,buy,1,6,book_state,pass,1 2 3,1,1 2 3,1,3,,7,2,0
+residual,f5ea5ee2fa5e,CANCEL_INCOMING,buy,2,6,book_state,pass,1 2 3,1,1 2 3,1,3,,7,2,0
+residual,f5ea5ee2fa5e,CANCEL_INCOMING,buy,5,6,book_state,pass,1 2 3,1,1 2 3,1,3,,7,2,0
+residual,f5ea5ee2fa5e,CANCEL_INCOMING,sell,1,6,book_state,pass,1 2 3,1,1 2 3,1,3,,7,2,0
+residual,f5ea5ee2fa5e,CANCEL_INCOMING,sell,2,6,book_state,pass,1 2 3,1,1 2 3,1,3,,7,2,0
+residual,f5ea5ee2fa5e,CANCEL_INCOMING,sell,5,6,book_state,pass,1 2 3,1,1 2 3,1,3,,7,2,0
+unreachable,7b45d670dd11,CANCEL_INCOMING,buy,1,6,pass,pass,,,,,,,,,
+unreachable,7b45d670dd11,CANCEL_INCOMING,buy,2,6,pass,pass,,,,,,,,,
+unreachable,7b45d670dd11,CANCEL_INCOMING,buy,5,6,pass,pass,,,,,,,,,
+unreachable,7b45d670dd11,CANCEL_INCOMING,sell,1,6,pass,pass,,,,,,,,,
+unreachable,7b45d670dd11,CANCEL_INCOMING,sell,2,6,pass,pass,,,,,,,,,
+unreachable,7b45d670dd11,CANCEL_INCOMING,sell,5,6,pass,pass,,,,,,,,,
+maker-policy,7b45d670dd11,CANCEL_RESTING,buy,1,6,book_state,book_state,,,,,,,,,
+maker-policy,7b45d670dd11,CANCEL_RESTING,buy,2,6,book_state,book_state,,,,,,,,,
+maker-policy,7b45d670dd11,CANCEL_RESTING,buy,5,6,book_state,book_state,,,,,,,,,
+maker-policy,7b45d670dd11,CANCEL_RESTING,sell,1,6,book_state,book_state,,,,,,,,,
+maker-policy,7b45d670dd11,CANCEL_RESTING,sell,2,6,book_state,book_state,,,,,,,,,
+maker-policy,7b45d670dd11,CANCEL_RESTING,sell,5,6,book_state,book_state,,,,,,,,,

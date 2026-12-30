@@ -28,6 +28,24 @@ DEFAULT_MINIMIZE_RUNS = 100
 
 
 @dataclass(frozen=True)
+class ControlEvidence:
+    """Passing control reports for the input and the retained reproducer."""
+
+    original: ConformanceReport
+    reduced: ConformanceReport
+    runs: int
+    rejected: int
+
+    def to_dict(self) -> dict:
+        return {
+            "original": self.original.to_dict(),
+            "reduced": self.reduced.to_dict(),
+            "runs": self.runs,
+            "rejected_trials": self.rejected,
+        }
+
+
+@dataclass(frozen=True)
 class MinimizationResult:
     """A reduced event trace and the report proving it still fails."""
 
@@ -39,6 +57,7 @@ class MinimizationResult:
     budget_exhausted: bool
     report: ConformanceReport
     max_runs: int | None = None
+    control: ControlEvidence | None = None
 
     def to_dict(self) -> dict:
         minimized_count = len(self.events)
@@ -56,6 +75,7 @@ class MinimizationResult:
             "runs": self.runs,
             **({"max_runs": self.max_runs} if self.max_runs is not None else {}),
             "target_category": self.target_category,
+            **({"control": self.control.to_dict()} if self.control else {}),
             "one_minimal": self.one_minimal,
             "budget_exhausted": self.budget_exhausted,
             "minimized_trace_sha256": trace_sha256(self.events),
@@ -115,6 +135,8 @@ def minimize_failing_trace(
     max_runs: int = DEFAULT_MINIMIZE_RUNS,
     trace_name: Optional[str] = None,
     expected_candidate_engine: Optional[EngineMetadata] = None,
+    *,
+    control_factory: AdapterFactory | None = None,
 ) -> MinimizationResult:
     """Use delta debugging to reduce a failure and report minimality honestly."""
     if isinstance(max_runs, bool) or not isinstance(max_runs, Integral) or max_runs <= 0:
@@ -145,6 +167,37 @@ def minimize_failing_trace(
         else initial
     )
 
+    # A shared disagreement is not evidence that this revision fixed the case.
+    control: ControlEvidence | None = None
+
+    def check_control(trial: tuple[MarketEvent, ...]) -> bool:
+        nonlocal control
+        if control_factory is None:
+            return True
+        result = run_conformance(trial, control_factory, config)
+        if result.operational_failure:
+            raise ConformanceError("control adapter failed during minimization")
+        if control is None:
+            if not result.conformant:
+                raise ConformanceError("control must conform on the original trace")
+            control = ControlEvidence(result, result, 1, 0)
+        elif result.candidate_engine != control.original.candidate_engine:
+            raise ConformanceError("control engine metadata changed during minimization")
+        elif not result.conformant:
+            control = replace(control, runs=control.runs + 1, rejected=control.rejected + 1)
+            return False
+        else:
+            control = replace(control, runs=control.runs + 1, reduced=result)
+        return True
+
+    if control_factory is not None:
+        if initial.operational_failure:
+            raise ConformanceError("paired minimization requires a semantic failure")
+        check_control(original)
+        # A final snapshot can disagree on a prefix even if the full run passes.
+        if current != original and not check_control(current):
+            raise ConformanceError("control must conform on the failing prefix")
+
     def check_trial(
         trial: tuple[MarketEvent, ...], *, retains_trigger: bool
     ) -> ConformanceReport | None:
@@ -160,7 +213,9 @@ def minimize_failing_trace(
             not retains_trigger or report.compared_events != len(trial)
         ):
             return None
-        return report if preserves_failure_signature(target, observed) else None
+        if not preserves_failure_signature(target, observed) or not check_control(trial):
+            return None
+        return report
 
     if runs < max_runs and target.trade_order is not None:
         trial = _order_lifecycles(current, target.trade_order, config)
@@ -212,6 +267,7 @@ def minimize_failing_trace(
         original_event_count=len(original),
         runs=runs,
         max_runs=max_runs,
+        control=control,
         target_category=target.category,
         one_minimal=one_minimal,
         budget_exhausted=runs >= max_runs and not one_minimal,

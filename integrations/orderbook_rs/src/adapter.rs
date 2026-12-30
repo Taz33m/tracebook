@@ -24,12 +24,12 @@ use rust_decimal::prelude::FromPrimitive;
 use std::collections::{BTreeMap, BTreeSet};
 use std::str::FromStr;
 use std::sync::{Arc, Mutex};
-#[cfg(feature = "current")]
+#[cfg(all(feature = "current", not(feature = "legacy-api")))]
 use uuid::Uuid;
 
 const NO_OWNER: i64 = -1;
 const QUEUE_PRIORITY_PROBE_SYMBOL: &str = "FIFO-PRIORITY-PROBE";
-#[cfg(feature = "current")]
+#[cfg(all(feature = "current", not(feature = "legacy-api")))]
 const TRADE_ID_NAMESPACE_PREFIX: &str = "https://github.com/Taz33m/tracebook/orderbook-rs-adapter/";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -129,13 +129,13 @@ impl BookHarness {
     fn new(symbol: &str, stp_mode: STPMode) -> Self {
         let trade_capture = Arc::new(Mutex::new(Vec::new()));
         let listener_capture = Arc::clone(&trade_capture);
-        #[cfg(feature = "current")]
+        #[cfg(all(feature = "current", not(feature = "legacy-api")))]
         let mut book = OrderBook::<()>::with_clock_and_namespace(
             symbol,
             Arc::new(StubClock::new()),
             trade_id_namespace(symbol),
         );
-        #[cfg(feature = "historical-issue-88")]
+        #[cfg(any(feature = "historical-issue-88", feature = "legacy-api"))]
         let mut book = OrderBook::<()>::with_clock(symbol, Arc::new(StubClock::new()));
         book.set_tick_size(1);
         book.set_stp_mode(stp_mode);
@@ -698,7 +698,7 @@ fn owner_hash(owner: i64, order_id: u64) -> Hash32 {
     Hash32::new(bytes)
 }
 
-#[cfg(feature = "current")]
+#[cfg(all(feature = "current", not(feature = "legacy-api")))]
 fn trade_id_namespace(symbol: &str) -> Uuid {
     let name = format!("{TRADE_ID_NAMESPACE_PREFIX}{symbol}");
     Uuid::new_v5(&Uuid::NAMESPACE_URL, name.as_bytes())
@@ -734,12 +734,12 @@ fn level_price(level: &PriceLevelSnapshot) -> u128 {
     level.price()
 }
 
-#[cfg(feature = "current")]
+#[cfg(all(feature = "current", not(feature = "legacy-api")))]
 fn is_duplicate_order_error(error: &OrderBookError) -> bool {
     matches!(error, OrderBookError::DuplicateOrderId { .. })
 }
 
-#[cfg(feature = "historical-issue-88")]
+#[cfg(any(feature = "historical-issue-88", feature = "legacy-api"))]
 fn is_duplicate_order_error(_error: &OrderBookError) -> bool {
     false
 }

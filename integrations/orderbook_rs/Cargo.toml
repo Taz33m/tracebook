@@ -24,6 +24,8 @@ path = "src/bin/orderbook_rs_issue_88_adapter.rs"
 required-features = ["historical-issue-88"]
 
 [features]
+# Only the historical comparison harness selects this pre-namespace API.
+legacy-api = []
 default = ["current"]
 current = ["dep:orderbook-rs", "dep:pricelevel", "dep:uuid"]
 historical-issue-88 = ["dep:orderbook-rs-issue-88", "dep:pricelevel-issue-88"]

@@ -142,6 +142,10 @@ def _build_parser() -> argparse.ArgumentParser:
     minimize.add_argument("--output")
     minimize.add_argument("--junit-output")
     minimize.add_argument("--max-runs", type=int, default=DEFAULT_MINIMIZE_RUNS)
+    minimize.add_argument(
+        "--control-cmd",
+        help="Only retain failures that pass against this second adapter command.",
+    )
     _add_config_arguments(minimize)
     _add_candidate_arguments(minimize)
 
@@ -460,9 +464,18 @@ def main(argv: Optional[List[str]] = None) -> int:
                 args.output,
                 args.junit_output,
             )
+            control_factory = None
+            if args.control_cmd is not None:
+                control_command = shlex.split(args.control_cmd)
+                if not control_command:
+                    raise ConformanceError("--control-cmd requires a command")
+                control_factory = ExternalProcessAdapterFactory(
+                    control_command, timeout_seconds=args.timeout
+                )
             minimization_result = minimize_failing_trace(
                 load_market_events(args.events),
                 _candidate_factory(args),
+                control_factory=control_factory,
                 config=_config(args),
                 max_runs=args.max_runs,
                 trace_name=str(Path(args.events)),

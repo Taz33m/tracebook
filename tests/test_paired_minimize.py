@@ -1,0 +1,134 @@
+"""A smaller failure must still separate the two adapter revisions."""
+
+import json
+import shlex
+import sys
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
+from tracebook.conformance import BookState, ConformanceError, ReferenceEngineAdapter
+from tracebook.conformance.cli import main
+from tracebook.conformance.compare import run_conformance
+from tracebook.conformance.minimize import minimize_failing_trace
+from tracebook.conformance.model import trace_sha256
+from tracebook.events import MarketEvent
+
+
+def orders(*ids):
+    return tuple(
+        MarketEvent.from_mapping(
+            dict(op="new", symbol="X", order_id=i, price=100, side="BUY", quantity=1)
+        )
+        for i in ids
+    )
+
+
+class SharedDrift(ReferenceEngineAdapter):
+    """Removing #1 exposes drift on #3 even in the control."""
+
+    affected = False
+    prerequisite = False
+    masked = False
+    hide = False
+
+    def apply(self, event, index):
+        observation = super().apply(event, index)
+        if event.order_id == 1:
+            self.masked = True
+        if event.order_id == 2:
+            self.prerequisite = True
+        self.hide = (event.order_id == 3 and not self.masked) or (
+            event.order_id == 4 and self.affected and self.prerequisite
+        )
+        if self.hide:
+            return replace(observation, state_hash=BookState().digest(), resting_order_count=0)
+        return observation
+
+    def snapshot(self):
+        return BookState() if self.hide else super().snapshot()
+
+
+class Affected(SharedDrift):
+    affected = True
+
+
+def test_paired_reduction_rejects_a_smaller_shared_failure():
+    events = orders(1, 2, 3, 4)
+    baseline = minimize_failing_trace(events, Affected)
+    assert baseline.events == orders(3)
+    assert not run_conformance(baseline.events, SharedDrift).conformant
+    assert "control" not in baseline.to_dict()
+    result = minimize_failing_trace(events, Affected, control_factory=SharedDrift)
+    assert result.events == orders(2, 4) and result.one_minimal
+    assert result.control.rejected > 0
+    assert result.control.reduced.trace_hash == result.report.trace_hash
+    assert result.control.reduced.conformant
+    assert result.control.original.trace_hash == trace_sha256(events)
+    assert result.control.runs <= result.runs + 1
+
+
+def test_prefix_and_control_are_both_verified_with_no_trial_budget():
+    events = orders(1, 2, 3, 4, 5)
+    result = minimize_failing_trace(events, Affected, max_runs=1, control_factory=SharedDrift)
+    assert result.runs == 1 and result.control.runs == 2
+    assert result.budget_exhausted and not result.one_minimal
+    assert result.control.original.event_count == 5
+    assert result.control.reduced.event_count == 4
+    assert result.control.reduced.trace_hash == trace_sha256(result.events)
+
+
+def test_control_must_pass_and_keep_a_stable_identity():
+    events = orders(1, 2, 3, 4)
+    with pytest.raises(ConformanceError, match="original trace"):
+        minimize_failing_trace(events, Affected, control_factory=Affected)
+    names = iter(["first", "second"])
+
+    def changing(config):
+        return ReferenceEngineAdapter(config, engine_name=next(names))
+
+    with pytest.raises(ConformanceError, match="control engine metadata changed"):
+        minimize_failing_trace(events, Affected, control_factory=changing)
+
+
+def test_operational_errors_on_either_side_abort():
+    class Broken(ReferenceEngineAdapter):
+        def apply(self, event, index):
+            raise RuntimeError("unavailable")
+
+    events = orders(1, 2, 3, 4)
+    with pytest.raises(ConformanceError, match="semantic failure"):
+        minimize_failing_trace(events, Broken, control_factory=SharedDrift)
+    adapters = iter([SharedDrift, Broken])
+    with pytest.raises(ConformanceError, match="control adapter failed"):
+        minimize_failing_trace(
+            events, Affected, control_factory=lambda config: next(adapters)(config)
+        )
+
+
+def test_cli_paired_evidence_and_input_rejection(tmp_path):
+    root = Path(__file__).resolve().parents[1]
+    trace = tmp_path / "source.jsonl"
+    trace.write_text("".join(json.dumps(e.to_dict()) + "\n" for e in orders(1, 77, 8)))
+    output = tmp_path / "report.json"
+    reduced = tmp_path / "pair.jsonl"
+    candidate = [sys.executable, str(root / "tests/fixtures/faulty_conformance_adapter.py")]
+    args = [
+        "minimize",
+        str(trace),
+        "--output",
+        str(output),
+        "--events-output",
+        str(reduced),
+        "--control-cmd",
+    ]
+    for value in ["  ", shlex.join(candidate)]:
+        assert main(args + [value, "--candidate", *candidate]) == 2
+        assert not output.exists() and not reduced.exists()
+    control = shlex.join([sys.executable, str(root / "examples/conformance_adapter.py")])
+    assert main(args + [control, "--candidate", *candidate]) == 0
+    report = json.loads(output.read_text())
+    assert report["control"]["reduced"]["conformant"]
+    assert report["control"]["reduced"]["trace"]["sha256"] == report["minimized_trace_sha256"]
+    assert json.loads(reduced.read_text())["order_id"] == 77
