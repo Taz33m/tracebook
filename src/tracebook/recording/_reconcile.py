@@ -8,7 +8,8 @@ from dataclasses import dataclass
 from ..conformance.model import canonical_event_jsonl_line
 from ..core.order import NO_OWNER
 from ..snapshots.columns import Projection
-from ..snapshots.read import _NativeOrders
+from ..snapshots.model import Snapshot
+from ..snapshots.read import _NativeOrders, decode, parse_csv, parse_document
 from ._binding import _normalize
 from ._identifiers import IdentifierTable
 from ._input import RecordingError, Source
@@ -77,3 +78,43 @@ def _projection(
         return order
 
     return _NativeOrders(**vars(spec), resolve=resolve)
+
+
+def _observed(
+    text: str,
+    numbering: _Numbering,
+    spec: Projection,
+    *,
+    csv: bool = False,
+    symbol: str | None = None,
+    anonymous_missing_owner: bool = False,
+) -> Snapshot:
+    """Parse one complete native book. Never echo potentially private values from the reader."""
+    if spec.price_keys:
+        raise RecordingError("reconcile requires resting orders with IDs, not price_keys")
+    transform = _projection(
+        numbering, spec, csv=csv, anonymous_missing_owner=anonymous_missing_owner
+    )
+    try:
+        if csv:
+            snapshot = parse_csv(text, transform, symbol)
+        else:
+            document = decode(text)
+            snapshot = parse_document(document, transform, symbol)
+    except RecordingError:
+        raise
+    except ValueError as exc:
+        # Ordinary snapshot diagnostics can include duplicate identifiers,
+        # market names, JSON keys and unmapped native side codes.
+        if str(exc).startswith("duplicate order_id "):
+            raise RecordingError("duplicate observed order_id within one symbol") from None
+        if "map quantity explicitly" in str(exc):
+            raise RecordingError("map remaining quantity explicitly with --actual-map") from None
+        raise RecordingError(
+            "invalid observed book. Check the snapshot format, columns, units and --actual-map"
+        ) from None
+    if snapshot.has_ids is False:
+        raise RecordingError("reconcile requires order_id on every resting order")
+    if not snapshot.symbols:
+        raise RecordingError("empty export without a market. Supply --symbol or named empty books")
+    return snapshot
