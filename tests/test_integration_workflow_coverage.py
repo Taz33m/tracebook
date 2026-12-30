@@ -208,3 +208,15 @@ def test_intrepid_ci_follows_native_snapshot_inputs_and_readers():
         if path.is_file()
     )
     _require_covered("intrepid-orderbook", paths)
+
+
+@pytest.mark.parametrize("name", ["orderbook-rs", "gocronx-matcher"])
+def test_both_native_rust_jobs_track_the_generated_adapter(name):
+    paths = ["tests/test_scaffold_rust_native.py"]
+    for root in ("src/tracebook/scaffold/rust", "integrations/scaffold_rust"):
+        paths.extend(
+            path.relative_to(ROOT).as_posix()
+            for path in (ROOT / root).rglob("*")
+            if path.is_file() and "__pycache__" not in path.parts
+        )
+    _require_covered(name, paths)
