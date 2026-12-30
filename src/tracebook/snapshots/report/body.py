@@ -29,7 +29,7 @@ def verdict(report: dict) -> str:
 def body(report: dict, *, heading: str = "h1") -> str:
     state = "ok" if report["matches"] else "bad"
     title = escape(verdict(report))
-    observations = report
+    observations: dict | None = report
     if "checkpoints" in report:
         first = report["first_difference"]
         observations = first["report"] if first else None
