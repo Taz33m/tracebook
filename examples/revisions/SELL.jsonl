@@ -1,0 +1,2 @@
+{"op":"clear","symbol":"X"}
+{"op":"new","symbol":"X","side":"SELL","order_id":1,"price":"100","quantity":"2"}

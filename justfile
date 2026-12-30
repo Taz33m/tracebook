@@ -130,3 +130,12 @@ changed-example engines destination:
         fi
     done
     python "$d/check_changed.py" "$2"
+
+# Compare local builds. Exit 1 flags a changed result, exit 2 means the run is incomplete.
+[positional-arguments]
+compare baseline candidate *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    baseline=$1 candidate=$2
+    shift 2
+    tracebook-conformance compare --baseline-cmd "$baseline" --candidate-cmd "$candidate" "$@"

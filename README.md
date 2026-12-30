@@ -41,6 +41,20 @@ at event 4 to compare the recorded Rust runs.
 [Profiles](#portable-semantic-profiles) · [Qualification](#profile-qualification) · [Adapters](#engine-adapters) ·
 [CI](#continuous-integration) · [Architecture](#architecture) · [Research](#research-and-citation)
 
+## Compare two builds
+
+Two historical Go builds both fail at event six. The earlier one reports
+**no fill**. The later one fills all three units but leaves **two asks instead
+of one**. Tracebook reduces the case to four orders while preserving both
+differences. [Inspect the inputs and benchmark](integrations/regression_pairs/README.md#when-both-builds-fail).
+
+| Start with | What to run |
+| --- | --- |
+| Two adapters and your orders | [Check which cases changed](docs/revisions.md) |
+| Two saved replay captures | [Compare them in the browser](docs/replay-comparison.md) |
+| Two qualification workspaces | [Verify the evidence and compare coverage](docs/evidence-diff.md) |
+| A market-data book mirror | [Reproduce a queue or fill discrepancy](docs/book-replay-conformance.md#walkthrough-with-two-probe-bugs-and-a-fix) |
+
 ## Replay your own run
 
 From a checkout, create a fresh environment with Python 3.10–3.13. The viewer export
@@ -360,9 +374,10 @@ tracebook-conformance reproduce \
 
 For Tracebook development, activate a [development environment](CONTRIBUTING.md)
 and run `just ci`. Actions uses that recipe on Python 3.10–3.13. Additional
-recipes cover the clean package installation (`just check-packages`),
-browser interactions (`just viewer`) and all eight pinned engine builds
-(`just regressions`).
+recipes cover the clean package installation (`just check-packages`)
+and browser interactions (`just viewer`). On eight pinned builds,
+`just regressions` runs 1,920 revision comparisons and a separate 60-case
+benchmark. Of those 60 cases, 36 distinguish the builds and enter reduction.
 
 ### Check your own engine
 
