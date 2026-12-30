@@ -157,7 +157,8 @@ def test_commands_keep_signed_owners_nanoseconds_and_omitted_replacements(projec
           'replace', {id, ticks: 0n, lots: null}, at
         ]);
         for (const bad of [{side: 0}, {symbol: ' '}, {quantity: '4'}, {timestamp_ns: -1},
-                           {op: 'reduce', quantity: 0}, {op: 'replace', price: null, quantity: null},
+                           {op: 'reduce', quantity: 0},
+                           {op: 'replace', price: null, quantity: null},
                            {owner: false}, {order_id: 0}, {order_type: 'MARKET'}, {op: 'bad'}]) {
           assert.throws(() => invoke({...order, ...bad}));
         }
@@ -351,18 +352,29 @@ def test_safe_integer_helpers_prevent_number_based_engine_truncation(project):
     )
 
 
-def test_typescript_strict_hooks_survive_recording_annotations(project):
+def test_typescript_strict_hooks_survive_recording_annotations(tmp_path):
+    from tracebook.conformance.cli import main
+
     compiler = os.environ.get("TRACEBOOK_NODE_TSC")
     if not compiler:
         pytest.skip("set TRACEBOOK_NODE_TSC to the optional TypeScript compiler")
-    engine = project / "engine.mjs"
-    scope = "  submit("
-    annotated = engine.read_text().replace(
-        scope, "  // Review mapping.json variant indexes 0 here.\n" + scope
-    )
-    engine.write_text(annotated)
-    (project / "consumer.mts").write_text(
-        """
+    project = tmp_path / "npm journal"
+    recording = Path(__file__).parents[1] / "integrations/scaffold_node/recording"
+    args = [
+        "scaffold",
+        "node",
+        str(project),
+        "--from-recording",
+        str(recording / "commands.jsonl"),
+        "--reviewed-map",
+        str(recording / "reviewed.json"),
+        "--expected",
+        str(recording / "expected.jsonl"),
+    ]
+    assert main(args) == 0
+    annotated = (project / "engine.mjs").read_text()
+    assert annotated.count("// Review mapping.json variant indexes") == 3
+    (project / "consumer.mts").write_text("""
         import type { Hooks, Limit } from './types.d.ts';
         import { Book } from './engine.mjs';
         import { applied } from './reply.mjs';
@@ -374,8 +386,7 @@ def test_typescript_strict_hooks_survive_recording_annotations(project):
         applied({buyId:1, sellId:2, ticks:1, lots:1});
         // @ts-expect-error replacement requires explicit nulls
         book.replace({id:1n}, {index:1n,timestampNs:null});
-        """
-    )
+        """)
     subprocess.run(
         [
             compiler,
@@ -402,8 +413,7 @@ def test_typescript_async_engine_roundtrips_bigints_and_reports_cleanup(project)
     from tracebook.events import MarketEvent
 
     (project / "engine.mjs").write_text("export * from './book.mts';\n")
-    (project / "book.mts").write_text(
-        """
+    (project / "book.mts").write_text("""
         import type { At, Limit } from './types.d.ts';
         import { applied } from './reply.mjs';
         import { writeFile } from 'node:fs/promises';
@@ -422,8 +432,7 @@ def test_typescript_async_engine_roundtrips_bigints_and_reports_cleanup(project)
           async snapshot() { return this.orders; }
           async close() { await writeFile('closed.txt', 'ok'); }
         }
-        """
-    )
+        """)
     command = ["node", "adapter.mjs"]
     expected = PinnedCandidateIdentity("test", "abc", "xyz")
     adapter = ExternalProcessAdapter(
