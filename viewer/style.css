@@ -108,6 +108,7 @@ footer,
     display: flex;
 }
 h1 {
+    text-wrap: balance;
     font-size: clamp(36px, 5.3vw, 72px);
     line-height: 1.02;
     letter-spacing: -0.065em;
@@ -444,4 +445,18 @@ footer {
 }
 .rejection {
     color: var(--rust);
+}
+
+#jump {
+    width: 100%;
+    font: var(--mono);
+    color: var(--rust);
+    padding: 12px;
+    border-radius: 0;
+    border-top: 1px solid var(--rule);
+}
+#events button:focus-visible,
+#jump:focus-visible {
+    outline: 2px solid #d55a26;
+    outline-offset: -3px;
 }
