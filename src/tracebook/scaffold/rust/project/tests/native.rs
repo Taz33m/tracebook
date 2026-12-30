@@ -49,6 +49,31 @@ fn submit() {
     let mut book = book();
     applied(book.submit(BUY, at(1)));
     assert_eq!(book.snapshot().unwrap(), [BUY]);
+    rejected(
+        book.submit(Limit { owner: 99, ..BUY }, at(2)),
+        Reason::Duplicate,
+    );
+    assert_eq!(
+        book.snapshot().unwrap(),
+        [BUY],
+        "duplicate changed the existing source owner"
+    );
+    rejected(
+        book.submit(
+            Limit {
+                id: 9,
+                ticks: 0,
+                ..BUY
+            },
+            at(3),
+        ),
+        Reason::InvalidOrder,
+    );
+    assert_eq!(
+        book.snapshot().unwrap(),
+        [BUY],
+        "rejected order appeared in the book"
+    );
 }
 
 #[test]
@@ -107,8 +132,67 @@ fn replace() {
     };
     rejected(book.replace(change, at(1)), Reason::Inactive);
     applied(book.submit(BUY, at(2)));
-    applied(book.replace(change, at(3)));
-    assert_eq!(book.snapshot().unwrap(), [Limit { ticks: 110, ..BUY }]);
+    let peer = Limit {
+        id: 8,
+        owner: 11,
+        ..BUY
+    };
+    applied(book.submit(peer, at(3)));
+    for (index, bad) in [
+        (
+            4,
+            Change {
+                ticks: Some(0),
+                ..change
+            },
+        ),
+        (
+            5,
+            Change {
+                ticks: None,
+                lots: Some(0),
+                ..change
+            },
+        ),
+    ] {
+        rejected(book.replace(bad, at(index)), Reason::InvalidReplacement);
+        assert_eq!(
+            book.snapshot().unwrap(),
+            [BUY, peer],
+            "Book::replace must validate before canceling the old order"
+        );
+    }
+    let ask = Limit {
+        id: 22,
+        side: Side::Sell,
+        ticks: 109,
+        lots: BUY.lots / 4,
+        owner: 7,
+    };
+    applied(book.submit(ask, at(6)));
+    assert_eq!(
+        book.replace(change, at(7)).unwrap(),
+        Execution::Applied(vec![Fill {
+            buy_id: BUY.id,
+            sell_id: ask.id,
+            ticks: ask.ticks,
+            lots: ask.lots
+        }]),
+        "Book::replace must return fills from a crossing replacement"
+    );
+    let mut orders = book.snapshot().unwrap();
+    orders.sort_by_key(|o| o.id);
+    assert_eq!(
+        orders,
+        [
+            peer,
+            Limit {
+                ticks: 110,
+                lots: BUY.lots - ask.lots,
+                ..BUY
+            }
+        ]
+    );
 }
 
 #[test]
