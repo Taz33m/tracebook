@@ -52,3 +52,29 @@ def test_top_price_api_is_limited_to_requested_levels_but_retains_entire_queue(n
     for row in (bid_queue, ask_queue):
         assert row["status"] == "pass"
         assert row["observed"] == {"levels": 1, "orders": 12}
+
+
+@pytest.mark.skipif(
+    os.environ.get("TRACEBOOK_TEST_DEPTH_GO") != "1",
+    reason="set TRACEBOOK_TEST_DEPTH_GO=1 with the pinned Intrepid modules cached",
+)
+def test_three_level_study_control_escapes_both_doctor_suites_but_stops_the_probe(tmp_path):
+    from functools import partial
+
+    from integrations.starter_coverage.controls import CLEAN, Control
+    from integrations.starter_coverage.native import native_engine
+    from tracebook.scaffold.checks import fixtures
+    from tracebook.scaffold.doctor import diagnose
+    from tracebook.scaffold.project import publish
+
+    project = publish(tmp_path / "inputs", fixtures(extended=True))
+    with native_engine() as factory:
+        for baseline in (factory, partial(Control, factory=factory, fault=CLEAN)):
+            assert probe(baseline)["passed"] == 4
+        capped = partial(Control, factory=factory, fault="three-level-cap")
+        assert diagnose(project, capped)["passed"] == 11
+        assert diagnose(project, capped, extended=True)["passed"] == 21
+        measured = probe(capped)
+        assert measured["errors"] == 0
+        assert [row["first_failure"] for row in measured["checks"]] == [4, 4, None, None]
+        assert [row["last_pass"] for row in measured["checks"]] == [3, 3, 16, 16]
