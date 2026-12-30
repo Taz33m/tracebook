@@ -28,7 +28,9 @@ check('submit', async (book, at) => {
   expect(await book.submit(bid, at()), applied());
   expect(await book.snapshot(), [bid]);
   expect(await book.submit({ ...bid, lots: 2n }, at()), rejected('DUPLICATE_ORDER_ID'));
-  expect(await book.submit({ ...bid, id: 32n, ticks: 0n }, at()), rejected('INVALID_ORDER'));
+  for (const invalid of [{ ticks: 0n }, { lots: 0n }]) {
+    expect(await book.submit({ ...bid, id: 32n, ...invalid }, at()), rejected('INVALID_ORDER'));
+  }
   expect(await book.snapshot(), [bid]);
 });
 
