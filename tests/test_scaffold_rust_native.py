@@ -392,14 +392,17 @@ def test_positive_native_results_never_become_wire_zero(matcher, cross):
     assert expected_location in error["message"]
 
 
-def test_doctor_passes_real_rust_matcher_including_tick_grid(matcher, tmp_path):
+def assert_starter_contract(factory, tmp_path):
     from tracebook.scaffold.checks import fixtures
     from tracebook.scaffold.doctor import diagnose
     from tracebook.scaffold.project import publish
 
-    factory = ExternalProcessAdapterFactory([str(matcher)])
     report = diagnose(publish(tmp_path / "rust", fixtures()), factory)
     assert report["passed"] == len(report["checks"]) == 8, report
+
+
+def test_doctor_passes_real_rust_matcher_including_tick_grid(matcher, tmp_path):
+    assert_starter_contract(ExternalProcessAdapterFactory([str(matcher)]), tmp_path)
 
 
 @pytest.mark.parametrize("snapshot", [None, "", "sha256:abc"])
@@ -471,6 +474,7 @@ def test_second_native_translation_uses_identical_rust_hooks(tmp_path):
     )
     subprocess.run(["cargo", "test"], cwd=root, check=True, timeout=300)
     factory = ExternalProcessAdapterFactory([str(build(root))])
+    assert_starter_contract(factory, tmp_path)
     for case in ("fifo-lifecycle", "tick-grid", "deep-cancellation"):
         events = load_market_events(FIXTURES / f"{case}.jsonl")
         report = run_conformance(events, factory)
