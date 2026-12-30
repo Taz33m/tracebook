@@ -36,12 +36,29 @@ def _missing_tail(case: Case, state: BookState | None, diff: Divergence) -> bool
     )
 
 
-def measure(case: Case, factory: AdapterFactory) -> tuple[dict, EngineMetadata]:
+class IdentityChange(ValueError):
+    """The new process is a different build from earlier measurements."""
+
+
+def measure(
+    case: Case, factory: AdapterFactory, expected: EngineMetadata | None = None
+) -> tuple[dict, EngineMetadata]:
     reader: Reader | None = None
 
     def start(config: ConformanceConfig) -> Reader:
         nonlocal reader
-        reader = Reader(factory(config))
+        candidate = factory(config)
+        try:
+            if not isinstance(candidate.metadata, EngineMetadata):
+                raise ValueError("candidate must return engine metadata")
+            if expected is not None and candidate.metadata != expected:
+                raise IdentityChange(
+                    f"candidate identity changed from {expected!r} to {candidate.metadata!r}"
+                )
+            reader = Reader(candidate)
+        except Exception:
+            candidate.close()
+            raise
         return reader
 
     events = case.events()

@@ -92,3 +92,26 @@ def test_rejection_is_seen_before_a_broken_snapshot_and_a_failed_close_takes_pre
         assert row["reason"] == ("close_error" if fail_close else "other_difference")
         assert row["divergence"]["category"] == "outcome" and row["observed"] is None
         assert row["first_failure"] == 3 and row["last_pass"] == 2
+
+
+@pytest.mark.parametrize("field", ["revision", "snapshot_id", "name", "version", "language"])
+def test_changed_candidate_identity_stops_before_another_measurement(field):
+    from tracebook.scaffold.depth import probe
+
+    closed = []
+
+    class Changing(Control):
+        def __init__(self, config):
+            super().__init__(config)
+            if closed:
+                self.metadata = replace(self.metadata, **{field: "different"})
+
+        def close(self):
+            closed.append(len(self.live))
+
+    report = probe(Changing, levels=4, orders=2)
+    assert closed == [4, 0]
+    assert report["passed"] == report["errors"] == 1
+    assert report["checks"][1]["reason"] == "identity_changed"
+    assert report["checks"][1]["first_failure"] is None
+    assert report["skipped"] == ["bids-orders", "asks-orders"]

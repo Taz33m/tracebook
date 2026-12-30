@@ -5,7 +5,7 @@ from __future__ import annotations
 from ...conformance.model import ConformanceConfig, EngineMetadata
 from ...conformance.protocol import AdapterFactory
 from ._cases import DEFAULT, plan
-from ._measure import measure
+from ._measure import IdentityChange, measure
 from ._sample import timed_out
 
 
@@ -16,8 +16,11 @@ def probe(factory: AdapterFactory, *, levels: int = DEFAULT, orders: int = DEFAU
     engine: EngineMetadata | None = None
     for case in cases:
         try:
-            row, current = measure(case, factory)
+            row, current = measure(case, factory, engine)
         except Exception as error:
+            reason = "timeout" if timed_out(error) else "start_error"
+            if isinstance(error, IdentityChange):
+                reason = "identity_changed"
             checks.append(
                 dict(
                     name=case.name,
@@ -26,7 +29,7 @@ def probe(factory: AdapterFactory, *, levels: int = DEFAULT, orders: int = DEFAU
                     requested=case.limit,
                     status="error",
                     phase="start",
-                    reason="timeout" if timed_out(error) else "start_error",
+                    reason=reason,
                     error=str(error),
                     attempted=0,
                     last_pass=None,
