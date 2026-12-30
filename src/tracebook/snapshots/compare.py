@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections import Counter
+from dataclasses import replace
+
 from .model import Key, Row, Snapshot
 from .numbers import display
 
@@ -52,7 +55,37 @@ def _explain(left: tuple[Row, ...], right: tuple[Row, ...], owners: bool) -> dic
     )
 
 
-def compare(expected: Snapshot, actual: Snapshot, *, depth_only: bool = False) -> dict:
+def _top(snapshot: Snapshot, limit: int) -> Snapshot:
+    # Select complete price levels independently on each side of each market.
+    # Keep all orders at the cutoff price in their original queue positions.
+    counts: Counter[tuple[str, str]] = Counter()
+    levels = {}
+    for key in sorted(snapshot.levels, key=_priority):
+        market_side = (key[0], key[1])
+        counts[market_side] += 1
+        if counts[market_side] <= limit:
+            levels[key] = snapshot.levels[key]
+    return replace(snapshot, levels=levels)
+
+
+def compare(
+    expected: Snapshot,
+    actual: Snapshot,
+    *,
+    depth_only: bool = False,
+    levels_per_side: int | None = None,
+) -> dict:
+    scope = None
+    if levels_per_side is not None:
+        if type(levels_per_side) is not int or levels_per_side < 1:
+            raise ValueError("--levels-per-side must be a positive integer")
+        left_count, right_count = len(expected.levels), len(actual.levels)
+        expected, actual = _top(expected, levels_per_side), _top(actual, levels_per_side)
+        scope = dict(
+            levels_per_side=levels_per_side,
+            expected_omitted_levels=left_count - len(expected.levels),
+            actual_omitted_levels=right_count - len(actual.levels),
+        )
     known = {s.has_ids for s in (expected, actual) if s.has_ids is not None}
     if len(known) > 1 and not depth_only:
         raise ValueError("only one export has order IDs, request --depth-only to compare totals")
@@ -83,7 +116,7 @@ def compare(expected: Snapshot, actual: Snapshot, *, depth_only: bool = False) -
         if ids:
             diff["queue"] = _explain(left, right, owners)
         changes.append(diff)
-    return dict(
+    report: dict = dict(
         artifact_type="tracebook.snapshot.diff",
         schema_version=1,
         checked=["depth"]
@@ -98,3 +131,7 @@ def compare(expected: Snapshot, actual: Snapshot, *, depth_only: bool = False) -
         unexpected_symbols=sorted(actual.symbols - expected.symbols),
         matches=not changes and expected.symbols == actual.symbols,
     )
+    if scope is not None:
+        report["scope"] = scope
+        report["unchecked"].append("deeper_levels")
+    return report

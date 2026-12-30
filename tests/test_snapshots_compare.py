@@ -50,3 +50,39 @@ def test_localize_priority_changes_without_counting_insertions_as_reorders():
     insertion = book([(10, 1), (9, 2), (8, 1)])
     change = compare(first, insertion)["differences"][0]["queue"]
     assert change["first_shared_priority_change"] is None
+
+
+def test_top_levels_are_selected_per_market_and_side_with_complete_queues():
+    from tracebook.snapshots.read import parse_json
+
+    full = parse_json(
+        '{"books":['
+        '{"symbol":"X","bids":[[9,5],[10,3],[10,2]],"asks":[[12,3],[11,1]]},'
+        '{"symbol":"Y","bids":[[2,1],[1,3]],"asks":[]},'
+        '{"symbol":"Z","bids":[],"asks":[]}]}'
+    )
+    top = parse_json(
+        '{"books":['
+        '{"symbol":"X","bids":[[10,5]],"asks":[[11,1]]},'
+        '{"symbol":"Y","bids":[[2,1]],"asks":[]},'
+        '{"symbol":"Z","bids":[],"asks":[]}]}'
+    )
+    assert not compare(full, top)["matches"]
+    report = compare(full, top, levels_per_side=1)
+    assert report["matches"] and report["levels"] == 3
+    assert report["scope"] == dict(
+        levels_per_side=1, expected_omitted_levels=3, actual_omitted_levels=0
+    )
+    assert "deeper_levels" in report["unchecked"]
+    assert len(full.levels) == 6
+    assert compare(top, full, levels_per_side=1)["scope"]["actual_omitted_levels"] == 3
+
+
+def test_top_comparison_does_not_match_a_best_price_to_a_deeper_price():
+    a = collect([row("X", "buy", 3, 1, "first"), row("X", "buy", 2, 1, "second")])
+    b = collect([row("X", "buy", 2, 1, "first")])
+    diff = compare(a, b, levels_per_side=1)
+    assert [d["price"] for d in diff["differences"]] == ["3", "2"]
+    for limit in (0, -1, True, 1.0):
+        with pytest.raises(ValueError, match="positive integer"):
+            compare(a, b, levels_per_side=limit)
