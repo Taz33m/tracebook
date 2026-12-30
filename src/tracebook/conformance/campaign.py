@@ -9,7 +9,7 @@ import shutil
 import tempfile
 import uuid
 from dataclasses import dataclass, replace
-from decimal import Context, Decimal
+from decimal import Context, Decimal, localcontext
 from numbers import Integral
 from pathlib import Path
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple, TypeVar, cast
@@ -181,6 +181,7 @@ _DECIMAL_PROFILES = frozenset({"fifo-decimal-v1"})
 _CENT = Decimal("0.01")
 # A private context, so a caller's precision cannot change a published workload.
 _CENT_CONTEXT = Context(prec=50)
+_GENERATOR_CONTEXT = Context(prec=28)
 
 
 def campaign_profile_names() -> Tuple[str, ...]:
@@ -570,6 +571,15 @@ def generate_campaign_trace(
         raise ConformanceError("profile must be a campaign profile or profile name")
     seed = _campaign_seed(seed)
     event_count = _positive_int(event_count, "event_count")
+    # Keep prices, fractional reductions and the reference replay on the
+    # original generator-v2 precision even inside a caller's localcontext.
+    with localcontext(_GENERATOR_CONTEXT):
+        return _generate_trace(selected_profile, seed, event_count)
+
+
+def _generate_trace(
+    selected_profile: CampaignProfile, seed: int, event_count: int
+) -> Tuple[MarketEvent, ...]:
     rng = _SplitMix64(seed)
     next_ids = {symbol: 1 for symbol in selected_profile.symbols}
     if selected_profile.name == "fifo-partial-fill-v1":
