@@ -3,9 +3,11 @@ use serde_json::{Number, Value};
 use sha2::{Digest, Sha256};
 use std::io::{self, Write};
 
+mod identity;
 mod quantity;
 mod server;
 
+pub use identity::SourceIdentity;
 pub use quantity::QuantityEncoding;
 pub use server::{EngineAdapter, EngineIdentity, run};
 
