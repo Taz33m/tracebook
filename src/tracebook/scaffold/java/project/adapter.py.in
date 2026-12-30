@@ -1,10 +1,10 @@
 """Keep Python responsible for Tracebook framing, canonicalization and hashing."""
 
-from pathlib import Path
-
 from tracebook.conformance.model import BookSnapshot, EngineMetadata
 from tracebook.conformance.protocol import serve_stdio
 from tracebook.scaffold.runtime import Binding, applied, rejected
+
+from _project import JAR, read_build
 
 
 def long(value, field):
@@ -14,15 +14,12 @@ def long(value, field):
 
 
 def start():
-    archive = Path(__file__).resolve().with_name("adapter.jar")
-    if not archive.is_file():
-        raise RuntimeError("missing adapter.jar, run python build.py")
     try:
         import jpype
     except ImportError as error:
         raise RuntimeError("run python -m pip install -r requirements.txt") from error
     if not jpype.isJVMStarted():
-        jpype.startJVM(classpath=[str(archive)], convertStrings=True)
+        jpype.startJVM(classpath=[str(JAR)], convertStrings=True)
         system = jpype.JClass("java.lang.System")
         system.setOut(system.err)  # Keep engine logging off the protocol stream.
     return jpype
@@ -33,6 +30,7 @@ class Adapter(Binding):
         super().__init__(config)
         if config.matching_algorithm != "fifo" or config.self_trade_policy.name != "NONE":
             raise RuntimeError("fifo-limit-v1 requires FIFO and self_trade_policy=NONE")
+        read_build()
         self.jvm = start()
         self.types = self.jvm.JClass("starter.Book")
         self.engine = self.jvm.JClass("starter.Engine")

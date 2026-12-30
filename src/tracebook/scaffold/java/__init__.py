@@ -13,6 +13,7 @@ def render() -> dict[str, bytes]:
             "Engine.java",
             "Grid.java",
             "build.py.in",
+            "_project.py.in",
             "adapter.py.in",
             "requirements.txt",
         )
