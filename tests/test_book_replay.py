@@ -572,3 +572,23 @@ def test_bad_json_numbers_and_symbols_have_source_locations(tmp_path, fields, me
     path.write_text('\n{"op":"probe","quantity":1,"side":"BUY",' + symbol + fields + "}\n")
     with pytest.raises(BookReplayError, match=f"line 2.*{message}"):
         load_book_replay_events(str(path))
+
+
+def test_immutable_snapshot_reuse_is_limited_to_unchanged_books():
+    reference = ReferenceBookReplayAdapter(BookReplayConfig())
+    reference.apply(_event(), 1)
+    reference.apply(_event(symbol="ALT"), 2)
+    original = reference.snapshot()
+    for index, event in enumerate([_event("probe"), _event(), _event("delete", order_id=2)], 3):
+        observation = reference.apply(event, index)
+        assert observation.state_hash == original.digest()
+        assert reference.snapshot() is original
+    moved = reference.apply(_event("update", side="SELL", price="99"), 6)
+    after = reference.snapshot()
+    assert after.books[0] is original.books[0]
+    assert after.books[1].asks[0].price == "99"
+    assert original.books[1].bids[0].price == "100"
+    assert moved.state_hash == after.digest() != original.digest()
+    removed = reference.apply(_event("delete"), 7)
+    assert removed.state_hash == reference.snapshot().digest()
+    assert reference.snapshot().books[1].asks == ()

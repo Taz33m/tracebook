@@ -51,6 +51,9 @@ class ReferenceBookReplayAdapter:
         self.config = config
         self.metadata = EngineMetadata(engine_name, engine_version, "Python")
         self._books: Dict[str, _Book] = {}
+        self._snapshots: dict[str, BookReplaySnapshot] = {}
+        self._state: BookReplayState | None = None
+        self._state_hash: str | None = None
 
     def apply(self, event: BookReplayEvent, index: int) -> BookReplayObservation:
         """Apply one delta or probe and emit its canonical observation."""
@@ -68,8 +71,19 @@ class ReferenceBookReplayAdapter:
         else:
             fills = self._probe(event)
 
+        if event.op != "probe" and outcome.status == "applied":
+            self._snapshots.pop(event.symbol, None)
+            self._state = None
+            self._state_hash = None
         state = self.snapshot()
-        return BookReplayObservation(index, outcome, fills, state.digest(), state.order_count)
+        # Only memoize our own immutable state. Adapters may override snapshot().
+        if state is self._state:
+            if self._state_hash is None:
+                self._state_hash = state.digest()
+            digest = self._state_hash
+        else:
+            digest = state.digest()
+        return BookReplayObservation(index, outcome, fills, digest, state.order_count)
 
     def _add(self, event: BookReplayEvent) -> Outcome:
         book = self._books.setdefault(event.symbol, _Book())
@@ -167,17 +181,19 @@ class ReferenceBookReplayAdapter:
 
     def snapshot(self) -> BookReplayState:
         """Return every mirrored order in price-time priority order."""
-        snapshots = []
-        for symbol in sorted(self._books):
-            book = self._books[symbol]
-            snapshots.append(
-                BookReplaySnapshot(
-                    symbol=symbol,
-                    bids=self._snapshot_side(book, "BUY"),
-                    asks=self._snapshot_side(book, "SELL"),
-                )
-            )
-        return BookReplayState(tuple(snapshots))
+        if self._state is None:
+            snapshots = []
+            for symbol in sorted(self._books):
+                if symbol not in self._snapshots:
+                    book = self._books[symbol]
+                    self._snapshots[symbol] = BookReplaySnapshot(
+                        symbol=symbol,
+                        bids=self._snapshot_side(book, "BUY"),
+                        asks=self._snapshot_side(book, "SELL"),
+                    )
+                snapshots.append(self._snapshots[symbol])
+            self._state = BookReplayState(tuple(snapshots))
+        return self._state
 
     @staticmethod
     def _snapshot_side(book: _Book, side: str) -> Tuple[RestingBookOrder, ...]:
