@@ -100,19 +100,22 @@ wc -l integrations/scaffold_rust/engine.rs integrations/scaffold_rust/orderbook.
 
 | Translation | Native fills and snapshots | Original lines | With helpers |
 | --- | --- | ---: | ---: |
-| matcher | Read event records and decode binary queues. Join owners by ID. | 150 | 117 |
-| orderbook-rs | Read per-submit results and typed queue snapshots. Recover owners from the last eight bytes of the native user ID. | 185 | 156 |
+| matcher | Read event records and decode binary queues. Join owners by ID. | 150 | 122 |
+| orderbook-rs | Read per-submit results and typed queue snapshots. Recover owners from the last eight bytes of the native user ID. | 185 | 163 |
 
 Both trials opt into [two lifecycle helpers](../src/tracebook/scaffold/rust/project/src/lifecycle.rs).
 They use the current native remainder when converting a decrement to a new
 absolute quantity or filling in a missing replacement field. They still
-call the engine to amend, cancel or submit. Lookup takes one extra native
-snapshot per reduce or replace. An engine with a direct lookup or different
-replacement rules can implement the hooks itself.
+call the engine to amend, cancel or submit. Reduction takes one additional
+snapshot. Replacement copies the native book and compares the queues before
+issuing both operations on that copy. Only a successful submission commits
+the new state. This trades memory and time for isolation. Use a native
+transaction if the engine exposes one. The helper cannot isolate callbacks,
+shared state or external side effects.
 
 Line counts include comments, blank lines and the orderbook-rs boundary
 test. They exclude dependency pins and generated files, including the
-63-line helper module. They measure how much code each author supplies.
+84-line helper module. They measure how much code each author supplies.
 Each trial produced the same qualification bytes before and after adopting
 the helpers for the seed-42 workload above. The orderbook-rs trial used
 ordinary qualification ID

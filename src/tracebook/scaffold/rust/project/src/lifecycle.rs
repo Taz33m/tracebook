@@ -41,9 +41,15 @@ pub fn reduce_via_amend(
     }
 }
 
-/// For engines where replacement is implemented as cancel-and-new. An
-/// engine with additional validation rules must check them before calling.
-pub fn cancel_and_new(book: &mut Book, change: Change, at: At) -> Reply {
+/// Stage both commands on an independent native copy. Never share mutable
+/// state, callbacks or network clients between the staged and live engines.
+/// Prefer an atomic native replace when the engine exposes one.
+pub fn cancel_and_new(
+    book: &mut Book,
+    change: Change,
+    at: At,
+    fork: impl FnOnce(&Book) -> Result<Book, String>,
+) -> Reply {
     let Some(mut order) = current(book, change.id)? else {
         return Ok(Execution::inactive());
     };
@@ -55,9 +61,24 @@ pub fn cancel_and_new(book: &mut Book, change: Change, at: At) -> Reply {
             "zero ticks or lots".into(),
         ));
     }
-    match book.cancel(order.id, at)? {
-        Execution::Applied(fills) if fills.is_empty() => book.submit(order, at),
-        Execution::Applied(_) => Err("unexpected fills while cancelling for replacement".into()),
-        rejected => Ok(rejected),
+    let mut staged = fork(book)?;
+    if staged.snapshot()? != book.snapshot()? {
+        return Err("staged book changed order priority or remaining size".into());
+    }
+    match staged.cancel(order.id, at)? {
+        Execution::Applied(fills) if fills.is_empty() => {}
+        Execution::Applied(_) => {
+            return Err("unexpected fills while cancelling for replacement".into());
+        }
+        rejected => return Ok(rejected),
+    }
+    match staged.submit(order, at)? {
+        accepted @ Execution::Applied(_) => {
+            *book = staged;
+            Ok(accepted)
+        }
+        Execution::Rejected(_, detail) => {
+            Ok(Execution::Rejected(Reason::InvalidReplacement, detail))
+        }
     }
 }

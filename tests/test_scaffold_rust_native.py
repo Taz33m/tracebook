@@ -264,12 +264,12 @@ def test_wrong_fill_ids_fail_both_generated_tests_and_live_comparison(tmp_path):
 def test_cancel_before_replacement_validation_is_detected(tmp_path):
     check_broken_hook(
         tmp_path,
-        "lifecycle::cancel_and_new(self, change, at)",
+        "lifecycle::cancel_and_new(self, change, at,",
         """if change.ticks == Some(0) {
              self.native.cancel(change.id);
              return Ok(Execution::Rejected(Reason::InvalidReplacement, "zero".into()));
            }
-           lifecycle::cancel_and_new(self, change, at)""",
+           lifecycle::cancel_and_new(self, change, at,""",
         "Book::replace must validate before canceling the old order",
     )
 
@@ -500,3 +500,49 @@ def test_cancel_with_native_fills_cannot_silently_continue_replacement(tmp_path)
     assert report.operational_failure
     assert report.divergence.event_index == 4
     assert "unexpected fills while cancelling for replacement" in report.divergence.message
+
+
+def test_staged_replace_preserves_the_exact_book_on_late_failure(tmp_path):
+    root = matcher_project(tmp_path)
+    engine = root / "src/engine.rs"
+    body = engine.read_text()
+    marker = "let incoming = Order::limit"
+    assert body.count(marker) == 1
+    engine.write_text(
+        body.replace(
+            marker,
+            """
+        if order.ticks == 18 {
+            return Ok(Execution::Rejected(Reason::InvalidOrder, "native validation".into()));
+        }
+        if order.ticks == 19 {
+            return Err("native failure".into());
+        }
+        """ + marker,
+        )
+    )
+    (root / "tests/staging.rs").write_text("""
+use tracebook_adapter::{At, Change, Execution, Limit, Reason, Side, engine::Book};
+#[test]
+fn cannot_cancel_live_queue_during_failed_replace() {
+    let mut book=Book::open("ABC").unwrap();
+    let at=At { index: 1, timestamp_ns: None };
+    for id in [1,2] {
+        let order=Limit { id, owner:id as i64+8, ticks:10, lots:3, side:Side::Buy };
+        assert_eq!(book.submit(order,at).unwrap(),Execution::Applied(vec![]));
+    }
+    let original=book.snapshot().unwrap();
+    let change=|price|Change { id:1, ticks:Some(price), lots:None };
+    let result=book.replace(change(18),at);
+    assert!(matches!(result, Ok(Execution::Rejected(Reason::InvalidReplacement,_))));
+    assert_eq!(book.snapshot().unwrap(),original);
+    assert_eq!(book.replace(change(19),at).unwrap_err(),"native failure");
+    assert_eq!(book.snapshot().unwrap(),original);
+    assert!(matches!(book.replace(change(11),at),Ok(Execution::Applied(_))));
+    let updated=book.snapshot().unwrap();
+    assert_eq!(updated.len(),2);
+    assert!(updated.contains(&Limit { ticks:11, ..original[0] }));
+    assert!(updated.contains(&original[1]));
+}
+""")
+    subprocess.run(["cargo", "test", "--test", "staging"], cwd=root, check=True, timeout=180)

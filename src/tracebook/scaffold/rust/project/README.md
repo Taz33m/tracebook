@@ -81,11 +81,14 @@ crate::lifecycle::reduce_via_amend(self, id, by, at, |book, left| {
 
 The callback gets the desired **remaining** lots. A full reduction goes
 through your `cancel`. If replacement uses cancel-and-new in your engine,
-call `crate::lifecycle::cancel_and_new(self, change, at)` in `Book::replace`.
-The helper validates the basic tick and lot rules before calling your
-`cancel` and `submit` hooks. Check any additional engine-specific limits
-first. Both helpers read a full snapshot for lookup. Use native methods
-directly when your semantics differ or when a direct lookup is preferable.
+prefer an atomic replacement call. For an isolated in-memory engine, use
+`crate::lifecycle::cancel_and_new(self, change, at, fork)` with a function
+`fork(&Book) -> Result<Book, String>` that copies the native state,
+configuration and ID mappings. The helper checks the copied queue, calls
+`cancel` and `submit` on that copy and keeps it only after acceptance.
+Never use shared mutable books or external side effects with this helper.
+The queue check cannot detect aliases or hidden state. Both helpers read a
+full snapshot for lookup.
 
 ## Check queue priority and compare
 

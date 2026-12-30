@@ -119,7 +119,14 @@ impl Book {
     }
 
     pub fn replace(&mut self, change: Change, at: At) -> Reply {
-        lifecycle::cancel_and_new(self, change, at)
+        lifecycle::cancel_and_new(self, change, at, |book| {
+            let staged = Self::open(book.0.symbol())?;
+            staged
+                .0
+                .restore_from_snapshot(book.0.create_snapshot(usize::MAX))
+                .map_err(|error| error.to_string())?;
+            Ok(staged)
+        })
     }
 
     pub fn clear(&mut self, _at: At) -> Reply {

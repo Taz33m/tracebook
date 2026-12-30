@@ -74,7 +74,12 @@ impl Book {
     }
 
     pub fn replace(&mut self, change: Change, at: At) -> Reply {
-        lifecycle::cancel_and_new(self, change, at)
+        lifecycle::cancel_and_new(self, change, at, |book| {
+            Ok(Self {
+                native: OrderBook::load(&book.native.snapshot()).map_err(|e| format!("{e:?}"))?,
+                owners: book.owners.clone(),
+            })
+        })
     }
 
     pub fn clear(&mut self, _at: At) -> Reply {
