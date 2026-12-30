@@ -1,0 +1,57 @@
+from contextlib import closing
+from hashlib import sha256
+
+from tracebook.conformance import ConformanceConfig
+from tracebook.conformance.reference import ReferenceEngineAdapter
+from tracebook.events import load_market_events
+from tracebook.scaffold.checks import cases, extended_cases, extended_names, fixtures
+from tracebook.scaffold.project import publish
+
+
+def test_baseline_traces_remain_byte_identical_and_extensions_are_separate(tmp_path):
+    baseline = fixtures()
+    encoded = b"".join(n.encode() + b"\0" + b for n, b in baseline.items())
+    assert (
+        sha256(encoded).hexdigest()
+        == "de1c2756481cf63db8bb218ee8e197152b6113c7c6cd3b24e91e1f72b9ac9ae7"
+    )
+    combined = fixtures(extended=True)
+    assert baseline.items() <= combined.items()
+    assert cases(extended=True) == cases() + extended_cases()
+    assert extended_names() == tuple(c.name for c in extended_cases())
+    paths = {f"checks/extended/{name}.jsonl" for name in extended_names()}
+    assert combined.keys() - baseline.keys() == paths
+    root = publish(tmp_path / "adapter", combined)
+    for case in extended_cases():
+        assert tuple(load_market_events(root / case.path)) == case.events
+
+
+def _replay(name):
+    case = next(c for c in extended_cases() if c.name == name)
+    with closing(ReferenceEngineAdapter(ConformanceConfig())) as ref:
+        return [(ref.apply(event, i), ref.snapshot()) for i, event in enumerate(case.events, 1)]
+
+
+def test_new_traces_observe_exact_client_identity_and_source_order():
+    (_, _), (last, book) = _replay("exact-id")
+    (order,) = book.books[0].bids
+    assert (order.order_id, order.owner, order.price, order.remaining_quantity) == (
+        2**53 + 1,
+        37,
+        "37.75",
+        "1",
+    )
+    assert last.trades[0].buy_order_id == order.order_id
+    assert last.trades[0].quantity == "0.25"
+
+    (_, _), (_, before), (last, _) = _replay("file-priority")
+    assert [o.order_id for o in before.books[0].asks] == [41, 7]
+    assert [(f.sell_order_id, f.quantity) for f in last.trades] == [(41, "2"), (7, "1")]
+
+
+def test_sweep_reveals_a_hidden_level_or_a_reused_price():
+    _, (_, before), (last, after) = _replay("level-sweep")
+    assert [row.price for row in before.books[0].bids] == ["101", "99"]
+    assert [(f.price, f.quantity) for f in last.trades] == [("101", "1"), ("99", "2")]
+    (remainder,) = after.books[0].bids
+    assert (remainder.order_id, remainder.remaining_quantity) == (1, "2")
