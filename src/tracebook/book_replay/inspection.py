@@ -6,7 +6,7 @@ from collections import Counter
 from decimal import Decimal
 from typing import Iterable, Optional
 
-from .campaign import measure_book_replay_coverage
+from .campaign import book_replay_coverage_events, measure_book_replay_coverage
 from .model import (
     ARTIFACT_SCHEMA_VERSION,
     BookReplayConfig,
@@ -127,6 +127,7 @@ def inspect_book_replay(
             "event_count": stop,
             "sha256": trace_sha256(prefix),
             "operations": dict(operations),
+            **({"first_coverage_events": book_replay_coverage_events(prefix)} if explain else {}),
             "rejections": dict(rejections),
             "semantic_coverage": measure_book_replay_coverage([prefix]).to_dict(),
         },
