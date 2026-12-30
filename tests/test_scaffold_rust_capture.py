@@ -66,3 +66,28 @@ def test_both_exports_match_the_independent_source_pin(checkout, tmp_path):
         tree = path.parent / run["candidate_root"]
         assert candidate_snapshot_id(tree) == capture.SNAPSHOT
         assert not (tree / ".cargo-ok").exists()
+
+
+def test_stage_links_to_this_runs_tree_without_touching_it(tmp_path, monkeypatch):
+    candidate = tmp_path / "candidate"
+    candidate.mkdir()
+    (candidate / "Cargo.toml").write_bytes(b"example")
+    snapshot = candidate_snapshot_id(candidate)
+    monkeypatch.setattr(capture, "SNAPSHOT", snapshot)
+
+    capture.stage_adapter(tmp_path)
+    adapter = tmp_path / "adapter"
+    manifest = (adapter / "Cargo.toml").read_bytes()
+    assert b'matcher = { path = "../candidate" }' in manifest
+    assert b"git =" not in manifest
+    assert (adapter / "src/main.rs").read_bytes() == capture.render()["src/main.rs"]
+    assert candidate_snapshot_id(candidate) == snapshot
+    with pytest.raises(FileExistsError):
+        capture.stage_adapter(tmp_path)
+
+
+def test_changed_capture_stops_before_adapter_generation(tmp_path):
+    (tmp_path / "candidate").mkdir()
+    with pytest.raises(ConformanceError, match="no longer matches"):
+        capture.stage_adapter(tmp_path)
+    assert not (tmp_path / "adapter").exists()
