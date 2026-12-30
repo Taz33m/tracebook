@@ -28,3 +28,14 @@ def test_coral_checkouts_require_both_revision_and_contents(tmp_path, monkeypatc
         monkeypatch.setattr(coral.subprocess, "check_output", lambda *args, **kwargs: pin.revision)
         with pytest.raises(ValueError, match=f"{pin.folder} Java sources differ"):
             pin.verify(tmp_path)
+
+
+def test_java_guide_lists_every_typed_operation_and_correct_launchers():
+    files = render()
+    guide = files["README.md"].decode()
+    source = files["Engine.java"].decode()
+    for operation in ("submit", "cancel", "reduce", "replace", "clear"):
+        assert source.count(f"    public Reply {operation}(") == 1
+        assert f"`{operation}`" in guide
+    assert "java -cp adapter.jar starter.Checks cancel" in guide
+    assert "tracebook doctor . --candidate python adapter.py" in guide
