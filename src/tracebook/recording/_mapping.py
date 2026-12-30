@@ -9,7 +9,7 @@ from ._fields import csv_column, label, split_path
 from ._input import RecordingError
 from ._inspect import MAX_VARIANTS
 from ._operations import OPERATIONS
-from ._source import INPUT_FORMATS
+from ._source import CSV_DELIMITERS, INPUT_FORMATS
 
 
 @dataclass(frozen=True)
@@ -89,7 +89,7 @@ def _csv_columns(code: str | int, variant: Variant) -> set[str]:
 
 def compile_mapping(mapping: object, input_format: str) -> Plan:
     if input_format not in INPUT_FORMATS:
-        raise RecordingError("input_format must be jsonl or csv")
+        raise RecordingError("input_format must be jsonl, csv or csv-semicolon")
     data = _object(
         mapping, {"schema_version", "reviewed", "operation_field", "variants", "observations"}
     )
@@ -102,7 +102,7 @@ def compile_mapping(mapping: object, input_format: str) -> Plan:
     if not isinstance(selector, str):
         raise RecordingError("select operation_field; inspect again with --operation-field")
     split_path(selector)
-    columns = {csv_column(selector)} if input_format == "csv" else set()
+    columns = {csv_column(selector)} if input_format in CSV_DELIMITERS else set()
     items = data.get("variants")
     if not isinstance(items, list) or not 1 <= len(items) <= MAX_VARIANTS:
         raise RecordingError(f"expected 1 to {MAX_VARIANTS} variants")
@@ -114,7 +114,7 @@ def compile_mapping(mapping: object, input_format: str) -> Plan:
             if code in variants:
                 raise RecordingError("duplicate operation code")
             variants[code] = _variant(item)
-            if input_format == "csv":
+            if input_format in CSV_DELIMITERS:
                 columns.update(_csv_columns(code, variants[code]))
         except RecordingError as exc:
             raise RecordingError(f"variants[{i}]: {exc}") from None

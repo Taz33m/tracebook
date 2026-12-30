@@ -128,3 +128,22 @@ def test_csv_large_integer_ids_and_nanoseconds_remain_exact():
     first, _, last = translate_recording(BytesIO(data), reviewed(), input_format="csv")
     assert first.order_id == last.order_id == 9007199254740993
     assert first.timestamp_ns == 1701000000000000001
+
+
+def test_tabular_dialects_share_column_validation_and_normalized_output():
+    from tracebook.recording import check_recording, validate_mapping
+
+    data = NATIVE.replace(b",", b";")
+    opts = {"input_format": "csv-semicolon"}
+    draft = propose_mapping(BytesIO(data), **opts)
+    assert draft["observations"]["input_format"] == "csv-semicolon"
+    assert draft["variants"] == propose_mapping(BytesIO(NATIVE), input_format="csv")["variants"]
+    expected = list(translate_recording(BytesIO(NATIVE), reviewed(), input_format="csv"))
+    summary = check_recording(BytesIO(data), reviewed(), expected=expected, **opts)
+    assert summary == check_recording(
+        BytesIO(NATIVE), reviewed(), expected=expected, input_format="csv"
+    )
+    invalid = reviewed()
+    invalid["variants"][0]["value"] = 1
+    with pytest.raises(RecordingError, match="CSV operation codes must be strings"):
+        validate_mapping(invalid, **opts)
