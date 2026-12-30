@@ -11,6 +11,7 @@ from contextlib import ExitStack
 from pathlib import Path
 from typing import List, Optional
 
+from ..snapshots import cli as snapshot_cli
 from .._paths import paths_overlap
 from .._version import __version__
 from ..core.order import SelfTradePolicy
@@ -101,6 +102,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     commands = parser.add_subparsers(dest="command", required=True)
 
+    snapshot_cli.register(commands)
     proof = commands.add_parser(
         "fifo-proof", help="Reduce and replay the historical Flash FIFO failure."
     )
@@ -406,6 +408,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser = _build_parser()
     args = parser.parse_args(argv)
     try:
+        if args.command == "diff":
+            return snapshot_cli.run(args)
         if args.command == "fifo-proof":
             run_fifo_proof(args.output)
             return 0
