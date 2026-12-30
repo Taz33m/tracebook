@@ -217,6 +217,12 @@ is labeled `recorded_only`. Use `--require-same-engine` for a reproduction
 check pinned to the saved candidate metadata. Identity failures return 2.
 Engine metadata is self-reported. Record build identifiers separately.
 
+Use `--repeat 3` to start up to three independent sessions per supplied
+mirror. Every current report must match the first, including engine metadata,
+first divergence and final hash. On a mismatch the verdict is `unstable`
+with exit 2. The artifact preserves both reports and the first differing path.
+An operational error ends the check early.
+
 For a minimization report, supply the original trace to `--events`.
 The runner reconstructs the reduced input from the retained positions
 and checks both digests, the trigger, engine metadata, snapshot policy

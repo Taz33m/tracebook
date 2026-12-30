@@ -180,3 +180,35 @@ def test_strict_candidate_pin_fails_before_claiming_resolution():
         == "control_diverged"
     )
     assert recheck_book_replay(saved, Reference, control_factory=Unavailable)["exit_code"] == 2
+
+
+@pytest.mark.parametrize("side", ["control", "candidate"])
+def test_repeat_catches_the_first_changed_session_and_preserves_both_reports(side):
+    trace = generate_book_replay_trace(1, 5)
+    saved = read_book_replay_evidence(run_book_replay(trace, Faulty).to_dict(), trace)
+    attempts = iter((Reference, OtherFailure))
+
+    def changing(config):
+        return next(attempts)(config)
+
+    result = recheck_book_replay(
+        saved,
+        changing if side == "candidate" else Reference,
+        control_factory=changing if side == "control" else None,
+        repeat=3,
+    )
+    assert result["verdict"] == "unstable" and result["exit_code"] == 2
+    assert result["completed_runs"] == 2
+    key = "current_control_report" if side == "control" else "current_report"
+    assert result["first_difference"]["path"].startswith(f"$.{key}")
+    assert result[key]["conformant"]
+    assert not result["conflicting_run"][key]["conformant"]
+
+
+def test_repeat_validates_budget_and_does_not_retry_operational_failure():
+    trace = generate_book_replay_trace(1, 5)
+    saved = read_book_replay_evidence(run_book_replay(trace, Faulty).to_dict(), trace)
+    assert recheck_book_replay(saved, Faulty, repeat=3)["completed_runs"] == 3
+    assert recheck_book_replay(saved, Unavailable, repeat=3)["completed_runs"] == 1
+    with pytest.raises(BookReplayError, match="repeat"):
+        recheck_book_replay(saved, lambda c: pytest.fail("unexpected session"), repeat=False)
