@@ -118,6 +118,50 @@ def _assert_qualification(report_path: Path) -> None:
             raise RuntimeError(f"unexpected {name}: expected {expected!r}, got {actual!r}")
 
 
+def _recording_round_trip(root: Path, cli: Path) -> None:
+    """Exercise CSV translation from the installed wheel, using independent expected bytes."""
+    fixture = Path(__file__).resolve().parents[1] / "examples/recording"
+    commands = str(fixture / "commands.csv")
+    guide = root / "recorded"
+    expected = fixture / "expected.jsonl"
+    _run(
+        [
+            str(cli),
+            "scaffold",
+            "python",
+            str(guide),
+            "--from-recording",
+            commands,
+            "--recording-format",
+            "csv",
+            "--reviewed-map",
+            str(fixture / "reviewed-csv.json"),
+            "--expected",
+            str(expected),
+        ]
+    )
+    receipt = json.loads((guide / "recording-check.json").read_bytes())
+    replay = guide / "native.jsonl"
+    _run(
+        [
+            str(cli),
+            "record",
+            "translate",
+            commands,
+            "--input-format",
+            "csv",
+            "--mapping",
+            str(guide / "mapping.json"),
+            "--expect-trace",
+            receipt["trace_sha256"],
+            "--output",
+            str(replay),
+        ]
+    )
+    if replay.read_bytes() != expected.read_bytes() or not receipt["expected_trace_checked"]:
+        raise RuntimeError("installed CSV translation changed the seven-event trace")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Smoke a Tracebook wheel in a dependency-empty virtual environment."
@@ -160,6 +204,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         _assert_lightweight_environment(python)
         _assert_script_ownership(environment)
         short = _environment_script(environment, "tracebook")
+        _recording_round_trip(root, short)
         baseline = root / "before.csv"
         actual = root / "after.json"
         baseline.write_text("symbol,side,price,quantity\nX,bid,2,0.1\nX,bid,2,0.2\n")
