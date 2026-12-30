@@ -20,18 +20,31 @@ def columns(value: object) -> dict[str, str]:
     return names
 
 
+def quantity_column(record: dict, mapping: dict[str, str], loc: str) -> str:
+    if "quantity" in mapping:
+        return mapping["quantity"]
+    if "remaining_qty" in record:
+        # Native orders can carry the submitted quantity alongside an open
+        # amount. Never silently use the submitted size after a partial fill.
+        raise ValueError(f"{loc}: map quantity explicitly when remaining_qty is present")
+    if "remaining_quantity" in record:
+        if "remaining_quantity" in mapping.values():
+            raise ValueError(f"{loc}: remaining_quantity mapped twice")
+        return "remaining_quantity"
+    return "quantity"
+
+
 def project(record: object, mapping: dict[str, str] | None, loc: str) -> dict:
     if not isinstance(record, dict):
         raise ValueError(f"{loc}: expected a row object")
     if mapping is None:
+        quantity_column(record, {}, loc)
         return record
     output = {}
     for field in sorted(FIELDS):
         column = mapping.get(field, field)
-        if field == "quantity" and field not in mapping and "remaining_quantity" in record:
-            column = "remaining_quantity"
-            if column in mapping.values():
-                raise ValueError(f"{loc}: remaining_quantity mapped twice")
+        if field == "quantity":
+            column = quantity_column(record, mapping, loc)
         if column in record:
             output[field] = record[column]
         elif field not in ("order_id", "owner") or field in mapping:
