@@ -47,3 +47,22 @@ def test_one_review_keeps_side_codes_delta_and_cancel_semantics_separate():
         assert (new.timestamp_ns, new.quantity) == (3600100000000, 15)
         assert (modify.op, modify.quantity) == ("reduce", 4)
         assert (cancel.op, cancel.quantity) == ("cancel", None)
+
+
+def test_runtime_pin_checks_before_import_and_excludes_local_extras(tmp_path, monkeypatch):
+    from integrations.recording_trials import runtime
+
+    body = b'raise RuntimeError("should never be executed while staging")'
+    monkeypatch.setattr(runtime, "_RUNTIME", {"mod.py": hashlib.sha256(body).hexdigest()})
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "other.py").write_bytes(body)
+    with pytest.raises(ValueError, match="missing"):
+        runtime.stage_runtime(source, tmp_path / "out")
+    (source / "mod.py").write_bytes(body + b"# changed")
+    with pytest.raises(ValueError, match="unexpected upstream bytes"):
+        runtime.stage_runtime(source, tmp_path / "out")
+    (source / "mod.py").write_bytes(body)
+    runtime.stage_runtime(source, tmp_path / "out")
+    assert (tmp_path / "out" / "mod.py").read_bytes() == body
+    assert not (tmp_path / "out" / "other.py").exists()
