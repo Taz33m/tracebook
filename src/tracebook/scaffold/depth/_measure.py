@@ -105,6 +105,7 @@ def measure(
                 tail = events[0] if case.dimension == "levels" else events[index - 1]
                 result.update(
                     reason="missing_tail",
+                    cause="unknown",
                     missing={"order_id": tail.order_id, "price": tail.price},
                 )
             elif index == 1:

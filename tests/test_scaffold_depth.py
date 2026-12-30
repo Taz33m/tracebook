@@ -164,3 +164,31 @@ def test_probe_validates_every_limit_before_first_launch_and_avoids_retrying_tim
     assert row["phase"] == "start" and row["reason"] == "timeout"
     assert row["attempted"] == 0
     assert row["last_pass"] is row["first_failure"] is None
+
+
+def test_summary_reports_only_measured_bounds_without_guessing_a_root_cause():
+    from integrations.adapter_depth.control import Control
+    from tracebook.scaffold.depth import probe, render
+
+    report = probe(lambda config: Control(config, levels=3), levels=7, orders=5)
+    text = render(report)
+    assert report["checks"][0]["cause"] == "unknown"
+    assert "last pass 3  requested 7  first failure at event 4" in text
+    assert "missing order 1000 at 100" in text and "Cause unknown" in text
+    assert "$.state.books[0].asks" in text and "expected 4  observed 3" in text
+    assert "last pass 5  requested 5" in text
+    assert "only the tested range" in text
+
+
+def test_summary_distinguishes_a_failed_launch_from_a_failed_baseline():
+    from integrations.adapter_depth.control import Control
+    from tracebook.scaffold.depth import probe, render
+
+    def broken(config):
+        raise TimeoutError("engine unavailable")
+
+    launch = render(probe(broken))
+    assert "Timeout during start" in launch and "engine unavailable" in launch
+    assert "Not measured" in launch and "first failure at event" not in launch
+    early = render(probe(lambda config: Control(config, orders=0)))
+    assert "No passing baseline" in early and "last pass none" in early
