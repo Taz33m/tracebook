@@ -8,12 +8,13 @@ from pathlib import Path
 
 from ..recording._files import expected_events
 from ..recording._source import INPUT_FORMATS
-from . import cpp, go, java, rust, python
+from . import cpp, go, java, node, python, rust
 from .checks import cases, extended_cases, fixtures
 from .recording import annotate, recording_files
 from .project import combine, publish
 
 RENDERERS = {
+    "node": node.render,
     "java": java.render,
     "cpp": cpp.render,
     "go": go.render,
@@ -21,6 +22,7 @@ RENDERERS = {
     "python": python.render,
 }
 COMMANDS = {
+    "node": ("node --check engine.mjs", "node adapter.mjs", "engine.mjs"),
     "java": (
         "python -m pip install -r requirements.txt\npython build.py",
         "python adapter.py",
