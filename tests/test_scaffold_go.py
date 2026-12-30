@@ -101,24 +101,57 @@ func bind(c Config) Hooks {
 
 INTEGRATIONS = Path(__file__).resolve().parents[1] / "integrations"
 PINNED = INTEGRATIONS / "intrepid_orderbook"
+TRIAL = INTEGRATIONS / "scaffold_go"
+CRYPTON = TRIAL / "crypton"
 
 
-@pytest.fixture(scope="module")
-def native_go(tmp_path_factory):
+def _native(tmp_path_factory, pins, binding, minimum):
     if os.environ.get("TRACEBOOK_TEST_GO_NATIVE") != "1":
         pytest.skip("set TRACEBOOK_TEST_GO_NATIVE=1 after caching the pinned Go modules")
     project = tmp_path_factory.mktemp("native-go")
-    _project(project, minimum=(1, 23, 5))
+    _project(project, minimum=minimum)
     # Replace only the binding and dependency graph. Never copy the maintained
     # adapter's own protocol loop, conversion code, or tests.
     for name in ("go.mod", "go.sum"):
-        shutil.copyfile(PINNED / name, project / name)
-    shutil.copyfile(INTEGRATIONS / "scaffold_go/engine.go", project / "engine.go")
+        shutil.copyfile(pins / name, project / name)
+    shutil.copyfile(binding / "engine.go", project / "engine.go")
     _go(project, "mod", "edit", "-module=example.com/tracebook-adapter")
     _go(project, "test", "-mod=readonly", "./...")
     _go(project, "vet", "-mod=readonly", "./...")
     _go(project, "build", "-mod=readonly", "-o", "adapter", ".")
     return ExternalProcessAdapterFactory([str(project / "adapter")])
+
+
+@pytest.fixture(scope="module")
+def native_go(tmp_path_factory):
+    return _native(tmp_path_factory, PINNED, TRIAL, (1, 23, 5))
+
+
+@pytest.fixture(scope="module")
+def crypton_go(tmp_path_factory):
+    return _native(tmp_path_factory, CRYPTON, CRYPTON, (1, 24))
+
+
+def test_go_crypton_runs_a_native_partial_fill(crypton_go):
+    candidate = crypton_go(ConformanceConfig())
+    try:
+        assert candidate.metadata.name == "cryptonstudio/crypton-matching-engine"
+        assert candidate.metadata.version == "v0.3.11"
+        buy = MarketEvent("new", "X", 1, OrderSide.BUY, price=11, quantity=2, owner=9)
+        sell = MarketEvent("new", "X", 2, OrderSide.SELL, price=10, quantity=0.75)
+        candidate.apply(buy, 1)
+        obs = candidate.apply(sell, 2)
+        (trade,) = obs.trades
+        assert (trade.buy_order_id, trade.sell_order_id, trade.price, trade.quantity) == (
+            1,
+            2,
+            "11",
+            "0.75",
+        )
+        (order,) = candidate.snapshot().books[0].bids
+        assert (order.order_id, order.owner, order.remaining_quantity) == (1, 9, "1.25")
+    finally:
+        candidate.close()
 
 
 @pytest.mark.parametrize("profile", ["fifo-limit-v1", "fifo-decimal-v1", "fifo-partial-fill-v1"])
