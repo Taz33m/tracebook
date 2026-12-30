@@ -84,6 +84,9 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 tracebook = ["py.typed"]
+"tracebook.scaffold.cpp" = [
+    "project/*.cpp", "project/*.hpp", "project/*.py.in", "project/*.txt", "project/README.md",
+]
 "tracebook.scaffold.go" = ["go.mod", "*.go", "README.md"]
 "tracebook.scaffold.rust" = [
   "project/Cargo.toml", "project/Cargo.lock", "project/README.md",

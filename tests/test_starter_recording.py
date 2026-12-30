@@ -121,7 +121,7 @@ def test_csv_scaffold_retains_the_source_format_in_both_instructions(tmp_path):
 def test_keep_local_capture_metadata_and_translations_out_of_new_commits(tmp_path):
     source = tmp_path / "commands"
     source.write_text('{"action":"add"}\n')
-    for lang in ("go", "rust", "python"):
+    for lang in ("cpp", "go", "rust", "python"):
         empty, recorded = tmp_path / (lang + "-empty"), tmp_path / lang
         assert main(["scaffold", lang, str(empty)]) == 0
         assert main(["scaffold", lang, str(recorded), "--from-recording", str(source)]) == 0
@@ -162,7 +162,7 @@ def _reviewed(dest, lang="python", kind="jsonl"):
 
 
 def test_preapproved_map_follows_real_quantity_semantics_instead_of_suggestions(tmp_path):
-    for lang in ("go", "rust", "python"):
+    for lang in ("cpp", "go", "rust", "python"):
         dest = tmp_path / lang
         assert main(_reviewed(dest, lang)) == 0
         instructions = (dest / "GETTING_STARTED.md").read_text().lower()
@@ -271,3 +271,14 @@ def test_amend_is_legitimate_but_wrong_as_a_reduction(tmp_path, capsys):
     assert not out.exists()
     assert main(args) == 0
     assert "No independent trace was checked" in (out / "GETTING_STARTED.md").read_text()
+
+
+def test_cpp_annotates_the_real_hook_and_runs_the_generated_bridge(tmp_path):
+    out = tmp_path / "native c++"
+    assert main(_reviewed(out, "cpp", "csv")) == 0
+    header = (out / "engine.hpp").read_text()
+    for i, hook in enumerate(("submit", "reduce", "replace", "cancel", "clear")):
+        assert f"    // Review mapping.json variant indexes {i} here.\n    Reply {hook}(" in header
+    guide = (out / "GETTING_STARTED.md").read_text()
+    assert "python build.py" in guide
+    assert "tracebook run native.jsonl --candidate python adapter.py" in guide
