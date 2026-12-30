@@ -55,3 +55,21 @@ def test_do_not_compare_native_submitted_size_after_partial_fills(tmp_path, caps
     assert main([*args, "--expected-map", str(fields), "--actual-map", str(fields)]) == 1
     changed = capsys.readouterr().out
     assert "5750000" in changed and "4500000" in changed
+
+
+def test_raw_orders_and_aggregate_depth_agree_in_converted_units(tmp_path, capsys):
+    from tracebook.conformance.cli import main
+
+    assert main(["snapshot", str(GO / "events.jsonl")]) == 0
+    reference = tmp_path / "expected.json"
+    reference.write_text(capsys.readouterr().out)
+    args = ["diff", str(reference), str(GO / "orders.json"), "--actual-map"]
+    assert main([*args, str(GO / "order-map.json"), "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["checked"] == ["depth", "orders", "priority", "owners"]
+    assert result["levels"] == 3
+    depth = ["diff", str(reference), str(GO / "depth.json"), "--depth-only", "--json"]
+    assert main(depth) == 1
+    capsys.readouterr()
+    assert main([*depth, "--actual-map", str(GO / "depth-map.json")]) == 0
+    assert json.loads(capsys.readouterr().out)["checked"] == ["depth"]

@@ -7,7 +7,7 @@ import json
 import sys
 from pathlib import Path
 
-from .columns import columns
+from .columns import projection
 from .read import decode
 from .compare import compare
 from .logs import with_log
@@ -45,7 +45,7 @@ def register(commands) -> None:
             f"--{name}-map",
             type=Path,
             metavar="JSON",
-            help=f"Map canonical fields to {name} export columns.",
+            help=f"Describe {name} export columns and native units in JSON.",
         )
     parser.add_argument(
         "--depth-only", action="store_true", help="Compare only price-level totals."
@@ -63,7 +63,7 @@ def read(path: Path, mapping: Path | None = None, symbol: str | None = None) -> 
         else:
             data = path.read_bytes().decode("utf-8-sig")
             parser = parse_csv if path.suffix.lower() == ".csv" else parse_json
-        fields = columns(decode(mapping.read_text(encoding="utf-8-sig"))) if mapping else None
+        fields = projection(decode(mapping.read_text(encoding="utf-8-sig"))) if mapping else None
         return parser(data, fields, symbol)
     except ValueError as exc:
         raise ValueError(f"{path}: {exc}") from exc
