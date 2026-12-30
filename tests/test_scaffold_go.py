@@ -118,7 +118,15 @@ def _native(tmp_path_factory, pins, binding, minimum):
     _go(project, "mod", "edit", "-module=example.com/tracebook-adapter")
     if (binding / "native_test.go").exists():
         shutil.copyfile(binding / "native_test.go", project / "native_test.go")
-    _go(project, "test", "-mod=readonly", "./...")
+    shutil.copyfile(TRIAL / "benchmark_test.go", project / "benchmark_test.go")
+    _go(
+        project,
+        "test",
+        "-mod=readonly",
+        "-bench=^BenchmarkObserveReplace$",
+        "-benchtime=1x",
+        "./...",
+    )
     _go(project, "vet", "-mod=readonly", "./...")
     _go(project, "build", "-mod=readonly", "-o", "adapter", ".")
     return ExternalProcessAdapterFactory([str(project / "adapter")])

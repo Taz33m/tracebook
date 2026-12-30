@@ -2,15 +2,18 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
+	"strconv"
 	"testing"
 )
 
 // Keep book size constant. Time the binding, engine, snapshot, validation,
 // digest and full observation encoding. Exclude setup, parsing and pipe I/O.
 func BenchmarkObserveReplace(b *testing.B) {
-	for _, count := range []int{32, 512} {
-		b.Run(fmt.Sprintf("orders=%d", count), func(b *testing.B) {
+	for _, size := range [][2]int{{32, 1}, {512, 1}, {512, 512}} {
+		count, levels := size[0], size[1]
+		b.Run(fmt.Sprintf("orders=%d/levels=%d", count, levels), func(b *testing.B) {
 			h := bind(defaultConfig())
 			if err := h.open(); err != nil {
 				b.Fatal(err)
@@ -22,9 +25,10 @@ func BenchmarkObserveReplace(b *testing.B) {
 					}
 				})
 			}
-			e := Event{Op: "new", Side: "BUY", Owner: 7, Symbol: "X", OrderType: "LIMIT", Price: "100", Quantity: "1"}
+			e := Event{Op: "new", Side: "BUY", Owner: 7, Symbol: "X", OrderType: "LIMIT", Quantity: "1"}
 			for i := 1; i <= count; i++ {
 				e.OrderID = uint64(i)
+				e.Price = json.Number(strconv.Itoa(100 + (i-1)%levels))
 				if r, err := h.apply(e); err != nil || r.Outcome.Status != "applied" {
 					b.Fatalf("seed %d: %+v %v", i, r, err)
 				}
