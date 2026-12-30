@@ -314,3 +314,42 @@ def test_real_snapshots_hash_unicode_and_large_ids_without_cross_symbol_leaks(ma
     (bid,) = remaining.bids
     assert (bid.order_id, bid.owner) == (2**64 - 1, 2**63 - 1)
     assert (bid.price, bid.remaining_quantity) == ("1.01", "0.000000000001")
+
+
+def test_output_rounding_does_not_quantize_real_engine_inputs(matcher):
+    buy = {
+        "op": "new",
+        "symbol": "A",
+        "order_id": 1,
+        "side": "BUY",
+        "price": 1.375,
+        "quantity": 2.5,
+    }
+    sell = dict(buy, order_id=2, side="SELL", quantity=3.6)
+    (_, rested), (cross, remaining) = snapshots(
+        matcher, [buy, sell], quantity_decimal_places=0, tick_size="0.25"
+    )
+    assert rested.books[0].bids[0].remaining_quantity == "2"
+    (trade,) = cross["trades"]
+    assert (trade["price"], trade["quantity"]) == ("1.5", "2")
+    # 3.6 - 2.5 = 1.1. Rounding before native submission would leave 4 - 2 = 2.
+    assert remaining.books[0].asks[0].remaining_quantity == "1"
+
+
+@pytest.mark.parametrize("cross", [False, True])
+def test_positive_native_results_never_become_wire_zero(matcher, cross):
+    hello = dict(HELLO, config={"quantity_decimal_places": 0})
+    event = {"op": "new", "symbol": "X", "order_id": 1, "side": "BUY", "price": 2, "quantity": 0.5}
+    frames = [hello]
+    if cross:
+        maker = dict(event, order_id=2, side="SELL", quantity=2)
+        frames.append({"type": "event", "index": 1, "event": maker})
+    index = len(frames)
+    frames.append({"type": "event", "index": index, "event": event})
+    *previous, error = session(matcher, *frames)
+    assert len(previous) == index
+    assert error["code"] == "ADAPTER_ERROR"
+    assert f"event {index} new" in error["message"]
+    assert "quantity_decimal_places=0" in error["message"]
+    expected_location = "fill[0]" if cross else "resting order 1"
+    assert expected_location in error["message"]
