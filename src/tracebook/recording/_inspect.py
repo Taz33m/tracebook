@@ -139,12 +139,20 @@ def _name(path: str, tabular: bool = False) -> str:
 _ACTIONS = {**{op: op for op in OPERATIONS}, "add": "new", "submit": "new", "place": "new"}
 _NAMES = {
     "symbol": {"symbol", "instrument", "pair", "sym"},
-    "order_id": {"id", "orderid", "clientorderid", "clordid", "oid"},
+    "order_id": {
+        "id",
+        "orderid",
+        "clientorderid",
+        "clordid",
+        "oid",
+        "orderuuid",
+        "clientorderuuid",
+    },
     "side": {"side", "direction", "dir"},
     "order_type": {"ordertype", "ordtype"},
     "price": {"price", "px", "limitprice", "newprice"},
     "quantity": {"quantity", "qty", "size", "amount", "delta", "leavesqty", "newqty"},
-    "owner": {"owner", "ownerid", "participantid", "traderid"},
+    "owner": {"owner", "ownerid", "participantid", "traderid", "owneruuid", "participantuuid"},
     "timestamp_ns": {"timestampns", "tsns", "timens"},
 }
 # Native units suggest a link, never a multiplier. The reviewer supplies it.

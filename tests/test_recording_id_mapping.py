@@ -130,3 +130,54 @@ def test_integer_default_names_the_review_option_without_enabling_or_exposing_it
     assert "identifiers" not in rules
     report = check_recording(BytesIO(_row(201, 901)), rules)
     assert "identifiers" not in report
+
+
+@pytest.mark.parametrize(
+    ("source", "kind", "oid", "owner"),
+    [
+        (
+            b'{"action":"ADD","orderUUID":"private-a","participant_uuid":"private-b"}',
+            "jsonl",
+            "/orderUUID",
+            "/participant_uuid",
+        ),
+        (
+            b"Action,Client Order UUID,Owner UUID\nADD,private-a,private-b",
+            "csv",
+            "/Client Order UUID",
+            "/Owner UUID",
+        ),
+        (
+            b"action;order_uuid;owner_uuid\nADD;private-a;private-b",
+            "csv-semicolon",
+            "/order_uuid",
+            "/owner_uuid",
+        ),
+    ],
+)
+def test_uuid_named_paths_are_review_candidates_without_samples_or_auto_numbering(
+    source, kind, oid, owner
+):
+    from tracebook.recording import propose_mapping
+
+    draft = propose_mapping(BytesIO(source), input_format=kind)
+    fields = draft["variants"][0]["fields"]
+    assert fields["order_id"] == oid and fields["owner"] == owner
+    assert "private" not in json.dumps(draft)
+    assert "identifiers" not in draft and draft["reviewed"] is False
+
+
+def test_unqualified_uuid_and_conflicting_id_columns_stay_unresolved():
+    from tracebook.recording import propose_mapping
+
+    draft = propose_mapping(
+        BytesIO(
+            b'{"action":"add","orderId":"1","orderUUID":"a","uuid":"b","ownerId":1,"ownerUUID":"a"}'
+        )
+    )
+    [variant] = draft["variants"]
+    assert variant["fields"]["order_id"] is None
+    assert variant["fields"]["owner"] is None
+    candidates = variant["observations"]["field_candidates"]
+    assert candidates["order_id"] == ["/orderId", "/orderUUID"]
+    assert candidates["owner"] == ["/ownerId", "/ownerUUID"]
