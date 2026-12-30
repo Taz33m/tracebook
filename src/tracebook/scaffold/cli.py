@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from ..recording._files import expected_events
+from ..recording._source import INPUT_FORMATS
 from . import go, rust, python
 from .checks import cases, fixtures
 from .recording import annotate, recording_files
@@ -26,7 +27,7 @@ def register(commands) -> None:
     )
     parser.add_argument(
         "--recording-format",
-        choices=["jsonl", "csv"],
+        choices=INPUT_FORMATS,
         help="Native recording format (default jsonl).",
     )
     parser.add_argument(
@@ -104,7 +105,7 @@ def run(args: argparse.Namespace) -> int:
                 expected=expected_events(str(args.from_recording), args.expected),
             ),
         )
-        parts = annotate(language, COMMANDS[language][2], parts, kind)
+        parts = annotate(language, COMMANDS[language][2], parts, kind, COMMANDS[language][1])
     elif args.reviewed_map is not None:
         raise ValueError("--reviewed-map requires --from-recording")
     elif args.operation_field is not None or args.recording_format is not None:

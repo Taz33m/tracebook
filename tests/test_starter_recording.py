@@ -240,3 +240,20 @@ def test_replaying_a_changed_capture_never_publishes_a_partial_result(tmp_path, 
         dest = out / "native.jsonl"
         assert main([*args, invalid, "--output", str(dest)]) == 2
         assert not dest.exists()
+
+
+def test_generated_review_instructions_replay_the_pinned_bytes(tmp_path, monkeypatch, capsys):
+    import shlex
+
+    out = tmp_path / "app"
+    assert main(_reviewed(out, "rust", "csv")) == 0
+    monkeypatch.chdir(out)
+    lines = Path("GETTING_STARTED.md").read_text().splitlines()
+    check, translate = [line for line in lines if line.startswith("tracebook record")]
+    assert "--expect-trace sha256:" in translate
+    assert "tracebook run native.jsonl --candidate target/debug/tracebook-adapter" in lines
+    for command in (check, translate):
+        args = shlex.split(command)[1:]
+        args[2] = str(FIXTURES / "commands.csv")
+        assert main(args) == 0
+    assert Path("native.jsonl").read_bytes() == (FIXTURES / "expected.jsonl").read_bytes()
