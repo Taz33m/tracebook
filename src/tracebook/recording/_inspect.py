@@ -7,11 +7,10 @@ from decimal import Decimal
 from itertools import islice
 from typing import Any
 
-from ._fields import label, lookup, split_path, walk
+from ._fields import MAX_FIELDS, label, lookup, split_path, walk
 from ._input import RecordingError, Source, records
 from ._operations import OPERATIONS
 
-MAX_FIELDS = 512
 MAX_VARIANTS = 128
 MAX_VARIANT_FIELDS = 4096
 _SELECTORS = {"action", "event", "eventtype", "kind", "msgtype", "op", "operation", "type"}
