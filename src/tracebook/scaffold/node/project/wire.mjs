@@ -48,3 +48,41 @@ export function encode(frame) {
   return JSON.stringify(frame, (key, value) =>
     typeof value === 'bigint' ? JSON.rawJSON(value.toString()) : value);
 }
+
+const maxBytes = 16 * 1024 * 1024;
+
+export async function* frames(input) {
+  const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+  let parts = [], bytes = 0;
+  function line() {
+    try {
+      return utf8.decode(Buffer.concat(parts, bytes));
+    } catch {
+      throw new ProtocolError('invalid UTF-8 frame');
+    }
+  }
+  for await (const chunk of input) {
+    let start = 0;
+    while (start < chunk.length) {
+      const end = chunk.indexOf(10, start);
+      const part = chunk.subarray(start, end < 0 ? chunk.length : end);
+      bytes += part.length;
+      if (bytes > maxBytes) throw new ProtocolError('request exceeds 16 MiB');
+      parts.push(part);
+      if (end < 0) break;
+      yield line();
+      parts = [];
+      bytes = 0;
+      start = end + 1;
+    }
+  }
+  if (bytes) yield line();
+}
+
+export async function write(frame) {
+  const line = encode(frame);
+  if (Buffer.byteLength(line) > maxBytes) throw new Error('response exceeds 16 MiB');
+  await new Promise((resolve, reject) => {
+    process.stdout.write(line + '\n', error => error ? reject(error) : resolve());
+  });
+}

@@ -261,3 +261,19 @@ def test_per_symbol_async_lifecycle_keeps_rejected_mutations_visible(project):
         assert.deepEqual(closed, ['A', 'B', 'A']);
         """,
     )
+
+
+def test_node_framing_handles_split_utf8_and_bounded_requests(project):
+    evaluate(
+        project,
+        r"""
+        import { frames, write } from './wire.mjs';
+        const stream = Buffer.from('{"s":"🚀"}\n\n{}\r\n{}');
+        const chunks = [stream.subarray(0, 8), stream.subarray(8)];
+        assert.deepEqual(await Array.fromAsync(frames(chunks)), ['{"s":"🚀"}', '', '{}\r', '{}']);
+        await assert.rejects(Array.fromAsync(frames([Buffer.from([0xff, 10])])), /UTF-8/);
+        const block = Buffer.alloc(1024 * 1024, 65);
+        await assert.rejects(Array.fromAsync(frames(Array(17).fill(block))), /request exceeds/);
+        await assert.rejects(write({s: 'x'.repeat(16 * 1024 * 1024)}), /response exceeds/);
+        """,
+    )
