@@ -257,3 +257,17 @@ def test_generated_review_instructions_replay_the_pinned_bytes(tmp_path, monkeyp
         args[2] = str(FIXTURES / "commands.csv")
         assert main(args) == 0
     assert Path("native.jsonl").read_bytes() == (FIXTURES / "expected.jsonl").read_bytes()
+
+
+def test_amend_is_legitimate_but_wrong_as_a_reduction(tmp_path, capsys):
+    out = tmp_path / "checked"
+    rules = json.loads((FIXTURES / "reviewed-csv.json").read_bytes())
+    rules["variants"][2].update(op="reduce", quantity_mode="removed")
+    wrong = tmp_path / "other.json"
+    wrong.write_text(json.dumps(rules))
+    args = [*_reviewed(out, "go", "csv")[:-1], str(wrong)]
+    assert main([*args, "--expected", str(FIXTURES / "expected.jsonl")]) == 2
+    assert "event 4: differs from expected fields op" in capsys.readouterr().err
+    assert not out.exists()
+    assert main(args) == 0
+    assert "No independent trace was checked" in (out / "GETTING_STARTED.md").read_text()
