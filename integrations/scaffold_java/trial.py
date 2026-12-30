@@ -41,8 +41,10 @@ def compile_adapter(run: Path, checkouts: Path) -> Path:
     """Keep independent dependency copies in the workspace. No remote resolution."""
     root = run / "adapter"
     args = [sys.executable, "-B", "build.py"]
+    dependencies = run / "build"
+    dependencies.mkdir(exist_ok=True)
     for pin in PINS[1:]:
-        copy = run / "build" / pin.folder
+        copy = dependencies / pin.folder
         shutil.copytree(pin.verify(checkouts), copy)
         args.extend(["--sources", str(copy.resolve())])
     check_sources(run)
