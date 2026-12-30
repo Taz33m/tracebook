@@ -81,6 +81,103 @@ function validateObservation(o, index, field) {
     });
 }
 
+export function alignFills(a, b) {
+    const match = (t) =>
+        JSON.stringify([
+            t.symbol,
+            t.buy_order_id,
+            t.sell_order_id,
+            t.price,
+            t.quantity,
+        ]);
+    // Match each occurrence exactly once. Equal executions can repeat.
+    const positions = new Map();
+    for (let j = b.length - 1; j >= 0; j--) {
+        const key = match(b[j]);
+        if (!positions.has(key)) positions.set(key, []);
+        positions.get(key).push(j);
+    }
+    const ranks = a.map((t) => positions.get(match(t))?.pop());
+    const paired = a.length === b.length && ranks.every((j) => j !== undefined);
+    return { ranks, paired, moved: paired && ranks.some((k, j) => k !== j) };
+}
+
+// The comparator checks the outcome (excluding explanatory messages), then
+// ordered fills in sorted field order, then resting counts and digests.
+export function difference({ reference: r, candidate: c }) {
+    if (!c) return null;
+    for (const key of ["reason", "status"])
+        if (r.outcome[key] !== c.outcome[key])
+            return {
+                category: "outcome",
+                path: "$.observation.outcome." + key,
+                key,
+                reference: r.outcome[key],
+                candidate: c.outcome[key],
+            };
+    const common = Math.min(r.trades.length, c.trades.length);
+    for (let i = 0; i < common; i++) {
+        for (const key of [
+            "buy_order_id",
+            "price",
+            "quantity",
+            "sell_order_id",
+            "symbol",
+        ])
+            if (r.trades[i][key] !== c.trades[i][key])
+                return {
+                    category: "trades",
+                    path: "$.observation.trades[" + i + "]." + key,
+                    key,
+                    fill: i,
+                    reference: r.trades[i][key],
+                    candidate: c.trades[i][key],
+                };
+    }
+    if (r.trades.length !== c.trades.length)
+        return {
+            category: "trades",
+            path: "$.observation.trades",
+            key: "fill_count",
+            fill: common,
+            reference: r.trades.length,
+            candidate: c.trades.length,
+        };
+    for (const key of ["resting_order_count", "state_hash"])
+        if (r[key] !== c[key])
+            return {
+                category: "book_state",
+                path: "$.observation." + key,
+                key,
+                reference: r[key],
+                candidate: c[key],
+            };
+    return null;
+}
+
+function checkEvidence(frame, failure, path) {
+    const { reference: r, candidate: c } = frame;
+    const diff = difference(frame);
+    const moved = c && alignFills(r.trades, c.trades).moved;
+    requireField(frame.reordered === Boolean(moved), path + ".reordered");
+    if (!failure) {
+        if (diff)
+            throw new ReplayError(
+                "Unexpected difference at event " + r.index + " · " + diff.path,
+            );
+        return;
+    }
+    // State comparisons can be localized against a final snapshot, which is
+    // absent from the window. A close error can follow a semantic mismatch.
+    if (
+        ["trades", "outcome"].includes(failure.category) ||
+        ["trades", "outcome"].includes(diff?.category)
+    ) {
+        requireField(failure.category === diff?.category, "failure.category");
+        requireField(failure.path === diff.path, "failure.path");
+    }
+}
+
 export function validate(d) {
     if (d?.format !== "tracebook.replay.v1")
         throw new ReplayError(
@@ -127,7 +224,15 @@ export function validate(d) {
     );
     if (d.failure !== null) {
         const f = d.failure;
-        requireField(f?.index === d.compared, "failure.index");
+        requireField(
+            f?.index === d.compared && (d.compared > 0 || d.total === 0),
+            "failure.index",
+        );
+        if (d.compared === 0)
+            requireField(
+                ["protocol", "book_state"].includes(f.category),
+                "failure.category",
+            );
         requireField(text(f.path) && f.path.startsWith("$"), "failure.path");
         requireField(
             ["outcome", "trades", "book_state", "protocol"].includes(
@@ -152,6 +257,6 @@ export function validate(d) {
                 path + ".candidate",
             );
         else validateObservation(frame.candidate, index, path + ".candidate");
-        requireField(typeof frame.reordered === "boolean", path + ".reordered");
+        checkEvidence(frame, index === d.compared ? d.failure : null, path);
     });
 }
