@@ -42,6 +42,7 @@ def test_localize_priority_changes_without_counting_insertions_as_reorders():
     assert diff["expected"] == diff["actual"]
     assert diff["queue"] == dict(
         missing=["7"],
+        reassigned=[],
         unexpected=["10"],
         resized=[dict(order_id="9", expected="2", actual="3")],
         first_shared_priority_change=dict(position=1, expected="9", actual="8"),

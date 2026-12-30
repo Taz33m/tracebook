@@ -59,3 +59,17 @@ def test_flat_resting_orders_compare_to_nested_books():
         parse_json('{"symbol":"X","bids":[],"asks":[{"symbol":"Z","price":1,"quantity":2}]}')
     with pytest.raises(ValueError, match="side"):
         parse_json('[{"symbol":"XYZ","price":1,"quantity":2}]')
+
+
+def test_owner_change_and_absence_have_separate_meanings():
+    template = '[{"symbol":"X","side":"buy","price":2,"quantity":4,"order_id":8,"owner":3}]'
+    a = parse_json(template)
+    b = parse_json(template.replace('"owner":3', '"owner":5'))
+    c = parse_json(template.replace(',"owner":3', ""))
+    diff = compare(a, b)
+    assert diff["differences"][0]["queue"]["reassigned"] == [
+        dict(order_id="8", expected="3", actual="5")
+    ]
+    assert "owners" in diff["checked"]
+    assert compare(a, c)["matches"] and "owners" in compare(a, c)["unchecked"]
+    assert compare(a, b, depth_only=True)["matches"]

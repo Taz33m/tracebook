@@ -83,6 +83,11 @@ def describe(report: dict) -> str:
                     lines.append(f"  {what} orders " + ", ".join(q[what]))
             for size in q["resized"]:
                 lines.append(f"  order {size['order_id']}  {size['expected']} -> {size['actual']}")
+            for owner in q["reassigned"]:
+                lines.append(
+                    f"  order {owner['order_id']} owner "
+                    f"{owner['expected']} -> {owner['actual']}"
+                )
             if shift := q["first_shared_priority_change"]:
                 lines.append(
                     f"  shared position {shift['position']}  "

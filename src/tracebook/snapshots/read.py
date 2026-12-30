@@ -49,7 +49,7 @@ def _order(item: object, loc: str, *, symbol: object = None, side: object = None
     elif "symbol" in item or "side" in item:
         raise ValueError(f"{loc}: nested orders inherit symbol and side from their book")
     qty = "remaining_quantity" if "remaining_quantity" in item else "quantity"
-    detail = {"order_id": item["order_id"]} if "order_id" in item else {}
+    detail = {field: item[field] for field in ("order_id", "owner") if field in item}
     return row(
         symbol, side, _required(item, "price", loc), _required(item, qty, loc), loc, **detail
     )
