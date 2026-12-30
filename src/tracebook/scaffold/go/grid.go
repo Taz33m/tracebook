@@ -12,6 +12,9 @@ import (
 
 // Grid is optional. Use it for engines with int64 lots and price ticks.
 type Grid struct {
+	tick         float64
+	tickUnits    *big.Int
+	tickPlaces   int
 	nativePlaces int
 	outputPlaces int
 }
@@ -25,7 +28,13 @@ func (c Config) Grid(nativePlaces int) (*Grid, error) {
 	if nativePlaces < 0 || nativePlaces > 18 {
 		return nil, errors.New("native places must be between 0 and 18")
 	}
-	return &Grid{nativePlaces: nativePlaces, outputPlaces: c.QuantityDecimalPlaces}, nil
+	tick, _ := strconv.ParseFloat(c.TickSize, 64) // checked by validate
+	whole, frac, _ := strings.Cut(c.TickSize, ".")
+	units, _ := new(big.Int).SetString(whole+frac, 10)
+	return &Grid{
+		tick: tick, tickUnits: units, tickPlaces: len(frac),
+		nativePlaces: nativePlaces, outputPlaces: c.QuantityDecimalPlaces,
+	}, nil
 }
 
 func power10(places int) int64 {
@@ -86,4 +95,28 @@ func (g *Grid) Quantity(units int64) string {
 		units, places = whole, g.outputPlaces
 	}
 	return decimalText(strconv.FormatInt(units, 10), places)
+}
+
+// PriceTicks snaps at the binary64 boundary used for submitted prices.
+// For example 1.015 / 0.01 falls just below a half tick.
+func (g *Grid) PriceTicks(value json.Number) (int64, error) {
+	price, err := value.Float64()
+	if err != nil || !json.Valid([]byte(value)) || !(price > 0) {
+		return 0, errors.New("price must be a positive finite number")
+	}
+	ticks := math.RoundToEven(price / g.tick)
+	if ticks < 1 || ticks >= 1<<63 {
+		return 0, errors.New("price snaps outside positive int64 ticks")
+	}
+	return int64(ticks), nil
+}
+
+// Price formats the actual native ticks times the exact negotiated decimal.
+// The product can exceed int64, even though the tick count cannot.
+func (g *Grid) Price(ticks int64) string {
+	if ticks < 0 {
+		return ""
+	}
+	units := new(big.Int).Mul(g.tickUnits, big.NewInt(ticks))
+	return decimalText(units.String(), g.tickPlaces)
 }
