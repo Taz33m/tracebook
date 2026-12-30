@@ -175,3 +175,38 @@ def test_compare_cli_runs_both_commands_without_polluting_json(tmp_path, capsys)
     assert not capsys.readouterr().out
     assert main([*args, "--candidate-version", "2"]) == 2
     assert "expected version" in capsys.readouterr().err
+
+
+def test_compare_uses_suite_matching_and_campaign_seed_schedule():
+    from pathlib import Path
+    from tracebook.conformance.cli import _build_parser
+    from tracebook.conformance.revision_cli import workload_from_args
+    from tracebook.conformance.campaign import run_campaign
+
+    def parse(*argv):
+        return workload_from_args(_build_parser().parse_args(peer_args() + list(argv)))
+
+    suite_path = str(Path(__file__).resolve().parents[1] / "src/tracebook/conformance/fixtures/v2")
+    cases, source = parse("--suite", suite_path)
+    assert len(cases) == 9 and source["suite_id"] == "tracebook-conformance-v2"
+    assert {c.config.matching_algorithm for c in cases} == {"fifo", "pro_rata"}
+    cases, source = parse(
+        "--profile", "fifo-decimal-v1", "--count", "2", "--events-per-trace", "20", "--seed", "42"
+    )
+    assert source["seed"] == 42 and source["generator_version"] == 2
+    campaign = run_campaign(
+        ReferenceEngineAdapter, profile="fifo-decimal-v1", seed=42, traces=2, events_per_trace=20
+    )
+    results = compare_revisions(cases, ReferenceEngineAdapter, ReferenceEngineAdapter)
+    assert [pair.baseline.report.trace_hash for pair in results.cases] == [
+        row.report.trace_hash for row in campaign.traces
+    ]
+    for bad in [
+        [],
+        ["--profile", "fifo-decimal-v1"],
+        ["a", "--suite", suite_path],
+        ["--suite", suite_path, "--algorithm", "fifo"],
+        ["a", "--count", "2"],
+    ]:
+        with pytest.raises(ConformanceError):
+            parse(*bad)
