@@ -976,3 +976,17 @@ for (const width of [320, 375, 820, 1280]) {
         assert.ok(await fits());
     });
 }
+
+test("printable report keeps the field map visible on paper without loading any scripts", async (t) => {
+    const page = await surface(t, 320, "pro-rata.html", "main h1");
+    assert.equal(await page.innerText("h1"), "First difference at event 3");
+    assert.match(await page.innerText("main"), /0\.666666666667/);
+    assert.equal(await page.locator("script, link, iframe, img").count(), 0);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    const map = page.locator("details pre");
+    assert.equal(await map.isVisible(), false);
+    await page.emulateMedia({ media: "print" });
+    assert.ok(await map.isVisible());
+    assert.match(await map.innerText(), /client_order_id/);
+    assert.ok((await page.pdf({ format: "A4" })).length > 1000);
+});

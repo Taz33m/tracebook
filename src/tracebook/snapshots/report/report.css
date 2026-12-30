@@ -80,5 +80,5 @@ pre { white-space: pre-wrap }
   body { padding: 0; max-width: none }
   .mast, caption, h2, h3, thead { break-after: avoid }
   tr, .metrics, .marks, .scope, .finding { break-inside: avoid }
-  details > * { display: block }
+  details::details-content { content-visibility: visible; display: block }
 }
