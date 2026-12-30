@@ -57,3 +57,17 @@ def test_ambiguous_native_sample_never_leaves_partial_adapter(tmp_path):
     assert main(args) == 2
     assert not out.exists()
     assert main([*args, "--operation-field", "/code"]) == 0
+
+
+def test_recorded_operation_hints_link_to_real_hooks_without_interpolating_labels(tmp_path):
+    source = tmp_path / "log"
+    source.write_text('{"action":"ADD"}\n{"action":"REMOVE_when_weird()>"}\n')
+    for lang, edit in (("rust", "src/engine.rs"), ("python", "engine.py"), ("go", "engine.go")):
+        output = tmp_path / lang
+        assert main(["scaffold", lang, str(output), "--from-recording", str(source)]) == 0
+        guide = (output / "GETTING_STARTED.md").read_text()
+        code = (output / edit).read_text()
+        assert "Review mapping.json variant indexes 0" in code
+        assert "| 1 | 1 | Review required |" in guide
+        assert "weird" not in guide + code
+        assert "weird" in (output / "mapping.json").read_text()
