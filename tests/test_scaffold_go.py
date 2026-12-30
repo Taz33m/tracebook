@@ -364,3 +364,50 @@ def test_unsupported_fok_is_a_binding_fault_in_the_limit_only_trial(crypton_go):
             candidate.apply(event, 1)
     finally:
         candidate.close()
+
+
+@pytest.mark.parametrize(
+    "symbol,lower,near,far,upper",
+    [
+        ("XY/GBP", 7.01, 7.04, 7.11, 7.33),
+        ("Ω-27", 804.5, 804.99, 806.25, 808.05),
+    ],
+)
+@pytest.mark.parametrize("instruction", ["cross-buy", "cross-sell", "cross-replace"])
+def test_go_native_prices_on_held_out_symbols_and_multi_level_sweeps(
+    binding, symbol, lower, near, far, upper, instruction
+):
+    # Fresh IDs, quantities, symbols, prices and two maker levels.
+    # Place the less competitive level first to expose ordering errors.
+    sell = instruction == "cross-sell"
+    maker = OrderSide.BUY if sell else OrderSide.SELL
+    taker = OrderSide.SELL if sell else OrderSide.BUY
+    best, worse = (far, near) if sell else (near, far)
+    crossing = lower if sell else upper
+    events = [
+        MarketEvent("new", symbol, 42, maker, price=worse, quantity=1.5, owner=7),
+        MarketEvent("new", symbol, 73, maker, price=best, quantity=0.75, owner=5),
+    ]
+    if instruction == "cross-replace":
+        events.append(MarketEvent("new", symbol, 94, taker, price=lower, quantity=1.25, owner=3))
+        events.append(MarketEvent("replace", symbol, 94, price=upper))
+    else:
+        events.append(MarketEvent("new", symbol, 94, taker, price=crossing, quantity=1.25, owner=3))
+
+    peer = binding(ConformanceConfig())
+    try:
+        for index, event in enumerate(events, 1):
+            obs = peer.apply(event, index)
+            assert obs.outcome.status == "applied"
+            if index < len(events):
+                assert not obs.trades
+        crypton_buy = not sell and peer.metadata.name == "cryptonstudio/crypton-matching-engine"
+        expected = [str(upper)] * 2 if crypton_buy else [str(best), str(worse)]
+        assert [trade.price for trade in obs.trades] == expected
+        assert [trade.quantity for trade in obs.trades] == ["0.75", "0.5"]
+        assert [t.buy_order_id if sell else t.sell_order_id for t in obs.trades] == [73, 42]
+        (book,) = peer.snapshot().books
+        (row,) = book.bids if sell else book.asks
+        assert (row.order_id, row.price, row.remaining_quantity) == (42, str(worse), "1")
+    finally:
+        peer.close()
