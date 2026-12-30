@@ -96,3 +96,5 @@ def test_quickstart_replays_the_go_difference_from_documented_files(capsys):
     out = capsys.readouterr().out
     assert "Different across 1 price level\n" in out
     assert "X ASK @ 100" in out and "unexpected order 3" in out
+    for path in ["README.md", "docs/snapshots.md"]:
+        assert f"```text\n{out}```" in (root / path).read_text(encoding="utf-8")
