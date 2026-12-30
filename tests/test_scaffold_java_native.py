@@ -595,3 +595,32 @@ def test_a_class_inside_ignored_git_metadata_cannot_claim_a_reviewed_source_pin(
     )
     assert failed.returncode == 2
     assert "no Java sources" in failed.stderr and not (root / "adapter.jar").exists()
+
+
+def test_rejected_id_must_remain_available_even_when_the_queue_is_unchanged(tmp_path):
+    root = project(tmp_path)
+    path = root / "Engine.java"
+    source = path.read_text().replace(
+        "    public Engine(String symbol)",
+        """    private final java.util.Set<Long> seen = new java.util.HashSet<>();
+    private final List<Limit> live = new java.util.ArrayList<>();
+    public Engine(String symbol)""",
+    )
+    source = source.replace(
+        'throw new UnsupportedOperationException("Engine.java: implement submit");',
+        """if (!seen.add(order.id())) return Reply.rejected(Reject.DUPLICATE_ORDER_ID);
+        if (order.ticks() <= 0 || order.lots() <= 0) {
+            if (order.lots() != 0) seen.remove(order.id());
+            return Reply.rejected(Reject.INVALID_ORDER);
+        }
+        live.add(order);
+        return Reply.applied();""",
+    ).replace(
+        'throw new UnsupportedOperationException("Engine.java: implement snapshot");',
+        "return List.copyOf(live);",
+    )
+    path.write_text(source)
+    build(root)
+    rejected = local_checks(root, "submit")
+    assert rejected.returncode == 1
+    assert "FAIL submit" in rejected.stderr and "DUPLICATE_ORDER_ID" in rejected.stderr

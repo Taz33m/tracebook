@@ -33,13 +33,21 @@ public final class Checks {
         expect(book.snapshot(), List.of(BID));
         var duplicate = new Limit(31, BUY, 100, 9, 88);
         expect(book.submit(duplicate, at(2)), rejected(DUPLICATE_ORDER_ID));
-        expect(book.submit(new Limit(1, SELL, 0, 1, 4), at(3)), rejected(INVALID_ORDER));
-        expect(book.snapshot(), List.of(BID));
-        expect(book.submit(new Limit(2, SELL, 100, 0, 4), at(4)), rejected(INVALID_ORDER));
-        expect(book.snapshot(), List.of(BID));
-        expect(book.submit(new Limit(3, SELL, -1, 1, 4), at(5)), rejected(INVALID_ORDER));
-        expect(book.submit(new Limit(4, SELL, 100, -1, 4), at(6)), rejected(INVALID_ORDER));
-        expect(book.snapshot(), List.of(BID));
+        var resting = new java.util.ArrayList<>(List.of(BID));
+        long index = 2;
+        for (var invalid : List.of(
+                new Limit(1, SELL, 0, 1, 4),
+                new Limit(2, SELL, 100, 0, 4),
+                new Limit(3, SELL, -1, 1, 4),
+                new Limit(4, SELL, 100, -1, 4))) {
+            expect(book.submit(invalid, at(++index)), rejected(INVALID_ORDER));
+            expect(book.snapshot(), resting);
+            // A rejected order neither mutates the queue nor reserves its ID.
+            var retry = new Limit(invalid.id(), BUY, 100, 1, invalid.owner());
+            submit(book, retry, ++index);
+            resting.add(retry);
+            expect(book.snapshot(), resting);
+        }
     }
 
     private static void checkCancel(Book book) {
