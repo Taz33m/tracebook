@@ -56,7 +56,7 @@ To repeat the capture and a 1,024-event run, see the
 Export one UTF-8 JSON object per line for each build. Use one format
 per file. A pair can combine either format.
 
-* A protocol snapshot has exactly `type`, `index` and `state`, as emitted by
+* By default a protocol snapshot has exactly `type`, `index` and `state`, as emitted by
   `snapshot --emit frames`. The state uses canonical fields and units.
 * For native exports, put each [JSON book](snapshots.md#use-files-from-your-own-engine)
   under `book`, alongside the event `index`. A map applies inside `book`.
@@ -87,7 +87,9 @@ Use an independently known event count for `--expect-last`. If both files
 end at 1,000, an unguarded comparison can still match. The command above
 exits **2** for that pair. It also rejects files that go past 1,200.
 Matching indexes cannot establish that both builds replayed the same
-inputs. Verify the original traces separately.
+inputs. To compare the commands as well, [include input prefix digests](snapshots-inputs.md)
+with `snapshot --emit frames --input-digests` and verify both exports
+with `diff --frames --input-trace EVENTS`.
 
 ## Generate and interpret samples
 

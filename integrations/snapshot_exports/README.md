@@ -92,3 +92,68 @@ The first difference occurs at event 3, and event 4 matches again.
 Each cycle ends with an empty book. These counts apply to this repeated
 workload and its sampling offset. Other workloads can expose differences
 at different checkpoints.
+
+## Check input prefixes
+
+The Go capture can hash the actual order fields immediately before
+`Process`. It projects this fixture's limit orders, integer client and owner
+IDs, and integral prices and quantities after converting ticks and lots.
+It refuses unsupported fractional amounts. The [Python generator](series/inputs.py)
+expands the four checked-in events independently of the Go code. See
+[checkpoint inputs](../../docs/snapshots-inputs.md) for the canonical bytes,
+coverage and error rules.
+
+Run from the repository root with the cached dependencies described above.
+
+```sh
+work=$(mktemp -d)
+cycles=4096
+mode=fine
+period=1
+python integrations/snapshot_exports/series/inputs.py "$cycles" > "$work/events.jsonl"
+(cd integrations/intrepid_orderbook &&
+  GOWORK=off GOTOOLCHAIN=local GOPROXY=off go build -mod=readonly \
+    -o "$work/capture" ../snapshot_exports/series/main.go)
+"$work/capture" --input-digests "$mode" "$cycles" > "$work/go.jsonl"
+tracebook snapshot "$work/events.jsonl" --algorithm pro_rata --emit frames \
+  --every "$period" --input-digests > "$work/reference.jsonl"
+tracebook diff --frames "$work/reference.jsonl" "$work/go.jsonl" \
+  --actual-map examples/snapshots/go/checkpoint-map.json --expect-last "$((cycles * 4))" \
+  --input-trace "$work/events.jsonl" --json
+```
+
+Expect exit **1** and 4,096 book differences. Both exporters agree on the
+commands. To sample every second event, repeat with `mode=coarse` and
+`period=2`. That run exits **0**. Both runs give this final prefix digest.
+
+```text
+sha256:3e7c9e5fdc7866576fd07ac83b8c7fb0be2218078a27ad9b32cfbd916de6032f
+```
+
+The opt-in Go tests above also compare 1,024 events with both sampling
+periods. A control changes only the last buyer's owner in the supplied
+trace and reference run. All reference book states remain unchanged.
+Both comparisons flag the Go declaration at checkpoint 1,024 and exit **2**.
+
+### Cost of checking 16,384 inputs
+
+| Frames | Books only | Compare declarations | Rehash trace | Largest peak RSS |
+| --- | ---: | ---: | ---: | ---: |
+| 16,384 | 0.662 s | 0.714 s | 0.965 s | 30.97 MiB |
+| 8,192 | 0.304 s | 0.334 s | 0.539 s | 31.03 MiB |
+
+These are median wall times at `7359698` on one macOS arm64 host with
+CPython 3.12.10 and Go 1.26.5. Each diff ran in a fresh Python process. Three rounds
+rotated the order of the three modes. Each used local files, `--json`,
+the same native map and `--expect-last 16384`. For books only omit
+`--input-digests` on both producers and omit `--input-trace` on the diff.
+For declarations use both extended files and replace `--input-trace EVENTS`
+with `--input-digests` on the diff.
+
+Timing included CLI startup and report output, excluding the build, replay
+and capture. The command used `PYTHONPATH="$PWD/src"` with `python -S -m
+tracebook.conformance.cli`. Peak RSS is the highest `/usr/bin/time -l`
+measurement in each row. The unextended frame output and JSON diff
+matched the bytes from `aca865f` at both sampling periods. Each declaration
+added 89 bytes per frame in each compact export. These results describe
+one synthetic pro-rata workload with small books and local filesystem caches.
