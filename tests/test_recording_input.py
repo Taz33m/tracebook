@@ -56,3 +56,19 @@ def test_empty_and_text_streams_are_diagnosed():
 def test_excessive_numeric_literals_are_rejected_consistently(number, message):
     with pytest.raises(RecordingError, match=message):
         list(records(BytesIO(b'{"private":' + number + b"}")))
+
+
+def test_bom_aware_recording_input_matches_replay_loader(tmp_path):
+    from tracebook.events import load_market_events
+
+    path = tmp_path / "events.jsonl"
+    path.write_text('{"op":"clear","symbol":"日本"}\n', encoding="utf-8-sig")
+    assert list(records(path)) == [
+        (1, {"op": "clear", "symbol": load_market_events(path)[0].symbol})
+    ]
+
+
+@pytest.mark.parametrize("prefix", [b"\xef\xbb\xbf", b"{}\n"])
+def test_concatenated_or_duplicate_boms_are_diagnosed(prefix):
+    with pytest.raises(RecordingError, match="unexpected BOM"):
+        list(records(BytesIO(prefix + b"\xef\xbb\xbf{}")))

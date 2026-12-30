@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import codecs
 import json
 from contextlib import contextmanager
 from decimal import Decimal, InvalidOperation
@@ -77,14 +78,26 @@ def decode_object(data: bytes, location: str) -> dict[str, Any]:
     return value
 
 
+def physical_lines(handle: BinaryIO) -> Iterator[tuple[int, bytes]]:
+    """Keep physical positions across both formats, even on a non-seekable pipe."""
+    number = 0
+    while line := handle.readline(MAX_LINE + 1):
+        number += 1
+        if not isinstance(line, bytes):
+            raise RecordingError(f"line {number}: expected a binary stream")
+        if len(line) > MAX_LINE:
+            raise RecordingError(f"line {number}: exceeds {MAX_LINE} bytes")
+        if number == 1:
+            line = line.removeprefix(codecs.BOM_UTF8)
+        if line.startswith(codecs.BOM_UTF8):
+            raise RecordingError(f"line {number}: unexpected BOM after the start of the file")
+        yield number, line
+
+
 def records(source: Source) -> Iterator[tuple[int, dict[str, Any]]]:
     seen = False
     with open_source(source) as handle:
-        number = 0
-        while line := handle.readline(MAX_LINE + 1):
-            number += 1
-            if len(line) > MAX_LINE:
-                raise RecordingError(f"line {number}: exceeds {MAX_LINE} bytes")
+        for number, line in physical_lines(handle):
             if not line.strip():
                 continue
             seen = True
