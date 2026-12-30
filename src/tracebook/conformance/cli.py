@@ -112,6 +112,13 @@ def _build_parser(prog: str = "tracebook-conformance") -> argparse.ArgumentParse
     check.add_argument(
         "--json", action="store_true", help="Emit structured per-operation diagnostics."
     )
+    check.add_argument(
+        "--only",
+        action="append",
+        default=[],
+        choices=[c.name for c in doctor.cases()],
+        help="Run only the selected case. Repeat to select several.",
+    )
     _add_candidate_arguments(check)
     scaffold_cli.register(commands)
     recording_cli.add_commands(commands)
