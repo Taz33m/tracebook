@@ -100,3 +100,31 @@ def test_node_price_snap_and_exact_decimal_rendering(project):
         }
         """,
     )
+
+
+def test_lot_grid_uses_actual_decimal_tokens_and_rounds_only_reports(project):
+    evaluate(
+        project,
+        """
+        import { Grid } from './grid.mjs';
+        import { decode } from './wire.mjs';
+        const grid = new Grid('0.01', 6, 2);
+        const lots = text => grid.lots(decode('{"q":' + text + '}').q);
+        assert.equal(lots('9007199254740.993001'), 9007199254740993001n);
+        assert.equal(lots('1.250000E-4'), 125n);
+        assert.equal(lots('0e-9999999'), 0n);
+        assert.equal(lots('-0.001'), 0n);
+        assert.equal(lots('1E2'), 100000000n);
+        assert.equal(grid.quantity(125000n), '0.12');
+        assert.equal(grid.quantity(135000n), '0.14');
+        assert.equal(grid.quantity(1000000n), '1');
+        assert.throws(() => grid.quantity(5000n), /rounds to zero/);
+        assert.throws(() => grid.quantity(1), /bigint/);
+        for (const value of ['1e-999999', '1.00000000000000001', '0.00000001']) {
+          assert.throws(() => lots(value), /does not fit/);
+        }
+        for (const precision of [19, -1, 0.2, true]) {
+          assert.throws(() => new Grid('1', precision, 0), /places/);
+        }
+        """,
+    )

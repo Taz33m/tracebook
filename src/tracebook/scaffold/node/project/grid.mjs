@@ -51,4 +51,31 @@ export class Grid {
     positive(ticks, 'ticks');
     return decimal(ticks * this.tickUnits, this.tickPlaces);
   }
+
+  lots(value) {
+    const raw = token(value, 'quantity');
+    if (raw.startsWith('-')) return 0n;
+    const [coefficient, exponent = '0'] = raw.split(/[Ee]/);
+    const [whole, fraction = ''] = coefficient.split('.');
+    const digits = whole + fraction;
+    if (BigInt(digits) === 0n) return 0n;
+    const shift = this.lotPlaces + Number(exponent) - fraction.length;
+    // A positive value below one lot is a translation error. Check before
+    // exponentiation, including tokens whose exponent underflows binary64.
+    if (shift < -digits.length || (shift < 0 && /[1-9]/.test(digits.slice(shift)))) {
+      throw new Error(`quantity ${raw} does not fit ${this.lotPlaces} decimal places`);
+    }
+    return shift < 0 ? BigInt(digits.slice(0, shift)) : BigInt(digits) * 10n ** BigInt(shift);
+  }
+
+  quantity(lots) {
+    positive(lots, 'lots');
+    if (this.outputPlaces >= this.lotPlaces) return decimal(lots, this.lotPlaces);
+    const step = 10n ** BigInt(this.lotPlaces - this.outputPlaces);
+    const rest = lots % step;
+    let units = lots / step;
+    if (rest * 2n > step || (rest * 2n === step && units % 2n === 1n)) units++;
+    if (units === 0n) throw new Error('quantity rounds to zero, increase quantity_decimal_places');
+    return decimal(units, this.outputPlaces);
+  }
 }
