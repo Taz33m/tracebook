@@ -17,9 +17,9 @@ def register(commands):
     )
     parser.add_argument(
         "--emit",
-        choices=("book", "fills", "outcomes"),
+        choices=("book", "frame", "fills", "outcomes"),
         default="book",
-        help="Select the reference export to write to standard output.",
+        help="Write the book, a protocol snapshot frame with event index, or an execution log.",
     )
     return parser
 
@@ -38,7 +38,14 @@ def run(args, config: ConformanceConfig) -> int:
                 log.extend(fill.to_dict() for fill in fills)
             if args.emit == "outcomes":
                 log.append(dict(status=outcome.status, reason=outcome.reason))
-        result = engine.snapshot().to_dict() if args.emit == "book" else log
+        result: object = log
+        if args.emit in {"book", "frame"}:
+            state = engine.snapshot().to_dict()
+            result = (
+                {"type": "snapshot", "index": stop, "state": state}
+                if args.emit == "frame"
+                else state
+            )
         print(json.dumps(result, indent=2, allow_nan=False))
     finally:
         engine.close()

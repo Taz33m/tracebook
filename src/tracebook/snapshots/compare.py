@@ -75,6 +75,12 @@ def compare(
     depth_only: bool = False,
     levels_per_side: int | None = None,
 ) -> dict:
+    if expected.checkpoint is not None and actual.checkpoint is not None:
+        if expected.checkpoint != actual.checkpoint:
+            raise ValueError(
+                f"different event checkpoints: expected {expected.checkpoint}, "
+                f"actual {actual.checkpoint}"
+            )
     scope = None
     if levels_per_side is not None:
         if type(levels_per_side) is not int or levels_per_side < 1:
@@ -134,4 +140,8 @@ def compare(
     if scope is not None:
         report["scope"] = scope
         report["unchecked"].append("deeper_levels")
+    if expected.checkpoint is not None or actual.checkpoint is not None:
+        report["checkpoint"] = dict(expected=expected.checkpoint, actual=actual.checkpoint)
+        coverage = "checked" if expected.checkpoint == actual.checkpoint else "unchecked"
+        report[coverage].append("checkpoint")
     return report

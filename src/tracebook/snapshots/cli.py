@@ -79,6 +79,12 @@ def describe(report: dict, limit: int | None = None) -> str:
     status = "Match" if report["matches"] else "Different"
     unit = "price level" if report["levels"] == 1 else "price levels"
     lines = [f"{status} across {report['levels']} {unit}"]
+    if checkpoint := report.get("checkpoint"):
+        text = ", ".join(
+            f"{key} {value if value is not None else 'unknown'}"
+            for key, value in checkpoint.items()
+        )
+        lines.append(f"Event checkpoint  {text}")
     if scope := report.get("scope"):
         lines.append(
             f"Best {scope['levels_per_side']} per side and symbol. "

@@ -5,9 +5,11 @@ from __future__ import annotations
 import csv
 import io
 import json
+from dataclasses import replace
 from decimal import Decimal, InvalidOperation
 from typing import Iterator, Mapping, NoReturn
 
+from ..conformance.model import BookState
 from .columns import Projection, as_projection, project
 from .model import Row, Snapshot, collect, identifier, row, label
 
@@ -144,6 +146,22 @@ def _wrapped(data: object, spec: Projection, symbol: str | None) -> Snapshot:
     return _flat(rows, f"$.{field}", spec, symbol)
 
 
+def _frame(data: dict, spec: Projection) -> tuple[dict, int]:
+    if set(data) != {"type", "index", "state"}:
+        raise ValueError("snapshot frame requires exactly type, index and state")
+    index = data["index"]
+    if type(index) is not int or index < 0:
+        raise ValueError("$.index: expected a nonnegative integer checkpoint")
+    state = data["state"]
+    if not isinstance(state, dict) or set(state) != {"books"}:
+        raise ValueError("$.state: expected a protocol book state")
+    if spec != Projection():
+        raise ValueError("protocol snapshot frames use canonical fields and units, remove the map")
+    # Check the same ID, quantity and queue contract as an external candidate.
+    BookState.from_dict(state)
+    return state, index
+
+
 def parse_json(
     text: str, mapping: Mapping[str, object] | Projection | None = None, symbol: str | None = None
 ) -> Snapshot:
@@ -151,6 +169,13 @@ def parse_json(
         label(symbol, "--symbol")
     spec = as_projection(mapping)
     data = decode(text)
+    checkpoint = None
+    if (
+        isinstance(data, dict)
+        and data.get("type") == "snapshot"
+        and ("state" in data or "index" in data)
+    ):
+        data, checkpoint = _frame(data, spec)
     if spec.rows:
         return _wrapped(data, spec, symbol)
     if isinstance(data, list):
@@ -178,7 +203,7 @@ def parse_json(
             symbols.add(name)
             yield from _sides(book, path, spec)
 
-    return collect(entries(), symbols)
+    return replace(collect(entries(), symbols), checkpoint=checkpoint)
 
 
 def parse_csv(
