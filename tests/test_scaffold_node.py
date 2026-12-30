@@ -41,3 +41,17 @@ def test_node_trial_mapping_checks_against_an_independent_journal_trace():
     assert report["expected_trace_checked"]
     assert report["operations"] == {"new": 2, "replace": 2, "cancel": 1}
     assert report["events_without_timestamp"] == 0
+
+
+def test_node_guide_names_the_actual_candidate_hook_files_and_first_command():
+    import re
+
+    project = render()
+    guide = project["README.md"].decode()
+    for hook in ("submit", "cancel", "replace", "reduce", "clear", "snapshot"):
+        assert f"| `{hook}` |" in guide
+    for link in re.findall(r"\]\(([^)]+)\)", guide):
+        assert link == "GETTING_STARTED.md" or link in project
+    assert "tracebook run checks/limit.jsonl --candidate node adapter.mjs" in guide
+    assert "tracebook doctor . --candidate node adapter.mjs" in guide
+    assert "node --test --test-name-pattern=cancel checks.test.mjs" in guide
