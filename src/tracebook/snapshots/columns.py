@@ -9,6 +9,7 @@ from .model import label
 from .numbers import UNIT, units
 
 FIELDS = {"symbol", "side", "price", "quantity", "order_id", "owner"}
+OPTIONS = {"fields", "price_unit", "quantity_unit", "rows", "symbol_field"}
 
 
 def columns(value: object) -> dict[str, str]:
@@ -67,6 +68,8 @@ class Projection:
     fields: dict[str, str] | None = None
     price_unit: int = UNIT
     quantity_unit: int = UNIT
+    rows: str | None = None
+    symbol_field: str | None = None
 
 
 def projection(value: object) -> Projection:
@@ -74,13 +77,21 @@ def projection(value: object) -> Projection:
     if not isinstance(value, dict) or not value:
         raise ValueError("expected a nonempty JSON mapping")
     if FIELDS.intersection(value):
-        if "fields" in value or "price_unit" in value or "quantity_unit" in value:
+        if OPTIONS.intersection(value):
             raise ValueError("put all column names under 'fields' when using map options")
         return Projection(columns(value))
-    unknown = set(value) - {"fields", "price_unit", "quantity_unit"}
+    unknown = set(value) - OPTIONS
     if unknown:
         raise ValueError(f"unknown mapping options {sorted(unknown)!r}")
+    rows = label(value["rows"], "rows") if "rows" in value else None
+    market = label(value["symbol_field"], "symbol_field") if "symbol_field" in value else None
+    if market and not rows:
+        raise ValueError("symbol_field requires rows")
+    if rows and rows in {"bids", "asks", "books", "symbol", "Symbol", market}:
+        raise ValueError("rows must name a distinct array of flat orders")
     return Projection(
+        rows=rows,
+        symbol_field=market,
         fields=columns(value["fields"]) if "fields" in value else None,
         price_unit=units(value.get("price_unit", 1), "price_unit"),
         quantity_unit=units(value.get("quantity_unit", 1), "quantity_unit"),
