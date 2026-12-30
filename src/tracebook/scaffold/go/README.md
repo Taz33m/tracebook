@@ -46,6 +46,11 @@ from 0 through 18. Check conversion errors **before** mutating the book.
 | `e.Op == "replace"` | `e.Price == ""` or `e.Quantity == ""` means unchanged. Supplied quantity is the new remaining size. Retain source ID, owner and side. Check invalid replacements before canceling. |
 | `e.Owner == AnonymousOwner` | Anonymous orders must remain free to trade with one another under self-trade prevention. |
 
+To convert both fields before a native submission or replacement, use
+`price, size, err := grid.Order(e, priorPrice, priorRemaining)`. Pass
+zeroes for a new order. For a replacement, supply the live order's ticks
+and remaining lots. An invalid field fails the whole conversion.
+
 The host sends normalized JSON numbers. Order IDs and owners use `int64`,
 timestamps use optional `uint64`. Prices and quantities retain their
 `json.Number` text. Engines with other native scales can use those tokens

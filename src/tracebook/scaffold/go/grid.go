@@ -120,3 +120,36 @@ func (g *Grid) Price(ticks int64) string {
 	units := new(big.Int).Mul(g.tickUnits, big.NewInt(ticks))
 	return decimalText(units.String(), g.tickPlaces)
 }
+
+// Order converts a new submission or replacement before the first native
+// mutation. For replace, pass the active order's price and REMAINING lots.
+// The returned quantity is the replacement size, never a delta.
+func (g *Grid) Order(e Event, priorPrice, priorRemaining int64) (int64, int64, error) {
+	switch e.Op {
+	case "new":
+		priorPrice, priorRemaining = 0, 0
+	case "replace":
+		if priorPrice <= 0 || priorRemaining <= 0 || (e.Price == "" && e.Quantity == "") {
+			return 0, 0, errors.New("replacement needs an active limit and new price or quantity")
+		}
+	default:
+		return 0, 0, errors.New("Grid.Order requires new or replace")
+	}
+	price, size := priorPrice, priorRemaining
+	var err error
+	if e.Op == "new" && e.OrderType == "MARKET" {
+		price = 0
+	} else if e.Op == "new" || e.Price != "" {
+		price, err = g.PriceTicks(e.Price)
+		if err != nil {
+			return 0, 0, err
+		}
+	}
+	if e.Op == "new" || e.Quantity != "" {
+		size, err = g.QuantityUnits(e.Quantity)
+		if err != nil {
+			return 0, 0, err
+		}
+	}
+	return price, size, nil
+}
