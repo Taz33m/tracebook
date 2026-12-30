@@ -6,17 +6,37 @@ from pathlib import Path
 
 from ..conformance.compare import run_conformance
 from ..conformance.protocol import AdapterFactory
-from .checks import cases
+from .checks import Check, cases
+
+
+def _verify(root: Path, checks: tuple[Check, ...]) -> None:
+    missing = []
+    edited = []
+    for case in checks:
+        file = root / case.path
+        if not file.is_file():
+            missing.append(case.path)
+        elif file.read_bytes() != case.encode():
+            edited.append(case.path)
+    if not missing and not edited:
+        return
+    parts = [f"Starter fixtures in {root} need attention."]
+    if missing:
+        parts.append("Missing  " + ", ".join(missing))
+    if edited:
+        parts.append("Edited  " + ", ".join(edited))
+    parts.append(
+        "Generate a scaffold in a fresh directory. Preserve custom traces separately "
+        "and copy the listed original checks into this project. Keep your engine binding."
+    )
+    raise ValueError("\n".join(parts))
 
 
 def diagnose(root: Path, factory: AdapterFactory, *, only: tuple[str, ...] = ()) -> dict:
     checks = tuple(c for c in cases() if not only or c.name in only)
     if only and len(checks) != len(set(only)):
         raise ValueError("unknown starter check")
-    for case in checks:
-        file = root / case.path
-        if not file.is_file() or file.read_bytes() != case.encode():
-            raise ValueError(f"missing or edited fixture {file}, regenerate in a fresh directory")
+    _verify(root, checks)
     identity = None
     rows = []
     for case in checks:
