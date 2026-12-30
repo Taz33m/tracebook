@@ -8,7 +8,7 @@ from itertools import islice
 from typing import Any
 
 from ._binding import numeric_text
-from ._fields import CSVCell, MAX_FIELDS, csv_column, label, lookup, split_path, walk
+from ._fields import CSVCell, MAX_FIELDS, csv_column, label, lookup, pointer, split_path, walk
 from ._input import RecordingError, Source
 from ._operations import OPERATIONS
 from ._source import commands
@@ -191,11 +191,17 @@ def propose_mapping(
     candidates: set[str] = set()
     selector = operation_field
     tabular = input_format == "csv"
+    header_paths: tuple[str, ...] = ()
     variant_fields = 0
     for number, row in commands(source, input_format, csv_columns=columns):
         try:
-            # Walk a row once and stop before a wide object can exhaust the field budget.
-            items = dict(islice(walk(row), MAX_FIELDS + 1))
+            if tabular:
+                # The CSV reader already validates header width and preserves column order.
+                if not header_paths:
+                    header_paths = tuple(map(pointer, row))
+                items = dict(zip(header_paths, row.values(), strict=True))
+            else:
+                items = dict(islice(walk(row), MAX_FIELDS + 1))
             profile.add(items, None if tabular else candidates)
             if tabular and profile.rows == 1:
                 candidates.update(path for path in items if _name(path, tabular) in _SELECTORS)
