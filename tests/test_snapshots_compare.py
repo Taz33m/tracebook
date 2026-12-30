@@ -108,3 +108,20 @@ def test_count_only_comparable_owners_and_queues_in_the_selected_window():
     }
     assert compare(left, right, levels_per_side=1)["order_coverage"]["owners_compared"] == 2
     assert "order_coverage" not in compare(left, right, depth_only=True)
+
+
+def test_same_singleton_per_price_does_not_exercise_relative_priority():
+    def book(*levels):
+        return collect(
+            row("X", "bid", price, 1, "row", order_id=oid, owner=1) for price, oid in levels
+        )
+
+    original = book((3, 1), (3, 2), (2, 3))
+    moved = book((3, 1), (2, 2), (2, 3))
+    for left, right in [(original, moved), (moved, original), (book((3, 1)), book((3, 1)))]:
+        report = compare(left, right)
+        assert "priority" not in report["checked"]
+        assert "priority" in report["unchecked"]
+        assert "owners" in report["checked"]
+        assert report["order_coverage"]["shared_priority_queues"] == 0
+    assert "priority" in compare(original, original)["checked"]
