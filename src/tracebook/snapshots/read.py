@@ -1,0 +1,68 @@
+"""Decode snapshots from local exports without invoking any engine."""
+
+from __future__ import annotations
+
+import json
+from decimal import Decimal, InvalidOperation
+from typing import Iterator, NoReturn
+
+from .model import Row, Snapshot, collect, row
+
+
+def _object(pairs: list[tuple[str, object]]) -> dict:
+    result: dict = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate field {key!r}")
+        result[key] = value
+    return result
+
+
+def _constant(token: str) -> NoReturn:
+    raise ValueError(f"invalid JSON number {token}")
+
+
+def decode(text: str) -> object:
+    try:
+        return json.loads(
+            text, parse_float=Decimal, parse_constant=_constant, object_pairs_hook=_object
+        )
+    except (RecursionError, InvalidOperation) as exc:
+        raise ValueError("invalid JSON nesting or decimal exponent") from exc
+
+
+def _required(record: dict, field: str, path: str) -> object:
+    if field not in record:
+        raise ValueError(f"{path}: missing {field!r}")
+    return record[field]
+
+
+def _sides(book: object, path: str) -> Iterator[Row]:
+    if not isinstance(book, dict):
+        raise ValueError(f"{path}: expected a book object")
+    symbol = _required(book, "symbol", path)
+    for side in ("bids", "asks"):
+        entries = _required(book, side, path)
+        if not isinstance(entries, list):
+            raise ValueError(f"{path}.{side}: expected an array")
+        for index, item in enumerate(entries):
+            loc = f"{path}.{side}[{index}]"
+            if isinstance(item, list) and len(item) == 2:
+                yield row(symbol, side[:-1], *item, loc)
+            elif isinstance(item, dict):
+                qty = "remaining_quantity" if "remaining_quantity" in item else "quantity"
+                detail = {"order_id": item["order_id"]} if "order_id" in item else {}
+                yield row(
+                    symbol,
+                    side[:-1],
+                    _required(item, "price", loc),
+                    _required(item, qty, loc),
+                    loc,
+                    **detail,
+                )
+            else:
+                raise ValueError(f"{loc}: expected [price, quantity] or an order")
+
+
+def parse_json(text: str) -> Snapshot:
+    return collect(_sides(decode(text), "$"))
