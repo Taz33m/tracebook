@@ -30,3 +30,22 @@ def test_comparing_totals_instead_of_orders_is_a_deliberate_choice():
     assert not compare(a, collect([]))["matches"]
     c = collect([row("X", "bid", 1, 2, "3", order_id=12)])
     assert not compare(c, a)["matches"]
+
+
+def test_localize_priority_changes_without_counting_insertions_as_reorders():
+    def book(orders):
+        return collect(row("X", "bid", 2, q, "b", order_id=i) for i, q in orders)
+
+    first = book([(9, 2), (8, 1), (7, 2)])
+    next_one = book([(10, 1), (8, 1), (9, 3)])
+    diff = compare(first, next_one)["differences"][0]
+    assert diff["expected"] == diff["actual"]
+    assert diff["queue"] == dict(
+        missing=["7"],
+        unexpected=["10"],
+        resized=[dict(order_id="9", expected="2", actual="3")],
+        first_shared_priority_change=dict(position=1, expected="9", actual="8"),
+    )
+    insertion = book([(10, 1), (9, 2), (8, 1)])
+    change = compare(first, insertion)["differences"][0]["queue"]
+    assert change["first_shared_priority_change"] is None
