@@ -53,3 +53,42 @@ public class Probe {
         "Book.java",
         "Engine.java",
     )
+
+
+def test_java_grid_handles_ties_exact_round_trips_and_both_ranges(tmp_path):
+    java_probe(
+        tmp_path,
+        """
+import starter.Grid;
+public class Probe {
+    static void check(boolean expected) {
+        if (!expected) throw new AssertionError();
+    }
+    static void invalid(Runnable action) {
+        try {
+            action.run();
+            throw new AssertionError("invalid value accepted");
+        } catch (IllegalArgumentException expected) {}
+    }
+    public static void main(String[] args) {
+        Grid grid = new Grid("0.25", 12);
+        check(grid.ticks(1.125) == 4 && grid.ticks(1.375) == 6);
+        check(grid.ticks(-1) == 0 && grid.lots("-1") == 0);
+        check(grid.lots("1e-12") == 1 && grid.lots("4.125") == 4125000000000L);
+        check(new Grid("0.01", 0).ticks(1.015) == 101);
+        Grid tiny = new Grid("1e-18", 18);
+        check(tiny.price(Long.MAX_VALUE).equals("9.223372036854775807"));
+        check(tiny.lots(tiny.quantity(Long.MAX_VALUE)) == Long.MAX_VALUE);
+        invalid(() -> grid.ticks(Double.MAX_VALUE));
+        invalid(() -> grid.ticks(Double.NaN));
+        invalid(() -> grid.lots("1e-13"));
+        invalid(() -> tiny.lots("9.223372036854775808"));
+        invalid(() -> grid.quantity(0));
+        invalid(() -> grid.price(-2));
+        invalid(() -> new Grid("0", 12));
+        invalid(() -> new Grid("1", 19));
+    }
+}
+""",
+        "Grid.java",
+    )
