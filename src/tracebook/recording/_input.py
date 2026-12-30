@@ -3,13 +3,22 @@
 from __future__ import annotations
 
 import codecs
+import hashlib
 import json
 from contextlib import contextmanager
 from decimal import MAX_EMAX, Decimal, InvalidOperation
 from pathlib import Path
-from typing import Any, BinaryIO, Iterator, NoReturn
+from typing import Any, Iterator, NoReturn, Protocol
 
-Source = str | Path | BinaryIO
+
+class Reader(Protocol):
+    """A binary source may be a pipe and need not support a second pass."""
+
+    def read(self, size: int = -1, /) -> bytes: ...
+    def readline(self, size: int = -1, /) -> bytes: ...
+
+
+Source = str | Path | Reader
 MAX_LINE = 1024 * 1024
 
 
@@ -17,8 +26,31 @@ class RecordingError(ValueError):
     """An unsafe, invalid or unresolved native recording or mapping."""
 
 
+class DigestReader:
+    """Opt-in byte digest taken before decoding BOMs, cell quoting or blank lines."""
+
+    def __init__(self, stream: Reader) -> None:
+        self._stream = stream
+        self._digest = hashlib.sha256()
+
+    def _record(self, data: bytes) -> bytes:
+        if not isinstance(data, bytes):
+            raise RecordingError("source digest requires a binary stream")
+        self._digest.update(data)
+        return data
+
+    def read(self, size: int = -1, /) -> bytes:
+        return self._record(self._stream.read(size))
+
+    def readline(self, size: int = -1, /) -> bytes:
+        return self._record(self._stream.readline(size))
+
+    def fingerprint(self) -> str:
+        return "sha256:" + self._digest.hexdigest()
+
+
 @contextmanager
-def open_source(source: Source) -> Iterator[BinaryIO]:
+def open_source(source: Source) -> Iterator[Reader]:
     if isinstance(source, (str, Path)):
         path = Path(source).expanduser()
         if not path.is_file():
@@ -95,7 +127,7 @@ def decode_object(
     return value
 
 
-def physical_lines(handle: BinaryIO) -> Iterator[tuple[int, bytes]]:
+def physical_lines(handle: Reader) -> Iterator[tuple[int, bytes]]:
     """Keep physical positions across both formats, even on a non-seekable pipe."""
     number = 0
     while line := handle.readline(MAX_LINE + 1):

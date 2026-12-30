@@ -10,7 +10,7 @@ from pathlib import Path
 from ..conformance.model import canonical_event_jsonl_line
 from ._check import check_recording
 from ._files import MAX_MAPPING, expected_events, mapping_file
-from ._input import RecordingError
+from ._input import DigestReader, RecordingError, open_source
 from ._inspect import propose_mapping
 from ._output import publish, verify_trace
 from ._source import INPUT_FORMATS
@@ -72,6 +72,11 @@ def add_commands(commands: argparse._SubParsersAction) -> None:
             )
         if name == "check":
             action.add_argument(
+                "--include-source-digest",
+                action="store_true",
+                help="Also hash exact input bytes for a later reconcile --expect-source check.",
+            )
+            action.add_argument(
                 "--expected",
                 type=Path,
                 help="Compare with an independently normalized replay fixture in source order.",
@@ -112,9 +117,18 @@ def run(args: argparse.Namespace) -> int:
         return 0
     if args.record_action == "check":
         expected = expected_events(args.input, args.expected)
-        summary = check_recording(
-            source, _read_mapping(args.mapping), input_format=args.input_format, expected=expected
-        )
+        mapping = _read_mapping(args.mapping)
+        if args.include_source_digest:
+            with open_source(source) as stream:
+                raw = DigestReader(stream)
+                summary = check_recording(
+                    raw, mapping, input_format=args.input_format, expected=expected
+                )
+                summary["source_sha256"] = raw.fingerprint()
+        else:
+            summary = check_recording(
+                source, mapping, input_format=args.input_format, expected=expected
+            )
         publish([(json.dumps(summary, indent=2, sort_keys=True) + "\n").encode()], args.output)
         return 0
     if args.record_action == "translate":

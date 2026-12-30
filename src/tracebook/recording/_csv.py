@@ -5,16 +5,16 @@ from __future__ import annotations
 import csv
 import re
 import unicodedata
-from typing import BinaryIO, Iterable, Iterator
+from typing import Iterable, Iterator
 
 from ._fields import CSVCell, MAX_FIELDS, MAX_PATH, pointer
-from ._input import MAX_LINE, RecordingError, physical_lines
+from ._input import MAX_LINE, Reader, RecordingError, physical_lines
 
 
 class _Lines:
     """Limit the whole logical record, even across quoted newlines."""
 
-    def __init__(self, stream: BinaryIO, delimiter: str) -> None:
+    def __init__(self, stream: Reader, delimiter: str) -> None:
         self.delimiter = delimiter
         self.boundaries = re.compile('["' + re.escape(delimiter) + "]")
         self.lines = physical_lines(stream)
@@ -71,12 +71,12 @@ class _Lines:
         return text
 
 
-def rows(stream: BinaryIO, delimiter: str = ",") -> Iterator[tuple[int, list[str]]]:
+def rows(stream: Reader, delimiter: str = ",") -> Iterator[tuple[int, list[str]]]:
     for line, values, _ in _records(stream, delimiter):
         yield line, values
 
 
-def _records(stream: BinaryIO, delimiter: str) -> Iterator[tuple[int, list[str], bool]]:
+def _records(stream: Reader, delimiter: str) -> Iterator[tuple[int, list[str], bool]]:
     """Yield nonempty CSV records with the starting physical line number."""
     lines = _Lines(stream, delimiter)
     reader = csv.reader(lines, strict=True, delimiter=delimiter)
@@ -122,7 +122,7 @@ def _header(names: list[str], number: int, delimiter: str, explicit: bool) -> No
 
 
 def table(
-    stream: BinaryIO, required_columns: Iterable[str] = (), *, delimiter: str = ","
+    stream: Reader, required_columns: Iterable[str] = (), *, delimiter: str = ","
 ) -> Iterator[tuple[int, dict[str, str | CSVCell]]]:
     reader = _records(stream, delimiter)
     header = next(reader, None)
