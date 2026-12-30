@@ -241,3 +241,43 @@ test("identify the differing values, snapshot fields and terminal failures", asy
     assert.equal(await page.textContent("#step"), "No observations");
     assert.equal(await page.locator(".pair").count(), 0);
 });
+
+test("inspect adjacent captured states without inventing an earlier snapshot", async (t) => {
+    const page = await viewer(t, 375);
+    await page.click("#state summary");
+    const rows = page.locator("#digests tr");
+    assert.match(await rows.first().innerText(), /2 resting orders/);
+    assert.match(await rows.last().innerText(), /0 resting orders/);
+    assert.equal(
+        await rows.last().locator("code").first().textContent(),
+        affected().frames[2].candidate.state_hash,
+    );
+    await page.click("#prev");
+    assert.equal(await page.textContent("#before"), "Before event 3");
+    assert.equal(
+        await rows.last().locator("code").last().textContent(),
+        affected().frames[2].candidate.state_hash,
+    );
+    const d = fixed();
+    d.frames = Array.from({ length: 8 }, (_, i) => {
+        const f = fixed().frames[0];
+        f.reference.index = f.candidate.index = 18 + i;
+        return f;
+    });
+    d.total = d.compared = 25;
+    d.frames.at(-1).candidate.state_hash = "a".repeat(64);
+    d.failure = {
+        index: 25,
+        path: "$.state.books",
+        operational: false,
+        category: "book_state",
+    };
+    await upload(page, d);
+    await page.waitForSelector("#agreement:text('Hashes differ')");
+    await page.locator("#events button").first().click();
+    assert.match(await rows.first().innerText(), /Not captured/);
+    assert.equal(await page.textContent("#before"), "Before event 18");
+    assert.ok(
+        await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+    );
+});

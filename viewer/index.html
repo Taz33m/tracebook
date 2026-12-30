@@ -82,6 +82,21 @@
                     <p id="note" aria-live="polite"></p>
                 </article>
             </section>
+            <details id="state" hidden>
+                <summary>
+                    Compare resting state <span id="agreement"></span>
+                </summary>
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Engine</th>
+                            <th scope="col" id="before"></th>
+                            <th scope="col" id="after"></th>
+                        </tr>
+                    </thead>
+                    <tbody id="digests"></tbody>
+                </table>
+            </details>
             <details>
                 <summary>Inspect event JSON</summary>
                 <pre id="raw"></pre>

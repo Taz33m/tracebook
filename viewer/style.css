@@ -377,3 +377,35 @@ footer {
     display: grid;
     place-items: center;
 }
+
+#agreement {
+    color: var(--muted);
+    margin-left: 1em;
+}
+#state table {
+    margin-top: 12px;
+    text-align: left;
+    table-layout: fixed;
+    width: 100%;
+    border-collapse: collapse;
+    overflow-wrap: anywhere;
+}
+#state th,
+#state td {
+    vertical-align: top;
+    padding: 8px;
+}
+#state th:first-child {
+    width: min(25%, 110px);
+    padding-left: 0;
+}
+#state td,
+#state tbody th {
+    border-top: 1px solid var(--rule);
+}
+#state code {
+    display: block;
+    color: var(--muted);
+    margin-top: 3px;
+    user-select: all;
+}
