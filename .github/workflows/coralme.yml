@@ -9,6 +9,7 @@ on:
       - "justfile"
       - "pyproject.toml"
       - "MANIFEST.in"
+      - "integrations/__init__.py"
       - "integrations/scaffold_java/**"
       - "src/tracebook/__init__.py"
       - "src/tracebook/_version.py"

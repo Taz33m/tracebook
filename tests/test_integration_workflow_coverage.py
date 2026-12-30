@@ -131,6 +131,10 @@ def test_integration_workflows_cover_installed_reference_runtime(workflow):
     _require_covered(workflow, paths)
 
 
+def test_coralme_workflow_covers_integration_package_imports():
+    _require_covered("coralme", ["integrations/__init__.py"])
+
+
 @pytest.mark.parametrize("workflow", WORKFLOWS)
 def test_integration_workflows_cover_own_source_pins_and_retained_evidence(workflow):
     integration = ROOT / "integrations" / WORKFLOWS[workflow]
