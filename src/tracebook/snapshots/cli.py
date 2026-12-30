@@ -33,6 +33,7 @@ def register(commands) -> None:
         type=Path,
         help="Also compare applied/rejected statuses and rejection codes in event order.",
     )
+    parser.add_argument("--symbol", help="Supply or verify the symbol for single-market exports.")
     for name in ("expected", "actual"):
         parser.add_argument(
             f"--{name}-map",
@@ -48,7 +49,7 @@ def register(commands) -> None:
     )
 
 
-def read(path: Path, mapping: Path | None = None) -> Snapshot:
+def read(path: Path, mapping: Path | None = None, symbol: str | None = None) -> Snapshot:
     try:
         if path == Path("-"):
             data = sys.stdin.read().removeprefix("\ufeff")
@@ -57,7 +58,7 @@ def read(path: Path, mapping: Path | None = None) -> Snapshot:
             data = path.read_bytes().decode("utf-8-sig")
             parser = parse_csv if path.suffix.lower() == ".csv" else parse_json
         fields = columns(decode(mapping.read_text(encoding="utf-8-sig"))) if mapping else None
-        return parser(data, fields)
+        return parser(data, fields, symbol)
     except ValueError as exc:
         raise ValueError(f"{path}: {exc}") from exc
 
@@ -104,8 +105,8 @@ def run(args: argparse.Namespace) -> int:
     if args.expected == args.actual == Path("-"):
         raise ValueError("only one book can come from stdin")
     report = compare(
-        read(args.expected, args.expected_map),
-        read(args.actual, args.actual_map),
+        read(args.expected, args.expected_map, args.symbol),
+        read(args.actual, args.actual_map, args.symbol),
         depth_only=args.depth_only,
     )
     for kind in ("fills", "outcomes"):

@@ -86,3 +86,20 @@ def test_stream_one_side_without_temporary_files(tmp_path, capsys, monkeypatch):
     assert main(["diff", "-", str(book)]) == 0
     assert main(["diff", "-", "-"]) == 2
     assert "stdin" in capsys.readouterr().err
+
+
+def test_supply_a_single_symbol_for_csv_and_nested_exports_without_masking_conflicts(
+    tmp_path, capsys
+):
+    a = tmp_path / "book.csv"
+    b = tmp_path / "book.json"
+    a.write_text("side,price,quantity\nbuy,1,2")
+    b.write_text('{"bids":[[1,2]],"asks":[]}')
+    args = ["diff", str(a), str(b), "--symbol", "X"]
+    assert main(args) == 0
+    b.write_text('[{"symbol":"Y","side":"buy","price":1,"quantity":2}]')
+    assert main(args) == 2
+    assert "does not agree" in capsys.readouterr().err
+    a.write_text("side,price,quantity\n")
+    b.write_text('{"bids":[],"asks":[]}')
+    assert main(args) == 0
