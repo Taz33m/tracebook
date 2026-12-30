@@ -185,3 +185,57 @@ def test_failed_control_never_publishes_a_paired_campaign(tmp_path, monkeypatch)
         == 2
     )
     assert not list(tmp_path.iterdir())
+
+
+def test_probe_regression_walkthrough_from_sample_to_verified_revision(tmp_path, capsys):
+    def adapter(revision):
+        return shlex.join(
+            [sys.executable, str(ROOT / "examples/book_replay_revisions.py"), revision]
+        )
+
+    assert main(["sample", str(tmp_path)]) == 0
+    trace = tmp_path / "l3-book-replay-v1.jsonl"
+    reduced = tmp_path / "regression.jsonl"
+    evidence = tmp_path / "evidence.json"
+    assert (
+        main(
+            [
+                "minimize",
+                str(trace),
+                "--events-output",
+                str(reduced),
+                "--output",
+                str(evidence),
+                "--control-cmd",
+                adapter("baseline"),
+                "--candidate-cmd",
+                adapter("first-per-price"),
+            ]
+        )
+        == 1
+    )
+    result = json.loads(evidence.read_text())
+    assert result["retained_event_indexes"] == [5, 6, 7, 8]
+    assert result["book_replay_report"]["divergence"]["path"] == "$.observation.fills[1].price"
+    capsys.readouterr()
+    assert main(["inspect", str(reduced), "--explain"]) == 0
+    walk = json.loads(capsys.readouterr().out)["explanation"]
+    assert [s["order_id"] for s in walk["segments"]] == [10, 11, 12]
+    args = ["recheck", str(evidence), "--events", str(trace), "--control-cmd", adapter("baseline")]
+    for revision, expected, code in [
+        ("first-per-price", "reproduced", 1),
+        ("skip-first", "changed_failure", 1),
+        ("fixed", "resolved", 0),
+    ]:
+        assert (
+            main(
+                [*args, "--repeat", "2", "--audit-deletions", "--candidate-cmd", adapter(revision)]
+            )
+            == code
+        )
+        output = json.loads(capsys.readouterr().out)
+        assert output["verdict"] == expected
+        assert output["control_status"] == "passed"
+        if expected == "reproduced":
+            assert output["deletion_audit"]["one_minimal"]
+            assert len(output["deletion_audit"]["trials"]) == 3

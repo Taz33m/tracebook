@@ -258,6 +258,51 @@ python -m tracebook.book_replay recheck regression.json \
 For a standalone minimization, add `--events original.jsonl` to the extract
 command. A successful export exits 0. It does not launch a candidate.
 
+## Walkthrough with two probe bugs and a fix
+
+The [example revisions](../examples/book_replay_revisions.py) use the same
+reference book. Only their conversion of probe fills differs. From the
+checkout, create a fresh output directory and compare the baseline with
+a revision that keeps only the first fill at each price. The reduction
+exits 1 because it found the expected failure.
+
+```bash
+work=$(mktemp -d)
+mirror='python examples/book_replay_revisions.py'
+python -m tracebook.book_replay sample "$work"
+trace="$work/l3-book-replay-v1.jsonl"
+python -m tracebook.book_replay minimize "$trace" \
+  --control-cmd "$mirror baseline" --candidate-cmd "$mirror first-per-price" \
+  --events-output "$work/regression.jsonl" --output "$work/evidence.json"
+python -m tracebook.book_replay inspect "$work/regression.jsonl" --explain
+```
+
+The reduction keeps source events 5 through 8. At price 101, orders 10 and
+11 provide 1.5 and 2.5 units. Order 12 supplies the last unit at 102.
+Dropping order 11 moves price 102 to the second segment. The first differing
+field is `$.observation.fills[1].price`. Check that failure twice, then
+try removing each of the three setup events.
+
+```bash
+python -m tracebook.book_replay recheck "$work/evidence.json" --events "$trace" \
+  --control-cmd "$mirror baseline" --candidate-cmd "$mirror first-per-price" \
+  --repeat 2 --audit-deletions --output "$work/audit.json"
+python -m tracebook.book_replay recheck "$work/evidence.json" --events "$trace" \
+  --control-cmd "$mirror baseline" --candidate-cmd "$mirror skip-first"
+python -m tracebook.book_replay recheck "$work/evidence.json" --events "$trace" \
+  --control-cmd "$mirror baseline" --candidate-cmd "$mirror fixed"
+```
+
+| Revision | First observed result | Verdict | Exit |
+| --- | --- | --- | --- |
+| first-per-price | Second price is 102 | reproduced | 1 |
+| skip-first | First quantity is 2.5 | changed_failure | 1 |
+| fixed | All three segments match | resolved | 0 |
+
+All three setup deletions lose the original difference. Resolution here
+covers the four-event regression. Run the full source and a campaign against
+the corrected mirror to check its broader behavior.
+
 ## Generated Campaigns And Reduction
 
 The v1 generator uses a specified SplitMix64 stream rather than Python's
