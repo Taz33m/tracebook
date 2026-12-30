@@ -11,6 +11,7 @@ from typing import Any
 from ..core.order import OrderSide, OrderType
 from ._fields import MISSING, label, lookup, split_path
 from ._input import RecordingError
+from ._time import Clock
 
 _ENUMS = {"side": tuple(OrderSide.__members__), "order_type": tuple(OrderType.__members__)}
 _CONSTANTS = {"symbol", "owner", *_ENUMS}
@@ -109,6 +110,7 @@ class Binding:
     scale: Decimal | None = None
     codes: dict[str | int, str] | None = None
     optional: bool = False
+    origin: Clock | None = None
 
     def read(self, row: dict[str, Any]) -> Any:
         if self.path is None:
@@ -121,6 +123,8 @@ class Binding:
             if code not in self.codes:
                 raise RecordingError("unmapped native code; review codes for this field")
             return self.codes[code]
+        if self.origin is not None:
+            return self.origin.elapsed(value)
         if self.scale is not None:
             value = _scale(self.field, value, self.scale)
         return _normalize(self.field, value)
@@ -165,11 +169,14 @@ def bind(field: str, spec: object) -> Binding:
         return Binding(field, None, _normalize(field, spec["constant"]))
 
     path = spec.get("path")
-    if not isinstance(path, str) or spec.keys() - {"path", "optional", "scale", "codes"}:
-        raise RecordingError("expected a path with optional, scale or codes")
+    transforms = {"scale", "codes", "elapsed_since"}
+    if not isinstance(path, str) or spec.keys() - ({"path", "optional"} | transforms):
+        raise RecordingError("expected a path with optional, scale, codes or elapsed_since")
     split_path(path)
-    if "scale" in spec and "codes" in spec:
-        raise RecordingError("choose either scale or codes")
+    if len(spec.keys() & transforms) > 1:
+        raise RecordingError("choose only one of scale, codes and elapsed_since")
+    if "elapsed_since" in spec and field != "timestamp_ns":
+        raise RecordingError("elapsed_since is only valid for timestamp_ns")
     optional = spec.get("optional", False)
     if type(optional) is not bool:
         raise RecordingError("optional must be a boolean")
@@ -177,6 +184,7 @@ def bind(field: str, spec: object) -> Binding:
         field,
         path,
         optional=optional,
+        origin=Clock.parse(spec["elapsed_since"]) if "elapsed_since" in spec else None,
         scale=_multiplier(field, spec["scale"]) if "scale" in spec else None,
         codes=_codes(field, spec["codes"]) if "codes" in spec else None,
     )
