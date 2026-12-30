@@ -8,6 +8,7 @@ from ..conformance.model import ConformanceConfig
 from ..conformance.reference import ReferenceEngineAdapter
 from ..events import load_market_events
 from ..events.market_replay import _iter_market_events
+from .series_inputs import EventPrefix
 
 
 def register(commands):
@@ -33,11 +34,18 @@ def register(commands):
         action="store_true",
         help="For --emit frames, start with the initial book at event index zero.",
     )
+    parser.add_argument(
+        "--input-digests",
+        action="store_true",
+        help="For --emit frames, include the normalized input prefix SHA-256 at each checkpoint.",
+    )
     return parser
 
 
-def _write_frame(engine: ReferenceEngineAdapter, index: int) -> None:
+def _write_frame(engine: ReferenceEngineAdapter, index: int, prefix: EventPrefix | None) -> None:
     frame = {"type": "snapshot", "index": index, "state": engine.snapshot().to_dict()}
+    if prefix is not None:
+        frame["input_sha256"] = prefix.sha256
     print(json.dumps(frame, separators=(",", ":"), allow_nan=False))
 
 
@@ -49,6 +57,7 @@ def _emit_frames(args, config: ConformanceConfig) -> int:
         raise ValueError("--at must be nonnegative")
 
     engine = ReferenceEngineAdapter(config)
+    prefix = EventPrefix() if args.input_digests else None
     processed = 0
     emitted = -1
     try:
@@ -56,17 +65,19 @@ def _emit_frames(args, config: ConformanceConfig) -> int:
             if args.at is not None and index > args.at:
                 continue  # still validate the remainder of the input
             if args.initial and index == 1:
-                _write_frame(engine, 0)
+                _write_frame(engine, 0, prefix)
                 emitted = 0
+            if prefix is not None:
+                prefix.append(event)
             engine.execute(event, index)
             processed = index
             if index % every == 0:
-                _write_frame(engine, index)
+                _write_frame(engine, index, prefix)
                 emitted = index
         if args.at is not None and processed < args.at:
             raise ValueError(f"--at must be between 0 and {processed} inclusive")
         if emitted != processed:
-            _write_frame(engine, processed)
+            _write_frame(engine, processed, prefix)
     finally:
         engine.close()
     return 0
@@ -75,6 +86,8 @@ def _emit_frames(args, config: ConformanceConfig) -> int:
 def run(args, config: ConformanceConfig) -> int:
     if args.emit == "frames":
         return _emit_frames(args, config)
+    if args.input_digests:
+        raise ValueError("--input-digests requires --emit frames")
     if args.every is not None or args.initial:
         raise ValueError("--every and --initial require --emit frames")
     events = load_market_events(args.events)

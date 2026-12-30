@@ -113,3 +113,49 @@ def test_rejected_event_still_advances_the_frame_index(tmp_path, capsys):
     assert main(["snapshot", str(trace), "--emit", "outcomes"]) == 0
     statuses = json.loads(capsys.readouterr().out)
     assert [item["status"] for item in statuses] == ["applied", "rejected"]
+
+
+@pytest.mark.parametrize(
+    ("options", "indexes"),
+    [
+        (["--initial", "--every", "2"], [0, 2, 4, 5]),
+        (["--at", "3", "--every", "2"], [2, 3]),
+        (["--at", "0"], [0]),
+        (["--initial", "--at", "0"], [0]),
+    ],
+)
+def test_input_digests_cover_every_command_without_changing_existing_frame_fields(
+    options, indexes, capsys
+):
+    from tracebook.conformance.model import trace_sha256
+    from tracebook.events import load_market_events
+
+    events = load_market_events(INPUT)
+    assert main([*BASE, *options]) == 0
+    original = capsys.readouterr().out
+    assert main([*BASE, "--input-digests", *options]) == 0
+    frames = list(map(json.loads, capsys.readouterr().out.splitlines()))
+    assert [f["index"] for f in frames] == indexes
+    for f in frames:
+        assert f.pop("input_sha256") == trace_sha256(events[: f["index"]])
+    assert original == "".join(json.dumps(f, separators=(",", ":")) + "\n" for f in frames)
+
+
+def test_rejected_duplicate_still_changes_the_declared_prefix(tmp_path, capsys):
+    from tracebook.conformance.model import trace_sha256
+    from tracebook.events import load_market_events
+
+    path = tmp_path / "duplicate.jsonl"
+    path.write_text((INPUT.read_text().splitlines()[0] + "\n") * 2)
+    assert main(["snapshot", str(path), "--emit", "frames", "--input-digests"]) == 0
+    first, second = map(json.loads, capsys.readouterr().out.splitlines())
+    assert first["state"] == second["state"]
+    assert first["input_sha256"] != second["input_sha256"]
+    assert second["input_sha256"] == trace_sha256(load_market_events(path))
+
+
+@pytest.mark.parametrize("emit", ["book", "frame", "fills", "outcomes"])
+def test_digest_flag_cannot_silently_change_other_snapshot_formats(emit, capsys):
+    assert main(["snapshot", str(INPUT), "--emit", emit, "--input-digests"]) == 2
+    out, err = capsys.readouterr()
+    assert not out and "--input-digests requires --emit frames" in err
