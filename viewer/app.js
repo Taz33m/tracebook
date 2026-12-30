@@ -1,3 +1,5 @@
+import { ReplayError, validate } from "./replay.mjs";
+
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, cls) => {
     const n = document.createElement(tag);
@@ -8,55 +10,6 @@ const el = (tag, text, cls) => {
 
 let data, mode, index;
 const fmt = (n) => String(n).padStart(2, "0");
-function validate(d) {
-    const string = (x) => typeof x === "string";
-    const obs = (o) =>
-        Number.isSafeInteger(o.index) &&
-        Number.isSafeInteger(o.resting_order_count) &&
-        string(o.outcome.status) &&
-        string(o.state_hash) &&
-        Array.isArray(o.trades) &&
-        o.trades.every((t) =>
-            [
-                t.symbol,
-                t.price,
-                t.quantity,
-                t.buy_order_id,
-                t.sell_order_id,
-            ].every(string),
-        );
-    if (
-        d.format !== "tracebook.replay.v1" ||
-        !string(d.engine.name) ||
-        !string(d.engine.version) ||
-        !Number.isSafeInteger(d.total) ||
-        !Number.isSafeInteger(d.compared) ||
-        d.total < d.compared ||
-        !Array.isArray(d.frames) ||
-        d.frames.length > 8 ||
-        d.frames.length !== Math.min(8, d.compared) ||
-        (!d.failure && d.total !== d.compared) ||
-        !(
-            d.failure === null ||
-            (string(d.failure.path) &&
-                Number.isSafeInteger(d.failure.index) &&
-                typeof d.failure.operational === "boolean")
-        ) ||
-        !d.frames.every(
-            (f, i) =>
-                string(f.event.op) &&
-                string(f.event.symbol) &&
-                obs(f.reference) &&
-                f.reference.index === d.compared - d.frames.length + i + 1 &&
-                (f.candidate === null
-                    ? d.failure?.operational
-                    : obs(f.candidate) &&
-                      f.candidate.index === f.reference.index) &&
-                typeof f.reordered === "boolean",
-        )
-    )
-        throw Error("Invalid replay");
-}
 function load(d, key) {
     validate(d);
     const previous = mode;
@@ -329,9 +282,13 @@ $("file").onchange = async (e) => {
     }
     try {
         load(JSON.parse(await file.text()), null);
-    } catch {
+    } catch (error) {
         $("error").textContent =
-            "Choose a Tracebook v1 JSON file generated with --replay-output.";
+            error instanceof ReplayError
+                ? error.message
+                : error instanceof SyntaxError
+                  ? "Invalid JSON. Choose a file generated with --replay-output."
+                  : "Could not read this replay. Try another file.";
     }
 };
 for (const key of ["affected", "fixed"]) {
