@@ -524,3 +524,12 @@ footer {
         font-size: 11px;
     }
 }
+.diagnosis {
+    font: var(--mono);
+    color: var(--rust);
+    margin-top: 6px;
+}
+.diagnosis span {
+    display: block;
+    color: #20221e;
+}

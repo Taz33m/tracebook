@@ -582,3 +582,40 @@ test("report both independent verdicts without guessing roles from the names", a
     assert.equal(await page.locator(".failed").count(), 2);
     assert.doesNotMatch(await page.innerText("#title"), /fixed|conform/i);
 });
+
+test("explain localized snapshot values separately from changed observation fields", async (t) => {
+    const page = await viewer(t);
+    const d = fixed();
+    d.failure = {
+        index: 4,
+        path: "$.state.books[0].asks",
+        category: "book_state",
+        operational: false,
+        values: ["1", "0"],
+    };
+    d.frames.at(-1).candidate.resting_order_count = 2;
+    await openComparison(page, fixed(), d);
+    assert.match(
+        await page.innerText(".diagnosis"),
+        /asks\s+Reference 1 · B 0/,
+    );
+    assert.match(
+        await page.innerText("#note"),
+        /resting order count .*A 0 .*B 2/,
+    );
+    const missing = fixed();
+    missing.failure = {
+        index: 4,
+        category: "protocol",
+        operational: true,
+        path: "$",
+    };
+    missing.frames.at(-1).candidate = null;
+    await page.setInputFiles("#file", [
+        localFile(missing, "x.json"),
+        localFile(fixed(), "y.json"),
+    ]);
+    await page.waitForSelector(".diagnosis span:text('observation missing')");
+    assert.match(await page.innerText("#note"), /Comparison unavailable/);
+    assert.match(await page.innerText(".failed"), /Adapter error/);
+});

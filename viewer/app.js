@@ -99,6 +99,33 @@ function displayRuns(pair) {
                         : " checked"),
             ),
         );
+        if (failure) {
+            const terminal = run.frames.at(-1);
+            const observed = terminal && difference(terminal);
+            const values =
+                failure.values ??
+                (observed?.path === failure.path
+                    ? [observed.reference, observed.candidate]
+                    : null);
+            const diagnosis = el("div", null, "diagnosis");
+            diagnosis.append(el("code", failure.path));
+            if (values)
+                diagnosis.append(
+                    el(
+                        "span",
+                        "Reference " +
+                            (values[0] ?? "none") +
+                            " · " +
+                            (side ? "B " : "A ") +
+                            (values[1] ?? "none"),
+                    ),
+                );
+            else if (failure.category === "protocol")
+                diagnosis.append(el("span", failureNote(failure, terminal)));
+            if (failure.operational && failure.category !== "protocol")
+                diagnosis.append(el("span", "Candidate shutdown also failed."));
+            card.append(diagnosis);
+        }
         $("runs").append(card);
     }
 }
@@ -536,7 +563,10 @@ function show(i) {
             !r || !c
                 ? "Comparison unavailable. An observation is missing."
                 : diff
-                  ? diff.key.replaceAll("_", " ") +
+                  ? (diff.fill !== undefined && diff.key !== "fill_count"
+                        ? "Fill " + (diff.fill + 1) + " · "
+                        : "") +
+                    diff.key.replaceAll("_", " ") +
                     " · A " +
                     (diff.reference ?? "none") +
                     " · B " +
