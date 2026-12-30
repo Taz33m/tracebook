@@ -6,7 +6,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
-from zipfile import ZipFile
+from zipfile import ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parent
 JAR = ROOT / "adapter.jar"
@@ -14,13 +14,25 @@ JAR = ROOT / "adapter.jar"
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.parse_args()
+    parser.add_argument(
+        "--sources",
+        type=Path,
+        action="append",
+        default=[],
+        help="Compile a native Java source directory. Repeat for dependencies.",
+    )
+    args = parser.parse_args()
     home = os.environ.get("JAVA_HOME")
     compiler = shutil.which(str(Path(home) / "bin/javac") if home else "javac")
     if not compiler:
         parser.error("install JDK 17 or newer and set JAVA_HOME to its root")
 
     sources = sorted(ROOT.glob("*.java"))
+    for path in args.sources:
+        files = sorted(path.resolve().rglob("*.java"))
+        if not files:
+            parser.error(f"no Java sources found under {path}")
+        sources.extend(files)
     with tempfile.TemporaryDirectory(dir=ROOT) as scratch:
         classes = Path(scratch) / "classes"
         classes.mkdir()
@@ -41,7 +53,7 @@ def main():
         archive = Path(scratch) / JAR.name
         with ZipFile(archive, "w") as jar:
             for file in sorted(classes.rglob("*.class")):
-                jar.writestr(file.relative_to(classes).as_posix(), file.read_bytes())
+                jar.writestr(ZipInfo(file.relative_to(classes).as_posix()), file.read_bytes())
         archive.replace(JAR)
     print("Built adapter.jar")
 

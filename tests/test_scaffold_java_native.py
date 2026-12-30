@@ -220,3 +220,22 @@ def test_generated_native_checks_identify_all_stubs_independently(starter):
     assert "FAIL submit" not in single.stderr
     unknown = local_checks(starter, "misspelled")
     assert unknown.returncode == 2 and "Unknown check" in unknown.stderr
+
+
+def test_source_dependencies_rebuild_without_stale_classes(tmp_path):
+    external = tmp_path / "native source"
+    external.mkdir()
+    (external / "Market.java").write_text("package example; public class Market {}")
+    root = project(tmp_path)
+    build(root, "--sources", external)
+    jar = root / "adapter.jar"
+    with ZipFile(jar) as archive:
+        assert "example/Market.class" in archive.namelist()
+    original = jar.read_bytes()
+    build(root, "--sources", external)
+    assert jar.read_bytes() == original
+    build(root)
+    with ZipFile(jar) as archive:
+        assert "example/Market.class" not in archive.namelist()
+    failed = build(root, "--sources", tmp_path / "absent", check=False)
+    assert failed.returncode == 2 and "no Java sources" in failed.stderr
