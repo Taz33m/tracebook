@@ -116,3 +116,33 @@ def test_read_in_lockstep_without_materializing_either_series():
     report = compare_frames(events(0), events(1))
     assert report["matches"] and report["first_difference"] is None
     assert reads == [500, 500]
+
+
+@pytest.mark.parametrize(
+    "indexes,events,skipped,longest",
+    [
+        ([0], 0, 0, 0),
+        ([1, 2, 3], 3, 0, 0),
+        ([0, 1, 2, 3], 3, 0, 0),
+        ([0, 4, 8, 9], 3, 6, 3),
+        ([4, 5, 9, 10], 4, 6, 3),
+        ([1000000000000], 1, 999999999999, 999999999999),
+    ],
+)
+def test_bound_sampling_to_the_supplied_prefix(indexes, events, skipped, longest):
+    from tracebook.snapshots.series import compare_frames
+
+    data = [(i, 1) for i in indexes]
+    report = compare_frames(_series(data), _series(data))
+    assert report["sampling"] == {
+        "first_index": indexes[0],
+        "initial_included": indexes[0] == 0,
+        "sampled_events": events,
+        "skipped_events": skipped,
+        "largest_skip": longest,
+    }
+    assert report["last_index"] == indexes[-1]
+    assert report["checkpoints"] == len(indexes)
+    assert ("initial_state" in report["unchecked"]) == (indexes[0] != 0)
+    assert ("unsampled_events" in report["unchecked"]) == (skipped > 0)
+    assert {"fills", "outcomes", "input_trace", "after_last_checkpoint"} <= set(report["unchecked"])
