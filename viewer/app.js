@@ -156,11 +156,50 @@ function failureNote(failure, frame) {
     );
 }
 
+function showState(frame, previous) {
+    $("state").hidden = !frame;
+    $("digests").replaceChildren();
+    if (!frame) return;
+    const { reference: r, candidate: c } = frame;
+    $("agreement").textContent = !c
+        ? "Candidate unavailable"
+        : r.state_hash === c.state_hash
+          ? "Hashes match"
+          : "Hashes differ";
+    $("before").textContent = "Before event " + r.index;
+    $("after").textContent = "After event " + r.index;
+    for (const key of ["reference", "candidate"]) {
+        const row = el("tr");
+        const heading = el(
+            "th",
+            key === "reference" ? "Reference" : "Candidate",
+        );
+        heading.scope = "row";
+        row.append(heading);
+        for (const observation of [previous?.[key], frame[key]]) {
+            const td = el("td");
+            if (observation) {
+                const n = observation.resting_order_count;
+                td.append(
+                    el(
+                        "strong",
+                        n + (n === 1 ? " resting order" : " resting orders"),
+                    ),
+                    el("code", observation.state_hash),
+                );
+            } else td.textContent = "Not captured";
+            row.append(td);
+        }
+        $("digests").append(row);
+    }
+}
+
 function show(i) {
     index = i;
     const f = data.frames[i],
         chart = $("chart");
     chart.replaceChildren();
+    showState(f, data.frames[i - 1]);
     $("prev").disabled = i <= 0;
     $("next").disabled = i >= data.frames.length - 1;
     [...$("events").children].forEach((b, j) => {
