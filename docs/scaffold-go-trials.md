@@ -138,14 +138,14 @@ the generated `engine.go` and pins its module dependencies.
 | --- | ---: |
 | Intrepid translation | 112 |
 | Crypton translation, including all callbacks | 170 |
-| Shared FIFO support in `command.go`, `fifo.go` and `queue.go` | 285 |
-| Other shared runtime support | 884 |
-| Generated tests, including 245 FIFO helper test lines | 861 |
-| Crypton-specific checks | 44 |
+| Shared FIFO support in `command.go`, `fifo.go` and `queue.go` | 295 |
+| Other shared runtime support | 891 |
+| Generated tests, including 329 FIFO helper test lines | 945 |
+| Crypton-specific checks | 59 |
 | Shared Go benchmark | 65 |
 
-A generated project with Intrepid has 1,281 runtime Go lines. With
-Crypton it has 1,339. The shorter Intrepid translation moves work into
+A generated project with Intrepid has 1,298 runtime Go lines. With
+Crypton it has 1,356. The shorter Intrepid translation moves work into
 shared code and increases total runtime source. Counts exclude module
 files, upstream libraries, Python tooling and documentation. This was
 an agent-run local exercise. The second engine used a different API
