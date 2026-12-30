@@ -239,3 +239,44 @@ def test_source_dependencies_rebuild_without_stale_classes(tmp_path):
         assert "example/Market.class" not in archive.namelist()
     failed = build(root, "--sources", tmp_path / "absent", check=False)
     assert failed.returncode == 2 and "no Java sources" in failed.stderr
+
+
+@pytest.fixture(scope="module")
+def coral_root():
+    root = os.environ.get("TRACEBOOK_CORAL_ROOT")
+    if not root:
+        pytest.skip("set TRACEBOOK_CORAL_ROOT to the three local CoralME checkouts")
+    return Path(root)
+
+
+@pytest.fixture(scope="module")
+def coralme(tmp_path_factory, coral_root):
+    from integrations.scaffold_java.coral import PINS
+    from tracebook.scaffold.checks import fixtures
+
+    root = project(tmp_path_factory.mktemp("Java engine"))
+    (root / "Engine.java").write_bytes(
+        (ROOT / "integrations/scaffold_java/Engine.java").read_bytes()
+    )
+    for name, data in fixtures().items():
+        path = root / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(data)
+    arguments = [arg for pin in PINS for arg in ("--sources", pin.verify(coral_root))]
+    build(root, *arguments)
+    for pin in PINS:
+        pin.verify(coral_root)
+    return root
+
+
+def test_pinned_coralme_passes_native_and_process_checks(coralme):
+    from tracebook.conformance import ExternalProcessAdapterFactory
+    from tracebook.scaffold.doctor import diagnose
+
+    checked = local_checks(coralme)
+    assert checked.returncode == 0, checked.stderr
+    factory = ExternalProcessAdapterFactory([sys.executable, str(coralme / "adapter.py")])
+    report = diagnose(coralme, factory)
+    assert report["engine"]["name"] == "CoralME (starter)"
+    assert report["engine"]["version"] == "1.11.7"
+    assert report["passed"] == len(report["checks"]), report
