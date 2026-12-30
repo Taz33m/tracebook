@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Iterable
 
 from .compare import BookReplayReport, run_book_replay
+from .evidence import SavedBookReplay
 from .minimize import same_book_replay_failure
 from .model import ARTIFACT_SCHEMA_VERSION, BookReplayEvent
 from .protocol import BookReplayAdapterFactory
@@ -64,3 +65,31 @@ def compare_book_replay_revisions(
         )
 
     return BookReplayRevisionComparison(compare(control_factory), compare(candidate_factory))
+
+
+def recheck_book_replay(
+    saved: SavedBookReplay, candidate_factory: BookReplayAdapterFactory
+) -> dict:
+    """Re-evaluate an archived failure against a new candidate revision."""
+    result = run_book_replay(
+        saved.events, candidate_factory, verify_snapshots=saved.report.verify_snapshots
+    )
+    if result.operational_failure:
+        verdict = "operational_failure"
+    elif result.conformant:
+        verdict = "resolved"
+    elif result.compared_events == saved.report.compared_events and same_book_replay_failure(
+        saved.report, result
+    ):
+        verdict = "reproduced"
+    else:
+        verdict = "changed_failure"
+    return {
+        "artifact_type": "tracebook.book-replay.recheck",
+        "schema_version": ARTIFACT_SCHEMA_VERSION,
+        "verdict": verdict,
+        "exit_code": 2 if result.operational_failure else int(not result.conformant),
+        "saved_report": saved.report.to_dict(),
+        "current_report": result.to_dict(),
+        "source_event_indexes": list(saved.source_indexes),
+    }
