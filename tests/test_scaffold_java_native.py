@@ -233,6 +233,9 @@ def test_source_dependencies_rebuild_without_stale_classes(tmp_path):
     with ZipFile(jar) as archive:
         assert "example/Market.class" in archive.namelist()
     original = jar.read_bytes()
+    # Files ignored by the candidate snapshot must never influence the JAR.
+    (external / ".git").mkdir()
+    (external / ".git/Wrong.java").write_text("package forbidden; public class Wrong {}")
     build(root, "--sources", external)
     assert jar.read_bytes() == original
     build(root)
@@ -575,3 +578,20 @@ else:
     raise AssertionError("JVM startup failure ignored")
 """
     subprocess.run([sys.executable, "-c", script], cwd=starter, check=True, timeout=15)
+
+
+def test_a_class_inside_ignored_git_metadata_cannot_claim_a_reviewed_source_pin(tmp_path):
+    from tracebook.conformance.evidence import candidate_snapshot_id
+
+    library = tmp_path / "engine"
+    library.mkdir()
+    snapshot = candidate_snapshot_id(library)
+    (library / ".git").mkdir()
+    (library / ".git/Market.java").write_text("package example; public class Market {}")
+    assert candidate_snapshot_id(library) == snapshot
+    root = project(tmp_path)
+    failed = build(
+        root, "--pin-sources", library, "example.Market", "a" * 40, snapshot, check=False
+    )
+    assert failed.returncode == 2
+    assert "no Java sources" in failed.stderr and not (root / "adapter.jar").exists()
