@@ -16,6 +16,7 @@ from tracebook.book_replay import (
     run_book_replay,
     read_book_replay_evidence,
     recheck_book_replay,
+    run_book_replay_campaign,
     minimize_book_replay_failure,
 )
 from tracebook.book_replay.cli import main
@@ -118,3 +119,33 @@ def test_reduction_rejects_different_control_identity_and_fabricated_final_hash(
             report["candidate_engine"]["version"] = "2"
         with pytest.raises(BookReplayError):
             read_book_replay_evidence(payload, trace)
+
+
+@pytest.mark.parametrize("control", [None, Reference])
+def test_failed_campaign_replays_from_embedded_evidence_without_source(tmp_path, capsys, control):
+    campaign = run_book_replay_campaign(
+        Faulty, traces=3, events_per_trace=50, control_factory=control
+    )
+    path = tmp_path / "campaign"
+    path.write_text(json.dumps(campaign.to_dict()))
+    assert main(["recheck", str(path), "--candidate-cmd", CANDIDATE]) == 1
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["verdict"] == "reproduced"
+    assert payload["current_report"]["trace"]["event_count"] == 3
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "failure_id",
+        "original_events",
+        "minimized_events",
+        "original_trace_sha256",
+        "original_divergence_event",
+    ],
+)
+def test_corrupt_campaign_identity_or_embedded_evidence_fails(field):
+    payload = run_book_replay_campaign(Faulty, traces=1, events_per_trace=20).to_dict()
+    payload["failure"][field] = None
+    with pytest.raises(BookReplayError):
+        read_book_replay_evidence(payload)

@@ -401,6 +401,42 @@ class BookReplayCampaignFailure:
         }
 
 
+def _campaign_id(seed: int, requested_traces: int, events_per_trace: int) -> str:
+    payload = {
+        "generator_version": BOOK_REPLAY_GENERATOR_VERSION,
+        "profile": PROFILE_NAME,
+        "seed": seed,
+        "requested_traces": requested_traces,
+        "events_per_trace": events_per_trace,
+    }
+    encoded = json.dumps(
+        payload,
+        sort_keys=True,
+        separators=(",", ":"),
+        allow_nan=False,
+    ).encode("utf-8")
+    return "sha256:" + hashlib.sha256(encoded).hexdigest()
+
+
+def _failure_id(
+    campaign_id: str, trace_index: int, original: str, reduced: str, divergence: dict
+) -> str:
+    payload = {
+        "campaign_id": campaign_id,
+        "trace_index": trace_index,
+        "original_trace_sha256": original,
+        "reduced_trace_sha256": reduced,
+        "reduced_divergence": divergence,
+    }
+    encoded = json.dumps(
+        payload,
+        sort_keys=True,
+        separators=(",", ":"),
+        allow_nan=False,
+    ).encode("utf-8")
+    return "failure-" + hashlib.sha256(encoded).hexdigest()[:20]
+
+
 @dataclass(frozen=True)
 class BookReplayCampaignResult:
     seed: int
@@ -419,20 +455,7 @@ class BookReplayCampaignResult:
 
     @property
     def campaign_id(self) -> str:
-        payload = {
-            "generator_version": BOOK_REPLAY_GENERATOR_VERSION,
-            "profile": PROFILE_NAME,
-            "seed": self.seed,
-            "requested_traces": self.requested_traces,
-            "events_per_trace": self.events_per_trace,
-        }
-        encoded = json.dumps(
-            payload,
-            sort_keys=True,
-            separators=(",", ":"),
-            allow_nan=False,
-        ).encode("utf-8")
-        return "sha256:" + hashlib.sha256(encoded).hexdigest()
+        return _campaign_id(self.seed, self.requested_traces, self.events_per_trace)
 
     @property
     def failure_id(self) -> Optional[str]:
@@ -441,20 +464,13 @@ class BookReplayCampaignResult:
         divergence = self.failure.minimization.report.divergence
         if divergence is None:
             raise BookReplayError("campaign failure has no reduced divergence")
-        payload = {
-            "campaign_id": self.campaign_id,
-            "trace_index": self.failure.trace.index,
-            "original_trace_sha256": trace_sha256(self.failure.original_events),
-            "reduced_trace_sha256": trace_sha256(self.failure.minimization.events),
-            "reduced_divergence": divergence.to_dict(),
-        }
-        encoded = json.dumps(
-            payload,
-            sort_keys=True,
-            separators=(",", ":"),
-            allow_nan=False,
-        ).encode("utf-8")
-        return "failure-" + hashlib.sha256(encoded).hexdigest()[:20]
+        return _failure_id(
+            self.campaign_id,
+            self.failure.trace.index,
+            trace_sha256(self.failure.original_events),
+            trace_sha256(self.failure.minimization.events),
+            divergence.to_dict(),
+        )
 
     def to_dict(self) -> dict:
         minimization_runs = self.failure.minimization.runs if self.failure else 0
