@@ -264,8 +264,12 @@ def test_wrong_fill_ids_fail_both_generated_tests_and_live_comparison(tmp_path):
 def test_cancel_before_replacement_validation_is_detected(tmp_path):
     check_broken_hook(
         tmp_path,
-        "if old.ticks == 0 || old.lots == 0 {",
-        "if old.ticks == 0 || old.lots == 0 { self.native.cancel(old.id);",
+        "lifecycle::cancel_and_new(self, change, at)",
+        """if change.ticks == Some(0) {
+             self.native.cancel(change.id);
+             return Ok(Execution::Rejected(Reason::InvalidReplacement, "zero".into()));
+           }
+           lifecycle::cancel_and_new(self, change, at)""",
         "Book::replace must validate before canceling the old order",
     )
 

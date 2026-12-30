@@ -213,6 +213,28 @@ fn replace() {
             }
         ]
     );
+    // A price-only change after a partial fill keeps the remainder.
+    applied(book.replace(
+        Change {
+            ticks: Some(111),
+            ..change
+        },
+        at(8),
+    ));
+    let moved = book
+        .snapshot()
+        .unwrap()
+        .into_iter()
+        .find(|order| order.id == BUY.id)
+        .unwrap();
+    assert_eq!(
+        moved,
+        Limit {
+            ticks: 111,
+            lots: BUY.lots - ask.lots,
+            ..BUY
+        }
+    );
 }
 
 #[test]
