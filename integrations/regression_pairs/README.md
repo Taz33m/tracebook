@@ -98,6 +98,13 @@ tracebook-conformance minimize "$d/masked.jsonl" \
 cmp "$d/reduced.jsonl" "$work/reduced.jsonl"
 ```
 
+For the automated check, also install [Just](https://just.systems/) (CI uses 1.59.0).
+Run `just regressions` to perform the entire check
+in a temporary directory, including a diff of the full report. Use
+`just regressions-check "$work/engines"` to reuse the compiled binaries.
+The proof records the reference version. A release version change requires
+reviewing and regenerating that report.
+
 The CSV identifies the fixing commit by its first 12 hex digits. Blank
 reduction fields mean that the input did not separate the builds. The
 harness aborts on adapter errors, revision mismatches, failed replays or

@@ -40,3 +40,31 @@ smoke:
 # Check built wheels in a clean disposable environment, preserving editable installs.
 wheel-smoke:
     bash tools/smoke_wheel_pair.sh
+
+# Rebuild eight pinned adapters and check all 60 historical scenarios.
+regressions:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT
+    integrations/regression_pairs/build.sh "$tmp/engines"
+    just regressions-check "$tmp/engines"
+
+# Reuse a local build and verify the complete archived report.
+[positional-arguments]
+regressions-check engines:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    d=integrations/regression_pairs
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT
+    python "$d/benchmark.py" "$1" --traces "$tmp/cases/inputs" > "$tmp/results.csv"
+    diff -u "$d/results.csv" "$tmp/results.csv"
+    cmp "$d/masked.jsonl" "$tmp/cases/inputs/fok-masked-CANCEL_RESTING-buy-1.jsonl"
+    control=$(python -c 'import shlex,sys;print(shlex.quote(sys.argv[1]))' "$1/25a2ce7fbcd44bebeae6a503b23221b018422438")
+    tracebook-conformance minimize "$d/masked.jsonl" --self-trade-policy CANCEL_RESTING \
+      --events-output "$tmp/reduced.jsonl" --output "$tmp/proof.json" \
+      --control-cmd "$control" --candidate "$1/111def110fde5eee5c756463f7546e3e22fb4f8f"
+    cmp "$d/reduced.jsonl" "$tmp/reduced.jsonl"
+    diff -u "$d/proof.json" "$tmp/proof.json"
+    echo "Historical comparisons, deletion checks and full reduction report agree."
