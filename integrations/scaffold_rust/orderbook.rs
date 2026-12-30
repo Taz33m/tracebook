@@ -1,5 +1,5 @@
 //! FIFO trial for orderbook-rs 0.12.0 and pricelevel 0.9.1.
-use crate::{At, Change, Execution, Fill, Limit, Reason, Reply, Side};
+use crate::{At, Change, Execution, Fill, Limit, Reason, Reply, Side, lifecycle};
 use orderbook_rs::{OrderBook, OrderBookError, StubClock};
 use pricelevel::{Hash32, Id, OrderType, OrderUpdate, Quantity, Side as NativeSide, TimeInForce};
 use std::sync::Arc;
@@ -17,10 +17,6 @@ fn source(id: Id) -> Result<u64, String> {
 fn ticks(raw: u128) -> Result<u64, String> {
     raw.try_into()
         .map_err(|_| "native price exceeds u64".into())
-}
-
-fn inactive() -> Execution {
-    Execution::Rejected(Reason::Inactive, "no such resting order".into())
 }
 
 fn resting(order: &OrderType<()>) -> Result<Limit, String> {
@@ -103,38 +99,28 @@ impl Book {
     pub fn cancel(&mut self, id: u64, _at: At) -> Reply {
         match self.0.cancel_order(Id::sequential(id)) {
             Ok(Some(_)) => Ok(Execution::Applied(vec![])),
-            Ok(None) => Ok(inactive()),
+            Ok(None) => Ok(Execution::inactive()),
             Err(error) => Err(error.to_string()),
         }
     }
 
     pub fn reduce(&mut self, id: u64, by: u64, at: At) -> Reply {
-        let Some(order) = self.0.get_order(Id::sequential(id)) else {
-            return Ok(inactive());
-        };
-        let Some(left) = order.visible_quantity().as_u64().checked_sub(by) else {
-            return Ok(Execution::Rejected(
-                Reason::InvalidOrder,
-                "exceeds remaining".into(),
-            ));
-        };
-        if left == 0 {
-            return self.cancel(id, at);
-        }
-        let update = OrderUpdate::UpdateQuantity {
-            order_id: order.id(),
-            new_quantity: Quantity::new(left),
-        };
-        match self.0.update_order(update) {
-            Ok(Some(_)) => Ok(Execution::Applied(vec![])),
-            Ok(None) => Ok(inactive()),
-            Err(error) => Err(error.to_string()),
-        }
+        lifecycle::reduce_via_amend(self, id, by, at, |book, left| {
+            let update = OrderUpdate::UpdateQuantity {
+                order_id: Id::sequential(id),
+                new_quantity: Quantity::new(left),
+            };
+            match book.0.update_order(update) {
+                Ok(Some(_)) => Ok(Execution::Applied(vec![])),
+                Ok(None) => Ok(Execution::inactive()),
+                Err(error) => Err(error.to_string()),
+            }
+        })
     }
 
     pub fn replace(&mut self, change: Change, at: At) -> Reply {
         let Some(order) = self.0.get_order(Id::sequential(change.id)) else {
-            return Ok(inactive());
+            return Ok(Execution::inactive());
         };
         let mut old = resting(&order)?;
         old.ticks = change.ticks.unwrap_or(old.ticks);
