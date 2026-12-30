@@ -107,3 +107,31 @@ def test_workspace_and_plan_never_ignore_a_stale_default_receipt(tmp_path):
             load_capture(source, revision="before")
     with pytest.raises(ConformanceError, match="real evidence manifest"):
         load_capture(path.parent / "missing.json", revision="before")
+
+
+def test_source_delta_tracks_modes_and_link_changes_without_exposing_contents(tmp_path):
+    from tracebook.conformance.evidence_diff import source_changes
+
+    before = load_capture(_capture(tmp_path / "first"), revision="before")
+    source = _candidate(tmp_path)
+    (source / "README.md").chmod(0o755)
+    (source / "src/engine.txt").unlink()
+    (source / "src/new.txt").write_bytes(b"private engine")
+    (source / "link").symlink_to("src/new.txt")
+    path = prepare_evidence_workspace(
+        source, tmp_path / "second", candidate_name="example/matcher", candidate_revision="after"
+    )
+    plan = json.loads(path.read_bytes())
+    _write_pair(path, plan, _qualification(plan))
+    after = load_capture(path, revision="after")
+    changes = source_changes(before, after)
+    assert [(c["path"], c["change"]) for c in changes] == [
+        ("README.md", "modified"),
+        ("link", "added"),
+        ("src/engine.txt", "removed"),
+        ("src/new.txt", "added"),
+    ]
+    assert changes[0]["baseline"]["sha256"] == changes[0]["candidate"]["sha256"]
+    assert changes[0]["candidate"]["kind"] == "file-executable"
+    assert changes[1]["candidate"]["kind"] == "symlink"
+    assert "private engine" not in json.dumps(changes)
