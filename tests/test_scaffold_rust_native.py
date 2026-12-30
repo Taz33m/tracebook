@@ -397,8 +397,10 @@ def assert_starter_contract(factory, tmp_path):
     from tracebook.scaffold.doctor import diagnose
     from tracebook.scaffold.project import publish
 
-    report = diagnose(publish(tmp_path / "rust", fixtures()), factory)
-    assert report["passed"] == len(report["checks"]) == 11, report
+    folder = publish(tmp_path / "rust", fixtures(extended=True))
+    for extended, count in ((False, 11), (True, 21)):
+        report = diagnose(folder, factory, extended=extended)
+        assert report["passed"] == len(report["checks"]) == count, report
 
 
 def test_doctor_passes_real_rust_matcher_including_tick_grid(matcher, tmp_path):
