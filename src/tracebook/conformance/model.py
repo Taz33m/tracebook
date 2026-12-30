@@ -419,8 +419,8 @@ class BookSnapshot:
     def from_dict(cls, data: Mapping[str, Any]) -> "BookSnapshot":
         if not isinstance(data, Mapping):
             raise ConformanceError("book snapshot must be an object")
-        bids = data.get("bids", [])
-        asks = data.get("asks", [])
+        bids = data.get("bids")
+        asks = data.get("asks")
         if not isinstance(bids, list) or not isinstance(asks, list):
             raise ConformanceError("book bids and asks must be arrays")
         return cls(
@@ -454,7 +454,7 @@ class BookState:
     def from_dict(cls, data: Mapping[str, Any]) -> "BookState":
         if not isinstance(data, Mapping):
             raise ConformanceError("state must be an object")
-        books = data.get("books", [])
+        books = data.get("books")
         if not isinstance(books, list):
             raise ConformanceError("state books must be an array")
         return cls(tuple(BookSnapshot.from_dict(item) for item in books))
@@ -506,7 +506,7 @@ class Observation:
     def from_dict(cls, data: Mapping[str, Any]) -> "Observation":
         if not isinstance(data, Mapping):
             raise ConformanceError("observation must be an object")
-        trades = data.get("trades", [])
+        trades = data.get("trades")
         if not isinstance(trades, list):
             raise ConformanceError("observation trades must be an array")
         return cls(

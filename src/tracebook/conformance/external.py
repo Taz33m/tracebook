@@ -219,7 +219,11 @@ class ExternalProcessAdapter:
     def apply(self, event: MarketEvent, index: int) -> Observation:
         self._send({"type": "event", "index": index, "event": event.to_dict()})
         message = self._receive("observation")
-        observation = Observation.from_dict(message)
+        try:
+            observation = Observation.from_dict(message)
+        except ConformanceError as exc:
+            self._broken = True
+            raise AdapterProtocolError(f"invalid candidate observation: {exc}") from exc
         if observation.index != index:
             self._broken = True
             raise AdapterProtocolError(
@@ -234,7 +238,11 @@ class ExternalProcessAdapter:
         if not matches_counter(message.get("index"), self._last_index):
             self._broken = True
             raise AdapterProtocolError("candidate snapshot reported the wrong event index")
-        return BookState.from_dict(message.get("state", {}))
+        try:
+            return BookState.from_dict(message.get("state", {}))
+        except ConformanceError as exc:
+            self._broken = True
+            raise AdapterProtocolError(f"invalid candidate snapshot: {exc}") from exc
 
     def close(self) -> None:
         if self._closed:

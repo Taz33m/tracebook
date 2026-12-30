@@ -83,3 +83,45 @@ def test_boolean_and_float_cannot_confirm_empty_trace():
     candidate = peer(READY, COMPLETE.replace(":0}", ":0.0}"))
     with pytest.raises(AdapterProtocolError, match="event_count"):
         candidate.close()
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        {},
+        {"state": {}},
+        {"state": {"books": [{"symbol": "X", "asks": []}]}},
+        {"state": {"books": [{"symbol": "X", "bids": []}]}},
+    ],
+)
+def test_snapshot_must_distinguish_empty_queues_from_missing_evidence(state):
+    candidate = peer(READY, json.dumps({"type": "snapshot", "index": 0, **state}))
+    with pytest.raises(AdapterProtocolError, match="snapshot"):
+        candidate.snapshot()
+    candidate.close()
+
+
+def test_empty_book_is_valid_when_explicit():
+    candidate = peer(READY, SNAPSHOT, COMPLETE)
+    assert candidate.snapshot().books == ()
+    candidate.close()
+
+
+def test_missing_trades_must_not_count_as_no_fills():
+    from tracebook.events import MarketEvent
+
+    candidate = peer(
+        READY,
+        json.dumps(
+            dict(
+                type="observation",
+                index=1,
+                outcome=dict(status="applied"),
+                state_hash="0" * 64,
+                resting_order_count=0,
+            )
+        ),
+    )
+    with pytest.raises(AdapterProtocolError, match="trades"):
+        candidate.apply(MarketEvent.from_mapping(dict(op="clear", symbol="X")), 1)
+    candidate.close()

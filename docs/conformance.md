@@ -552,6 +552,13 @@ The adapter is a long-running child process. Stdin and stdout carry UTF-8 NDJSON
 Stdout is reserved for protocol frames; diagnostics belong on stderr. Tracebook
 starts the command as an argument list with no shell interpolation.
 
+Include `trades` on every observation and `state.books` on every snapshot.
+Each book must include `bids` and `asks`. Send empty arrays for empty
+collections. A missing field leaves the outcome unverified and fails the
+protocol check. Frame keys must be unique. Protocol version numbers, event
+indexes and completion counts must be JSON integers. Keep the engine's
+own `engine.version` a string.
+
 Host to candidate, once:
 
 ```json
