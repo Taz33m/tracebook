@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Iterable
+from decimal import Decimal
 
 from ..conformance.model import (
     BookSnapshot,
@@ -13,6 +14,8 @@ from ..conformance.model import (
     Observation,
     Outcome,
     TradeFill,
+    RestingOrder,
+    canonical_decimal,
 )
 from ..events import MarketEvent
 
@@ -56,6 +59,32 @@ class Binding:
 
     def books(self) -> Iterable[BookSnapshot]:
         raise NotImplementedError("engine.py: implement books")
+
+    def resting(
+        self, order_id: int, owner: int, price: int | Decimal | str, remaining: int | Decimal | str
+    ) -> RestingOrder:
+        return RestingOrder(
+            order_id,
+            canonical_decimal(price),
+            canonical_decimal(remaining, self.config.quantity_decimal_places),
+            owner,
+        )
+
+    def fill(
+        self,
+        symbol: str,
+        buy: int,
+        sell: int,
+        price: int | Decimal | str,
+        size: int | Decimal | str,
+    ) -> TradeFill:
+        return TradeFill(
+            symbol,
+            buy,
+            sell,
+            canonical_decimal(price),
+            canonical_decimal(size, self.config.quantity_decimal_places),
+        )
 
     def snapshot(self) -> BookState:
         return BookState(tuple(sorted(self.books(), key=lambda b: b.symbol)))
