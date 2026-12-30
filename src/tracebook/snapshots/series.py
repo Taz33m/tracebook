@@ -42,6 +42,7 @@ def read_frames(
     spec = mapping or Projection()
     previous = -1
     envelope = None
+    has_ids = owners = None
     for number, raw in enumerate(lines, 1):
         try:
             line = raw.decode("utf-8") if isinstance(raw, bytes) else raw
@@ -54,6 +55,14 @@ def read_frames(
                 raise ValueError("cannot mix native and protocol frames in one export")
             if book.checkpoint is None or book.checkpoint <= previous:
                 raise ValueError(f"expected a strictly increasing event index after {previous}")
+            # Empty books provide no evidence about the next row shape.
+            # A non-empty stream must keep projecting the same order detail.
+            if book.has_ids is not None:
+                if has_ids is not None and has_ids != book.has_ids:
+                    raise ValueError("order_id must appear at every nonempty checkpoint or none")
+                if owners is not None and owners != book.owners:
+                    raise ValueError("owner must appear at every nonempty checkpoint or none")
+                has_ids, owners = book.has_ids, book.owners
             previous, envelope = book.checkpoint, kind
         except ValueError as exc:
             raise ValueError(f"{source}: line {number}: {exc}") from exc
