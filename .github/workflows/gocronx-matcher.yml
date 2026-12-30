@@ -83,8 +83,9 @@ jobs:
           print(Path(package["manifest_path"]).parent)
             '
           )
-          test -d "$matcher"
-          TRACEBOOK_MATCHER_CHECKOUT="$matcher" python -m pytest tests/test_scaffold_rust_capture.py
+          checkout=$(git -C "$matcher" rev-parse --show-toplevel)
+          test "$(git -C "$checkout" rev-parse HEAD)" = b8d48356c8a2677e0d8a1965d754e3c4884bb947
+          TRACEBOOK_MATCHER_CHECKOUT="$checkout" python -m pytest tests/test_scaffold_rust_capture.py
 
       - name: Qualify fifo-limit-v1
         run: |
