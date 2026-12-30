@@ -9,8 +9,10 @@ from ..conformance.protocol import AdapterFactory
 from .checks import cases
 
 
-def diagnose(root: Path, factory: AdapterFactory) -> dict:
-    checks = cases()
+def diagnose(root: Path, factory: AdapterFactory, *, only: tuple[str, ...] = ()) -> dict:
+    checks = tuple(c for c in cases() if not only or c.name in only)
+    if only and len(checks) != len(set(only)):
+        raise ValueError("unknown starter check")
     for case in checks:
         file = root / case.path
         if not file.is_file() or file.read_bytes() != case.encode():
@@ -39,6 +41,7 @@ def diagnose(root: Path, factory: AdapterFactory) -> dict:
         artifact_type="tracebook.starter.diagnosis",
         schema_version=1,
         checks=rows,
+        skipped=[case.name for case in cases() if case not in checks],
         passed=sum(r["status"] == "pass" for r in rows),
         errors=sum(r["status"] == "error" for r in rows),
     )
@@ -60,6 +63,8 @@ def render(report: dict) -> str:
             for name in ("snapshot_error", "close_error"):
                 if diff.get(name):
                     lines.append("  " + diff[name])
+    if report["skipped"]:
+        lines.append("Not selected  " + ", ".join(report["skipped"]))
     total = len(report["checks"])
     lines.append(
         f"{report['passed']}/{total} starter checks passed. Profile qualification is separate."
@@ -70,6 +75,6 @@ def render(report: dict) -> str:
 def run(args, factory: AdapterFactory) -> int:
     import json
 
-    report = diagnose(args.project, factory)
+    report = diagnose(args.project, factory, only=tuple(args.only))
     print(json.dumps(report, indent=2) if args.json else render(report))
     return 2 if report["errors"] else int(report["passed"] != len(report["checks"]))

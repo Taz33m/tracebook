@@ -46,3 +46,19 @@ def test_doctor_runs_a_real_peer_and_distinguishes_setup_errors(tmp_path, capsys
     assert main(["doctor", str(project), "--candidate", str(project / "missing")]) == 2
     err = capsys.readouterr().out
     assert "0/8" in err and "missing" in err
+
+
+def test_focus_on_one_translation_without_claiming_full_coverage(tmp_path):
+    peer = publish(tmp_path / "test", fixtures())
+    calls = []
+
+    def logged(config):
+        calls.append(config)
+        return ReferenceEngineAdapter(config)
+
+    result = diagnose(peer, logged, only=("replace", "replace", "tick-grid"))
+    assert len(calls) == 2 and result["passed"] == 2
+    assert [r["name"] for r in result["checks"]] == ["replace", "tick-grid"]
+    assert len(result["skipped"]) == 6 and "limit" in result["skipped"]
+    with pytest.raises(ValueError, match="unknown"):
+        diagnose(peer, logged, only=("unknown",))
