@@ -11,11 +11,18 @@ from pathlib import Path
 from .evidence import compare_evidence
 from .oracle import NativeRun, measure_native
 from .runtime import native_runtime
-from .sessions import REVISION, SESSIONS
+from .sessions import REVISION, SESSIONS, reviewed_mapping
 from .trial import evaluate, negative_controls
 
 
 def run(checkout: Path, mode: str, ticker: str | None) -> dict:
+    if mode == "mapping":
+        selected = next((s for s in SESSIONS if s.ticker == ticker), None)
+        if selected is None:
+            raise ValueError("select exactly one --session to export a reviewed mapping")
+        selected.read(checkout)
+        return reviewed_mapping(selected)
+
     expected = json.loads(Path(__file__).with_name("expected.json").read_bytes())
     captures = {s: s.read(checkout) for s in SESSIONS if ticker in (None, s.ticker)}
     if not captures or mode not in {"pinned", "live", "oracle"}:
@@ -47,9 +54,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--mode",
-        choices=["pinned", "live", "oracle"],
+        choices=["pinned", "live", "oracle", "mapping"],
         default="pinned",
-        help="Use frozen native evidence (default), run both engines, or verify native pins only.",
+        help="Use frozen evidence (default), compare both engines, verify the native "
+        "oracle alone, or print one verified session's mapping.",
     )
     args = parser.parse_args(argv)
     try:
