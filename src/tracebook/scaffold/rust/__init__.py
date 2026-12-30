@@ -44,6 +44,7 @@ def _protocol() -> dict[str, bytes]:
 
 
 _PROJECT = (
+    "README.md",
     "Cargo.toml",
     "Cargo.lock",
     "src/main.rs",
