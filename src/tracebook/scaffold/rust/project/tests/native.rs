@@ -72,13 +72,29 @@ fn cancel() {
 #[test]
 fn reduce() {
     let mut book = book();
-    let half = BUY.lots / 2;
-    rejected(book.reduce(BUY.id, half, at(1)), Reason::Inactive);
+    // A half-sized decrement cannot distinguish "remove by" from "set to".
+    let by = BUY.lots / 4;
+    rejected(book.reduce(BUY.id, by, at(1)), Reason::Inactive);
     applied(book.submit(BUY, at(2)));
-    applied(book.reduce(BUY.id, half, at(3)));
-    assert_eq!(book.snapshot().unwrap(), [Limit { lots: half, ..BUY }]);
-    applied(book.reduce(BUY.id, half, at(4)));
+    applied(book.reduce(BUY.id, by, at(3)));
+    let reduced = Limit {
+        lots: BUY.lots - by,
+        ..BUY
+    };
+    assert_eq!(
+        book.snapshot().unwrap(),
+        [reduced],
+        "Book::reduce takes a decrement"
+    );
+    rejected(book.reduce(BUY.id, BUY.lots, at(4)), Reason::InvalidOrder);
+    assert_eq!(
+        book.snapshot().unwrap(),
+        [reduced],
+        "over-reduction mutated the order"
+    );
+    applied(book.reduce(BUY.id, reduced.lots, at(5)));
     assert!(book.snapshot().unwrap().is_empty());
+    rejected(book.cancel(BUY.id, at(6)), Reason::Inactive);
 }
 
 #[test]
