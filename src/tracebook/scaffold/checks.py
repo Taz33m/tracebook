@@ -119,6 +119,33 @@ _EXTENDED: dict[str, tuple[str, Callable[[], tuple[MarketEvent, ...]]]] = {
         "Show both bid levels. A sell trades one at 101 before two at 99.",
         lambda: (_limit(1, 4, price=99), _limit(2, 1, price=101), _limit(3, 3, "SELL", price=99)),
     ),
+    "partial-reduce": (
+        "After a fill and a reduction, order 1 still leads with two units.",
+        lambda: (
+            _limit(1, 5),
+            _limit(2, 3),
+            _limit(3, 2, "SELL"),
+            _event("reduce", order_id=1, quantity=1),
+            _limit(4, 3, "SELL"),
+        ),
+    ),
+    "partial-reprice": (
+        "Reprice the four remaining units without restoring the two already sold.",
+        lambda: (
+            _limit(1, 6, "SELL"),
+            _limit(2, 2),
+            _event("replace", order_id=1, price=101),
+        ),
+    ),
+    "smaller-replace": (
+        "Reducing size by replacement keeps the price and moves order 1 behind order 2.",
+        lambda: (
+            _limit(1, 4),
+            _limit(2, 2),
+            _event("replace", order_id=1, quantity=1),
+            _limit(3, 2, "SELL"),
+        ),
+    ),
 }
 
 

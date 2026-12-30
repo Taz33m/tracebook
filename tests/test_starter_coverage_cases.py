@@ -55,3 +55,25 @@ def test_sweep_reveals_a_hidden_level_or_a_reused_price():
     assert [(f.price, f.quantity) for f in last.trades] == [("101", "1"), ("99", "2")]
     (remainder,) = after.books[0].bids
     assert (remainder.order_id, remainder.remaining_quantity) == (1, "2")
+
+
+def test_partial_reduce_preserves_priority_and_uses_actual_remaining_size():
+    *_, (_, reduced), (last, _) = _replay("partial-reduce")
+    assert [(r.order_id, r.remaining_quantity) for r in reduced.books[0].bids] == [
+        (1, "2"),
+        (2, "3"),
+    ]
+    assert [(f.buy_order_id, f.quantity) for f in last.trades] == [(1, "2"), (2, "1")]
+
+
+def test_omitted_replacement_fields_come_from_the_live_order():
+    _, (fill, _), (_, repriced) = _replay("partial-reprice")
+    assert fill.trades[0].quantity == "2"
+    (rest,) = repriced.books[0].asks
+    assert (rest.order_id, rest.price, rest.remaining_quantity) == (1, "101", "4")
+    *_, (_, queue), (trade, _) = _replay("smaller-replace")
+    assert [(o.order_id, o.price, o.remaining_quantity) for o in queue.books[0].bids] == [
+        (2, "100", "2"),
+        (1, "100", "1"),
+    ]
+    assert trade.trades[0].buy_order_id == 2
