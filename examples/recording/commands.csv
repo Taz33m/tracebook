@@ -1,0 +1,9 @@
+Command,Market,Client ID,Direction,Order Type,Price Ticks,Qty Lots,Participant ID,Ts Us,Note
+ADD,DEMO,501,1,L,1025,10,7,1700000000000001,"two bids, same price"
+ADD,DEMO,502,1,L,1025,10,8,1700000000000002,"second ""maker"""
+DECREMENT,DEMO,501,,,,2,,1700000000000003,remove two lots
+AMEND,DEMO,501,,,,6,,1700000000000004,"new size
+resets priority"
+ADD,DEMO,503,2,M,,11,9,1700000000000005,sell
+DELETE,DEMO,501,,,,,,1700000000000006,
+RESET,DEMO,,,,,,,1700000000000007,
