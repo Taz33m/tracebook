@@ -106,3 +106,48 @@ def test_factory_errors_do_not_mask_later_checks_or_swallow_interrupts(tmp_path)
     assert result["checks"][0]["error"] == "bad engine configuration"
     with pytest.raises(KeyboardInterrupt):
         diagnose(root, make_engine, only=("fifo",))
+
+
+@pytest.mark.parametrize(
+    "differences",
+    [
+        {"cross-buy", "cross-sell", "cross-replace"},
+        {"cross-buy"},
+        {"cross-sell"},
+        {"cross-replace"},
+    ],
+)
+def test_taker_price_escapes_same_price_checks_but_has_a_focused_replay(tmp_path, differences):
+    from dataclasses import replace
+
+    from tracebook.conformance.model import canonical_decimal
+    from tracebook.scaffold.doctor import render
+
+    class ReportsIncomingPrice(ReferenceEngineAdapter):
+        def execute(self, event, index):
+            outcome, trades = super().execute(event, index)
+            if event.op == "replace":
+                name = "cross-replace"
+            else:
+                name = "cross-" + event.side.name.lower() if event.side else ""
+            if name in differences and event.price is not None:
+                trades = tuple(replace(t, price=canonical_decimal(event.price)) for t in trades)
+            return outcome, trades
+
+    project = publish(tmp_path / "adapter", fixtures())
+    report = diagnose(project, ReportsIncomingPrice)
+    assert not report["errors"] and report["different"] == len(differences)
+    assert report["passed"] == 11 - len(differences)
+    failed = {row["name"] for row in report["checks"] if row["status"] == "different"}
+    assert failed == differences
+    summary = render(report)
+    assert str(tmp_path) not in summary
+    for name in differences:
+        replay = diagnose(project, ReportsIncomingPrice, only=(name,))
+        (row,) = replay["checks"]
+        assert row["fixture"] == f"checks/{name}.jsonl"
+        assert row["divergence"]["path"] == "$.observation.trades[0].price"
+        assert row["divergence"]["reference"] == "100"
+        assert row["divergence"]["candidate"] == ("99" if name == "cross-sell" else "101")
+        assert f"checks/{name}.jsonl  (--only {name})" in summary
+        assert replay["different"] == 1 and len(replay["skipped"]) == 10
