@@ -116,3 +116,17 @@ def test_csv_scaffold_retains_the_source_format_in_both_instructions(tmp_path):
     assert draft["operation_field"] == "/Command"
     assert not (project / "commands.csv").exists()
     assert main(["scaffold", "python", str(tmp_path / "other"), "--recording-format", "csv"]) == 2
+
+
+def test_keep_local_capture_metadata_and_translations_out_of_new_commits(tmp_path):
+    source = tmp_path / "commands"
+    source.write_text('{"action":"add"}\n')
+    for lang in ("go", "rust", "python"):
+        empty, recorded = tmp_path / (lang + "-empty"), tmp_path / lang
+        assert main(["scaffold", lang, str(empty)]) == 0
+        assert main(["scaffold", lang, str(recorded), "--from-recording", str(source)]) == 0
+        original = empty / ".gitignore"
+        rules = (recorded / ".gitignore").read_text().splitlines()
+        assert "/mapping.json" in rules and "/native.jsonl" in rules
+        if original.exists():
+            assert set(original.read_text().splitlines()) <= set(rules)
