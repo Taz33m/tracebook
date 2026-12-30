@@ -146,6 +146,23 @@ _EXTENDED: dict[str, tuple[str, Callable[[], tuple[MarketEvent, ...]]]] = {
             _limit(3, 2, "SELL"),
         ),
     ),
+    "invalid-replace": (
+        "Reject a zero-price replacement with INVALID_REPLACEMENT and leave the queue unchanged.",
+        lambda: (_limit(1), _limit(2), _event("replace", order_id=1, price=0)),
+    ),
+    "duplicate-reuse": (
+        "Reject the active duplicate. A full reduction frees ID 1 for a new ask.",
+        lambda: (
+            _limit(1),
+            _limit(1, 1, "SELL"),
+            _event("reduce", order_id=1, quantity=4),
+            _limit(1, 2, "SELL"),
+        ),
+    ),
+    "absent-cancel": (
+        "Return ORDER_NOT_ACTIVE for an unknown cancel without creating a market.",
+        lambda: (_event("cancel", order_id=11),),
+    ),
 }
 
 
