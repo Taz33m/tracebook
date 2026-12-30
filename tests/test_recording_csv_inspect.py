@@ -114,3 +114,14 @@ def test_numeric_spelling_counts_surface_identifier_damage_without_exposing_valu
     assert fields["/id"]["types"] == {"string": 3}
     for private in ("456789123", "000045", "9.87E+15", "12345.67"):
         assert private not in json.dumps(draft)
+
+
+def test_reused_header_paths_keep_sparse_field_counts_and_escaped_column_identity():
+    data = "order/id,qty,command~,order~1id\n" + "001,10,A,\n,2,R,9\n" * 500 + "002,,A,\n"
+    draft = inspect(data, operation_field="/command~0")
+    fields = draft["observations"]["fields"]
+    assert fields["/order~1id"]["types"] == {"string": 501, "empty": 500}
+    assert fields["/order~01id"]["types"] == {"string": 500, "empty": 501}
+    assert fields["/qty"]["types"] == {"string": 1000, "empty": 1}
+    assert draft["variants"][0]["observations"]["rows"] == 501
+    assert draft["variants"][1]["observations"]["rows"] == 500
