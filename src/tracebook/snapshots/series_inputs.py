@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import re
 from dataclasses import dataclass
+from typing import Iterable, Iterator
 
 from ..conformance.model import canonical_event_jsonl_line
 from ..events import MarketEvent
@@ -48,14 +49,39 @@ class DeclaredSnapshot(Snapshot):
 class InputCheck:
     """Require a matching declaration on both sides at every aligned index."""
 
-    def __init__(self) -> None:
+    def __init__(self, trace: Iterable[MarketEvent] | None) -> None:
         self._last: str | None = None
         self._checked = 0
+        self._events = iter(trace) if trace is not None else None
+        self._prefix = EventPrefix()
+
+    def _advance(self, events: Iterator[MarketEvent], index: int) -> str:
+        while self._prefix.count < index:
+            try:
+                event = next(events)
+            except StopIteration:
+                raise ValueError(
+                    f"event checkpoint {index}: --input-trace ended at event {self._prefix.count}"
+                ) from None
+            self._prefix.append(event)
+        return self._prefix.sha256
 
     def observe(self, index: int, left: Snapshot, right: Snapshot) -> None:
         if not isinstance(left, DeclaredSnapshot) or not isinstance(right, DeclaredSnapshot):
             raise ValueError(f"event checkpoint {index}: both frames require input_sha256")
-        if left.input_sha256 != right.input_sha256:
+        if self._events is not None:
+            digest = self._advance(self._events, index)
+            wrong = [
+                side
+                for side, frame in (("expected", left), ("actual", right))
+                if frame.input_sha256 != digest
+            ]
+            if wrong:
+                raise ValueError(
+                    f"event checkpoint {index}: {' and '.join(wrong)} input_sha256 "
+                    "does not match the --input-trace prefix"
+                )
+        elif left.input_sha256 != right.input_sha256:
             raise ValueError(
                 f"event checkpoint {index}: expected and actual input_sha256 differ, "
                 "check the input order or use --input-trace to locate the mismatched export"
@@ -67,10 +93,23 @@ class InputCheck:
         self._last = left.input_sha256
         self._checked += 1
 
-    def summary(self) -> dict:
-        return {
-            "mode": "declared",
+    def summary(self, *, allow_suffix: bool) -> dict:
+        report = {
+            "mode": "declared" if self._events is None else "rehashed",
             "checkpoints": self._checked,
             "last_sha256": self._last,
-            "hashed_events": 0,
+            "hashed_events": self._prefix.count,
         }
+        if self._events is not None:
+            # An explicit end guard permits a comparison of just that prefix.
+            # Validate the remaining trace without claiming to have hashed it.
+            total = self._prefix.count
+            for _ in self._events:
+                if not allow_suffix:
+                    raise ValueError(
+                        f"--input-trace continues after final checkpoint {total}; "
+                        f"use --expect-last {total} only for an intentional prefix"
+                    )
+                total += 1
+            report["trace_events"] = total
+        return report

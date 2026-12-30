@@ -7,6 +7,7 @@ from dataclasses import dataclass, field, replace
 from itertools import zip_longest
 from typing import Iterable, Iterator
 
+from ..events import MarketEvent
 from .columns import Projection
 from .compare import compare
 from .model import Snapshot
@@ -119,11 +120,12 @@ def compare_frames(
     levels_per_side: int | None = None,
     expect_last: int | None = None,
     input_digests: bool = False,
+    input_trace: Iterable[MarketEvent] | None = None,
 ) -> dict:
     """Check every pair, keeping the earliest disagreement even after recovery."""
     if expect_last is not None and (type(expect_last) is not int or expect_last < 0):
         raise ValueError("--expect-last must be a nonnegative integer")
-    inputs = InputCheck() if input_digests else None
+    inputs = InputCheck(input_trace) if input_digests or input_trace is not None else None
     coverage = _Coverage()
     first_difference: dict | None = None
     previous = None
@@ -178,7 +180,8 @@ def compare_frames(
         raise ValueError(
             f"--expect-last {expect_last}: both streams ended at event index {previous}"
         )
-    unchecked = ["input_trace", "fills", "outcomes", "after_last_checkpoint"]
+    input_limit = "input_trace" if input_trace is None else "engine_inputs"
+    unchecked = [input_limit, "fills", "outcomes", "after_last_checkpoint"]
     if first_index != 0:
         unchecked.append("initial_state")
     if skipped:
@@ -205,6 +208,6 @@ def compare_frames(
     if expect_last is not None:
         result["expected_last_index"] = expect_last
     if inputs is not None:
-        result["input_digests"] = inputs.summary()
+        result["input_digests"] = inputs.summary(allow_suffix=expect_last is not None)
     coverage.summarize(result, levels_per_side)
     return result

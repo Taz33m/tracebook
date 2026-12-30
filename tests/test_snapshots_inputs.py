@@ -151,3 +151,82 @@ def test_missing_unchecked_or_stale_declarations_are_not_silently_skipped():
     pairs = [(1, digest), (4, digest)]
     with pytest.raises(ValueError, match="event checkpoint 4: repeated input_sha256"):
         compare_frames(_declared(*pairs), _declared(*pairs), input_digests=True)
+
+
+def _events():
+    return [MarketEvent("clear", "X", timestamp_ns=n) for n in range(5)]
+
+
+def test_rehash_covers_unsampled_events_and_keeps_delivery_unchecked():
+    from tracebook.snapshots.series import compare_frames
+
+    events = _events()
+    pairs = [(index, trace_sha256(events[:index])) for index in [0, 2, 5]]
+    result = compare_frames(_declared(*pairs), _declared(*pairs), input_trace=iter(events))
+    assert result["input_digests"] == dict(
+        mode="rehashed",
+        checkpoints=3,
+        last_sha256=trace_sha256(events),
+        hashed_events=5,
+        trace_events=5,
+    )
+    assert result["sampling"]["skipped_events"] == 3
+    assert "input_trace" not in result["unchecked"]
+    assert {"engine_inputs", "unsampled_events", "after_last_checkpoint"} <= set(
+        result["unchecked"]
+    )
+
+
+def test_rehash_catches_each_exporter_and_shared_mistakes_before_a_matching_final_digest():
+    import pytest
+    from tracebook.snapshots.series import compare_frames
+
+    events = _events()
+    accurate = (3, trace_sha256(events[:3]))
+    wrong = (3, trace_sha256(events[:3][::-1]))
+    last = (5, trace_sha256(events))
+    for expected, actual, sides in [
+        (accurate, wrong, "actual"),
+        (wrong, accurate, "expected"),
+        (wrong, wrong, "expected and actual"),
+    ]:
+        with pytest.raises(ValueError, match=f"checkpoint 3: {sides} input_sha256 .*--input-trace"):
+            compare_frames(_declared(expected, last), _declared(actual, last), input_trace=events)
+
+
+def test_only_an_explicit_matching_boundary_allows_a_longer_independent_trace():
+    import pytest
+    from tracebook.snapshots.series import compare_frames
+
+    events = _events()
+    for end in (0, 3):
+
+        def stream():
+            return _declared((end, trace_sha256(events[:end])))
+
+        with pytest.raises(ValueError, match=f"continues after final checkpoint {end}"):
+            compare_frames(stream(), stream(), input_trace=events)
+        with pytest.raises(ValueError, match=f"--expect-last {end+1}"):
+            compare_frames(stream(), stream(), input_trace=events, expect_last=end + 1)
+        report = compare_frames(stream(), stream(), input_trace=events, expect_last=end)
+        assert report["input_digests"] == {
+            "mode": "rehashed",
+            "checkpoints": 1,
+            "last_sha256": trace_sha256(events[:end]),
+            "hashed_events": end,
+            "trace_events": len(events),
+        }
+
+
+def test_trace_exhaustion_distinguishes_empty_and_short_replays():
+    import pytest
+    from tracebook.snapshots.series import compare_frames
+
+    initial = (0, trace_sha256([]))
+    report = compare_frames(_declared(initial), _declared(initial), input_trace=[])
+    assert report["input_digests"]["mode"] == "rehashed"
+    assert report["input_digests"]["trace_events"] == 0
+    index = 10**40
+    pair = (index, "sha256:" + "f" * 64)
+    with pytest.raises(ValueError, match=f"checkpoint {index}: --input-trace ended at event 5"):
+        compare_frames(_declared(pair), _declared(pair), input_trace=_events(), expect_last=index)
