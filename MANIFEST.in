@@ -15,6 +15,7 @@ recursive-include docs *.md *.png *.svg
 recursive-include examples *.py *.json *.jsonl *.yml
 include examples/snapshots/native.csv
 include examples/recording/commands.csv
+include examples/recording/ids/commands.csv
 include viewer/affected.json
 recursive-include experiments *.py *.json
 recursive-include packaging *.md
