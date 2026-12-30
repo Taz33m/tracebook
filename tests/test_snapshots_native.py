@@ -112,3 +112,23 @@ def test_native_checkpoint_and_raw_order_export_preserve_the_same_queue(capsys):
     ]
     assert main(args) == 0
     assert "Checked  depth, orders, priority, owners" in capsys.readouterr().out
+
+
+def test_empty_native_checkpoint_is_only_empty_by_explicit_contract():
+    from tracebook.snapshots.read import parse_json
+
+    config = json.loads((GO / "checkpoint-map.json").read_text())
+    raw = (GO / "empty.json").read_text()
+    assert parse_json(raw, config) == parse_json('{"symbol":"TEST","bids":[],"asks":[]}')
+    assert parse_json(raw, config).symbols == {"TEST"}
+    with pytest.raises(ValueError, match="array"):
+        parse_json(raw, {**config, "null_rows_empty": False})
+    with pytest.raises(ValueError, match="missing"):
+        parse_json('{"Symbol":"TEST"}', config)
+    with pytest.raises(ValueError, match="array"):
+        parse_json('{"Symbol":"TEST","Orders":false}', config)
+    for invalid in (1, None, "true", []):
+        with pytest.raises(ValueError, match="boolean"):
+            parse_json(raw, {**config, "null_rows_empty": invalid})
+    with pytest.raises(ValueError, match="symbol_field"):
+        parse_json('{"Orders":null}', {"rows": "Orders", "null_rows_empty": True})

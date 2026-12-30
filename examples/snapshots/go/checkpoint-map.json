@@ -1,6 +1,7 @@
 {
   "rows": "Orders",
   "symbol_field": "Symbol",
+  "null_rows_empty": true,
   "fields": {
     "quantity": "remaining_qty",
     "order_id": "client_order_id",
