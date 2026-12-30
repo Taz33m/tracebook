@@ -7,6 +7,7 @@ from decimal import Decimal
 from itertools import islice
 from typing import Any
 
+from ._binding import numeric_text
 from ._fields import CSVCell, MAX_FIELDS, csv_column, label, lookup, split_path, walk
 from ._input import RecordingError, Source
 from ._operations import OPERATIONS
@@ -47,8 +48,11 @@ class _Profile:
     def __init__(self) -> None:
         self.rows = 0
         self.fields: dict[str, Counter[str]] = {}
+        self.forms: dict[str, Counter[str]] = {}
 
-    def add(self, items: dict[str, Any], selectors: set[str] | None = None) -> int:
+    def add(
+        self, items: dict[str, Any], selectors: set[str] | None = None, *, tabular: bool = False
+    ) -> int:
         self.rows += 1
         previous = len(self.fields)
         for path, value in items.items():
@@ -62,6 +66,10 @@ class _Profile:
                 if _name(path) in _SELECTORS:
                     selectors.add(path)
             types[kind] += 1
+            if tabular and isinstance(value, str) and (form := numeric_text(value)):
+                if path not in self.forms:
+                    self.forms[path] = Counter()
+                self.forms[path][form] += 1
         return len(self.fields) - previous
 
     def observations(self) -> dict[str, Any]:
@@ -71,6 +79,11 @@ class _Profile:
                 path: {
                     "types": dict(sorted(types.items())),
                     "missing": self.rows - sum(types.values()),
+                    **(
+                        {"numeric_text": dict(sorted(self.forms[path].items()))}
+                        if path in self.forms
+                        else {}
+                    ),
                 }
                 for path, types in sorted(self.fields.items())
             },
@@ -220,7 +233,7 @@ def propose_mapping(
                         f"more than {MAX_VARIANTS} operation codes; check --operation-field"
                     )
                 groups[code] = _Profile()
-            variant_fields += groups[code].add(items)
+            variant_fields += groups[code].add(items, tabular=tabular)
             if variant_fields > MAX_VARIANT_FIELDS:
                 raise RecordingError(
                     f"more than {MAX_VARIANT_FIELDS} variant/field combinations, "

@@ -98,3 +98,19 @@ def test_competing_client_and_engine_ids_stay_unresolved():
     variant = draft["variants"][0]
     assert variant["fields"]["order_id"] is None
     assert variant["observations"]["field_candidates"]["order_id"] == ["/Order ID", "/client_id"]
+
+
+def test_numeric_spelling_counts_surface_identifier_damage_without_exposing_values():
+    draft = inspect("op,id,px\n" "01,456789123,2.5\n" "01,000045,12345.67\n" "01,9.87E+15,\n")
+    rule = draft["variants"][0]
+    assert rule["value"] == "01"
+    fields = rule["observations"]["fields"]
+    assert fields["/id"]["numeric_text"] == {
+        "integer": 1,
+        "noncanonical_integer": 1,
+        "exponent": 1,
+    }
+    assert fields["/px"]["numeric_text"] == {"decimal": 2}
+    assert fields["/id"]["types"] == {"string": 3}
+    for private in ("456789123", "000045", "9.87E+15", "12345.67"):
+        assert private not in json.dumps(draft)

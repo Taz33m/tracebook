@@ -14,13 +14,26 @@ from ._input import RecordingError
 
 _ENUMS = {"side": tuple(OrderSide.__members__), "order_type": tuple(OrderType.__members__)}
 _CONSTANTS = {"symbol", "owner", *_ENUMS}
+_INTEGER = re.compile(r"0|-?[1-9][0-9]{0,63}")
+_DECIMAL = re.compile(r"-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?")
+
+
+def numeric_text(value: str) -> str | None:
+    """Describe a spelling for review without interpreting it as a numeric value."""
+    if _INTEGER.fullmatch(value):
+        return "integer"
+    if len(value) > 128 or not _DECIMAL.fullmatch(value):
+        return None
+    if "e" in value.lower():
+        return "exponent"
+    if "." in value:
+        return "decimal"
+    return "noncanonical_integer"
 
 
 def _decimal(value: Any) -> Decimal:
     if isinstance(value, str):
-        if len(value) > 128 or not re.fullmatch(
-            r"-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?", value
-        ):
+        if len(value) > 128 or not _DECIMAL.fullmatch(value):
             raise RecordingError(
                 "expected a decimal number with a dot and no grouping, currency, or whitespace"
             )
@@ -61,7 +74,7 @@ def _normalize(field: str, value: Any) -> Any:
         ):
             raise RecordingError("expected a printable symbol without surrounding whitespace")
     elif field in {"order_id", "owner", "timestamp_ns"}:
-        if isinstance(value, str) and re.fullmatch(r"0|-?[1-9][0-9]{0,63}", value):
+        if isinstance(value, str) and _INTEGER.fullmatch(value):
             value = int(value)
         if type(value) is not int:
             raise RecordingError(
