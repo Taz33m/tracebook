@@ -118,3 +118,41 @@ def test_precision_limits_are_visible_outside_the_profiles(candidate, request):
             "subminimum": dict(event=1, path=path, reference="INVALID_ORDER", candidate=None),
             "coarse-output": dict(refuses, event=2),
         }
+
+
+@pytest.mark.parametrize("candidate", ["starter", "historical"])
+def test_one_lot_remains_at_the_front_after_partial_fill_and_amendment(candidate, request):
+    from tracebook import OrderSide
+    from tracebook.conformance import run_conformance
+    from tracebook.events import MarketEvent
+
+    factory = request.getfixturevalue(candidate).factory
+    source = 2**64 - 1
+    owner = -(2**62) + 3
+    symbol = "EUR/Ω"
+    events = [
+        MarketEvent("new", symbol, source, OrderSide.BUY, price=7.25, quantity=3e-12, owner=owner),
+        MarketEvent("new", symbol, 6, OrderSide.BUY, price=7.25, quantity=2e-12),
+        MarketEvent("new", symbol, 7, OrderSide.SELL, price=7, quantity=1e-12),
+        MarketEvent("reduce", symbol, source, quantity=1e-12),
+        MarketEvent("new", symbol, 8, OrderSide.SELL, price=7.75, quantity=3e-12),
+        MarketEvent("replace", symbol, source, price=8),
+        MarketEvent("new", symbol, source, OrderSide.BUY, price=7.25, quantity=1, owner=45),
+    ]
+    config = ConformanceConfig(tick_size=0.05)
+    with closing(factory(config)) as peer:
+        for i, event in enumerate(events, 1):
+            observation = peer.apply(event, i)
+            assert observation.outcome.status == "applied"
+            if i == 4:
+                first, second = peer.snapshot().books[0].bids
+                assert (first.order_id, first.owner, second.order_id) == (source, owner, 6)
+                assert first.remaining_quantity == "0.000000000001"
+            if i == 6:
+                (trade,) = observation.trades
+                assert (trade.buy_order_id, trade.sell_order_id) == (source, 8)
+                assert (trade.price, trade.quantity) == ("7.75", "0.000000000001")
+        first, second = peer.snapshot().books[0].bids
+        assert (first.order_id, second.order_id, second.owner) == (6, source, 45)
+    result = run_conformance(events, factory, config=config)
+    assert result.conformant, result.divergence
