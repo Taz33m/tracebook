@@ -1,0 +1,10 @@
+{"action":"ADD","market":"AAA","clientOrderId":"c019b003-4c6d-4dcc-9800-6d3e3fdf1edf","participantId":"Desk-A","side":"BUY","price":100,"qty":5}
+{"action":"ADD","market":"BBB","clientOrderId":"c019b003-4c6d-4dcc-9800-6d3e3fdf1edf","participantId":"Desk-B","side":"SELL","price":50,"qty":2}
+{"action":"ADD","market":"AAA","clientOrderId":"0007","participantId":"Desk-A","side":"BUY","price":100,"qty":3}
+{"action":"SHRINK","market":"AAA","target":"c019b003-4c6d-4dcc-9800-6d3e3fdf1edf","removed":2}
+{"action":"AMEND","market":"AAA","target":"0007","remaining":4}
+{"action":"ADD","market":"AAA","clientOrderId":"7","participantId":"Desk-B","side":"SELL","price":100,"qty":5}
+{"action":"DELETE","market":"BBB","target":"c019b003-4c6d-4dcc-9800-6d3e3fdf1edf"}
+{"action":"RESET","market":"AAA"}
+{"action":"ADD","market":"AAA","clientOrderId":"0007","side":"BUY","price":101,"qty":1}
+{"action":"DELETE","market":"AAA","target":"0007"}
