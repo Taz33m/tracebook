@@ -1,0 +1,17 @@
+{
+  "books": [
+    {
+      "symbol": "X",
+      "bids": [],
+      "asks": [
+        {
+          "order_id": 2,
+          "price": "100",
+          "remaining_quantity": "6",
+          "owner": 2,
+          "order_type": "LIMIT"
+        }
+      ]
+    }
+  ]
+}

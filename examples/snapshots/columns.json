@@ -1,0 +1,7 @@
+{
+  "symbol": "market",
+  "side": "direction",
+  "price": "px",
+  "quantity": "open",
+  "order_id": "client_id"
+}
