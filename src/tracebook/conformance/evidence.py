@@ -106,7 +106,12 @@ def _inside(root: Path, path: Path, field_name: str) -> Path:
 
 
 def _iter_snapshot_entries(root: Path) -> Iterable[Tuple[str, Path, os.stat_result]]:
-    for directory, directory_names, file_names in os.walk(root, followlinks=False):
+    def scan_failed(exc: OSError) -> None:
+        raise ConformanceError(f"could not enumerate candidate source: {exc}") from exc
+
+    for directory, directory_names, file_names in os.walk(
+        root, followlinks=False, onerror=scan_failed
+    ):
         directory_path = Path(directory)
         directory_names[:] = sorted(name for name in directory_names if name != ".git")
         file_names = sorted(name for name in file_names if name != ".git")
@@ -114,6 +119,35 @@ def _iter_snapshot_entries(root: Path) -> Iterable[Tuple[str, Path, os.stat_resu
             path = directory_path / name
             relative = path.relative_to(root).as_posix()
             yield relative, path, path.lstat()
+
+
+def _snapshot_file_chunks(path: Path, metadata: os.stat_result) -> Iterable[bytes]:
+    """Stream one regular file without mixing metadata from a different revision."""
+
+    def identity(info: os.stat_result) -> tuple[int, ...]:
+        return (
+            info.st_dev,
+            info.st_ino,
+            info.st_mode,
+            info.st_size,
+            info.st_mtime_ns,
+            info.st_ctime_ns,
+        )
+
+    expected = identity(metadata)
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    try:
+        with os.fdopen(os.open(path, flags), "rb") as handle:
+            if identity(os.fstat(handle.fileno())) != expected:
+                raise ConformanceError(f"candidate file changed before hashing: {path}")
+            size = 0
+            while chunk := handle.read(1024 * 1024):
+                size += len(chunk)
+                yield chunk
+            if size != metadata.st_size or identity(path.lstat()) != expected:
+                raise ConformanceError(f"candidate file changed while hashing: {path}")
+    except OSError as exc:
+        raise ConformanceError(f"could not hash candidate file {path}: {exc}") from exc
 
 
 def candidate_snapshot_id(candidate_root: str | Path) -> str:
@@ -127,17 +161,18 @@ def candidate_snapshot_id(candidate_root: str | Path) -> str:
     digest = hashlib.sha256(b"tracebook-candidate-snapshot-v1\0")
     for relative, path, metadata in _iter_snapshot_entries(root):
         encoded_path = relative.encode("utf-8")
+        content: bytes | None
         if stat.S_ISDIR(metadata.st_mode):
             kind = b"directory"
             content = b""
         elif stat.S_ISREG(metadata.st_mode):
             kind = b"file-executable" if metadata.st_mode & 0o111 else b"file"
-            content = path.read_bytes()
+            content = None
         elif stat.S_ISLNK(metadata.st_mode):
             target_text = os.readlink(path)
             try:
                 target = path.resolve(strict=True)
-            except OSError as exc:
+            except (OSError, RuntimeError) as exc:
                 raise ConformanceError(f"candidate symlink is broken: {relative}") from exc
             if target != root and root not in target.parents:
                 raise ConformanceError(f"candidate symlink escapes source root: {relative}")
@@ -149,9 +184,14 @@ def candidate_snapshot_id(candidate_root: str | Path) -> str:
         digest.update(b"\0")
         digest.update(encoded_path)
         digest.update(b"\0")
-        digest.update(str(len(content)).encode("ascii"))
+        size = metadata.st_size if content is None else len(content)
+        digest.update(str(size).encode("ascii"))
         digest.update(b"\0")
-        digest.update(content)
+        if content is None:
+            for chunk in _snapshot_file_chunks(path, metadata):
+                digest.update(chunk)
+        else:
+            digest.update(content)
         digest.update(b"\0")
     return "sha256:" + digest.hexdigest()
 
