@@ -176,8 +176,8 @@ padded client IDs, add a reviewed top-level `identifiers` policy such as
 sequence across all variants and symbols. See [the worked example and
 limits](recording-identifiers.md) before enabling it.
 
-Quantities must be positive. Amounts must
-round-trip through the replay format's float-to-decimal encoding. Translation
+Quantities must be positive. Amounts must round-trip through the replay
+format's float-to-decimal encoding. Translation
 does no tick snapping or order matching. Calls can still be rejected by an
 engine. The mapper does no implicit filtering or lifecycle validation.
 Use a purpose-built normalizer for multi-command arrays or protocols that
@@ -204,8 +204,7 @@ the incoming command format.
 - For long comparisons, use `.jsonl`, `.ndjson` or `.csv` for the independent
   `--expected` fixture. These formats stream one normalized record at a time.
   Memory depends on record size and any first-seen ID tables. A `.json`
-  fixture still loads a whole
-  document. A successful check reads both inputs through the end.
+  fixture still loads a whole document. A successful check reads both inputs through the end.
 - A check stops at the first error it encounters. For example, a mismatch at
   event 1 can now surface before a malformed event later in the fixture.
   Correct the reported error and repeat to check the rest. Malformed
