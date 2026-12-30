@@ -262,6 +262,7 @@ def test_crypton_keeps_actual_quote_locked_trade_prices(
     assert not result.qualified
     failure = result.campaign.failure
     assert failure is not None and not failure.original_report.operational_failure
+    assert failure.original_report.divergence is not None
     assert failure.original_report.divergence.event_index == event
     reduction = failure.minimization
     assert reduction.one_minimal and not reduction.budget_exhausted
@@ -275,3 +276,34 @@ def test_crypton_keeps_actual_quote_locked_trade_prices(
         assert (change.reference, change.candidate) == (maker, execution)
     # Same scaffold, different matching engine. Keep this native control green.
     assert run_conformance(events, native_go).conformant
+
+
+def test_native_partial_reduction_and_price_only_replacement_follow_exact_live_lots(binding):
+    # At two output places the first remainder reports as 1.25. Using that
+    # rounded value on replacement would lose the last 0.004 at the next fill.
+    candidate = binding(ConformanceConfig(quantity_decimal_places=2))
+    first = 2**64 - 1
+    try:
+        for index, order in enumerate(
+            [
+                MarketEvent("new", "X", first, OrderSide.BUY, price=1, quantity=1.776, owner=-99),
+                MarketEvent("new", "X", 3, OrderSide.BUY, price=1, quantity=1, owner=9),
+                MarketEvent("new", "X", 4, OrderSide.SELL, price=1, quantity=0.4),
+                MarketEvent("reduce", "X", first, quantity=0.122),
+            ],
+            1,
+        ):
+            assert candidate.apply(order, index).outcome.status == "applied"
+        before = candidate.snapshot().books[0].bids
+        assert [o.order_id for o in before] == [first, 3]
+        assert before[0].remaining_quantity == "1.25"
+        candidate.apply(MarketEvent("replace", "X", first, price=1), 5)
+        queue = candidate.snapshot().books[0].bids
+        assert [o.order_id for o in queue] == [3, first] and queue[1].owner == -99
+        sell = MarketEvent("new", "X", 5, OrderSide.SELL, price=1, quantity=1.248)
+        observation = candidate.apply(sell, 6)
+        assert [t.buy_order_id for t in observation.trades] == [3, first]
+        remaining = candidate.snapshot().books[0].bids
+        assert len(remaining) == 1 and remaining[0].remaining_quantity == "1.01"
+    finally:
+        candidate.close()
