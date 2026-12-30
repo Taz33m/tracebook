@@ -8,6 +8,7 @@ from typing import Any, Iterable
 
 from ._fields import label, lookup, split_path, walk
 from ._input import RecordingError, Source, records
+from ._operations import OPERATIONS
 
 MAX_FIELDS = 512
 _TYPES = {
@@ -56,6 +57,52 @@ def _name(path: str) -> str:
     return split_path(path)[-1].lower().replace("_", "").replace("-", "")
 
 
+_ACTIONS = {**{op: op for op in OPERATIONS}, "add": "new", "submit": "new", "place": "new"}
+_NAMES = {
+    "symbol": {"symbol", "instrument", "pair", "sym"},
+    "order_id": {"id", "orderid", "clientorderid", "clordid", "oid"},
+    "side": {"side", "direction", "dir"},
+    "order_type": {"ordertype", "ordtype"},
+    "price": {"price", "px", "limitprice", "newprice"},
+    "quantity": {"quantity", "qty", "size", "amount", "delta", "leavesqty", "newqty"},
+    "owner": {"owner", "ownerid", "participantid", "traderid"},
+    "timestamp_ns": {"timestampns", "tsns", "timens"},
+}
+
+
+def _variant(code: str | int, group: _Profile, selector: str) -> dict[str, Any]:
+    suggestion = _ACTIONS.get(str(code).lower())
+    operation = OPERATIONS.get(suggestion) if suggestion else None
+    candidates: dict[str, list[str]] = {}
+    for path, types in sorted(group.fields.items()):
+        if path == selector or "array" in types or "object" in types:
+            continue
+        name = _name(path)
+        for field, aliases in _NAMES.items():
+            if name in aliases:
+                candidates.setdefault(field, []).append(path)
+    # Keep every potential match in the report; fill only unambiguous links.
+    fields: dict[str, str | None] = {}
+    for field, paths in candidates.items():
+        if operation and field not in operation.required | operation.optional:
+            continue
+        fields[field] = paths[0] if len(paths) == 1 else None
+    if operation:
+        for field in sorted(operation.required):
+            fields.setdefault(field, None)
+    return {
+        "value": code,
+        "op": None,
+        "quantity_mode": None,
+        "fields": fields,
+        "observations": {
+            **group.observations(),
+            "suggested_op": suggestion,
+            "field_candidates": candidates,
+        },
+    }
+
+
 def propose_mapping(source: Source, *, operation_field: str | None = None) -> dict[str, Any]:
     """Return an unreviewed JSON-ready draft in one pass, even for stdin."""
     if operation_field is not None:
@@ -96,16 +143,10 @@ def propose_mapping(source: Source, *, operation_field: str | None = None) -> di
         "schema_version": 1,
         "reviewed": False,
         "operation_field": selector,
-        "variants": [
-            {
-                "value": code,
-                "op": None,
-                "quantity_mode": None,
-                "fields": {},
-                "observations": group.observations(),
-            }
-            for code, group in groups.items()
+        "variants": (
+            [_variant(code, group, selector) for code, group in groups.items()]
             if selector is not None
-        ],
+            else []
+        ),
         "observations": {**profile.observations(), "operation_candidates": sorted(candidates)},
     }
