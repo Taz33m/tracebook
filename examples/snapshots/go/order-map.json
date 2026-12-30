@@ -1,0 +1,9 @@
+{
+  "fields": {
+    "quantity": "remaining_qty",
+    "order_id": "client_order_id",
+    "owner": "user_id"
+  },
+  "price_unit": "0.01",
+  "quantity_unit": "0.000001"
+}

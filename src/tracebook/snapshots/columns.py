@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from typing import Mapping
+
 from .model import label
+from .numbers import UNIT, units
 
 FIELDS = {"symbol", "side", "price", "quantity", "order_id", "owner"}
 
@@ -50,3 +54,36 @@ def project(record: object, mapping: dict[str, str] | None, loc: str) -> dict:
         elif field not in ("order_id", "owner") or field in mapping:
             raise ValueError(f"{loc}: missing source column {column!r} for {field}")
     return output
+
+
+@dataclass(frozen=True)
+class Projection:
+    fields: dict[str, str] | None = None
+    price_unit: int = UNIT
+    quantity_unit: int = UNIT
+
+
+def projection(value: object) -> Projection:
+    """Keep ordinary column maps valid. Options use a separate object shape."""
+    if not isinstance(value, dict) or not value:
+        raise ValueError("expected a nonempty JSON mapping")
+    if FIELDS.intersection(value):
+        if "fields" in value or "price_unit" in value or "quantity_unit" in value:
+            raise ValueError("put all column names under 'fields' when using map options")
+        return Projection(columns(value))
+    unknown = set(value) - {"fields", "price_unit", "quantity_unit"}
+    if unknown:
+        raise ValueError(f"unknown mapping options {sorted(unknown)!r}")
+    return Projection(
+        fields=columns(value["fields"]) if "fields" in value else None,
+        price_unit=units(value.get("price_unit", 1), "price_unit"),
+        quantity_unit=units(value.get("quantity_unit", 1), "quantity_unit"),
+    )
+
+
+def as_projection(value: Mapping[str, object] | Projection | None) -> Projection:
+    if value is None:
+        return Projection()
+    if isinstance(value, Projection):
+        return value
+    return projection(dict(value))
