@@ -119,3 +119,21 @@ def test_check_uses_normalized_fixture_parser_and_redacts_broken_expected_data(t
         record(*args, bad)
     assert "private" not in str(exc.value)
     assert not capsys.readouterr().out
+
+
+def test_editable_template_omits_observations_but_preserves_review_requirements(tmp_path, capsys):
+    capture = tmp_path / "native"
+    capture.write_text('{"action":"add","order_id":2,"lots":3}')
+    assert record("inspect", capture, "--mapping-only") == 0
+    out, err = capsys.readouterr()
+    template = json.loads(out)
+    assert template["reviewed"] is False
+    assert "observations" not in out
+    assert "Review every variant" in err
+    rule = template["variants"][0]
+    assert rule["op"] is None and rule["quantity_mode"] is None
+    assert rule["fields"]["quantity"] == {"path": "/lots", "scale": None}
+    capture.write_text('{"a":"NEW"}')
+    with pytest.raises(RecordingError, match="--operation-field"):
+        record("inspect", capture, "--mapping-only")
+    assert not capsys.readouterr().out
