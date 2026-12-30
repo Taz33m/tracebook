@@ -133,6 +133,9 @@ def _build_parser() -> argparse.ArgumentParser:
     recheck.add_argument(
         "--require-same-engine", action="store_true", help="Require the saved candidate metadata."
     )
+    recheck.add_argument(
+        "--repeat", type=int, default=1, help="Require identical reports in fresh sessions."
+    )
     _add_candidate_arguments(recheck, saved_mode=True)
     return parser
 
@@ -310,6 +313,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                         _control_factory(args) if args.control_cmd is not None else None
                     ),
                     require_same_engine=args.require_same_engine,
+                    repeat=args.repeat,
                 )
                 _emit(result, args.output, outputs)
                 if args.output:

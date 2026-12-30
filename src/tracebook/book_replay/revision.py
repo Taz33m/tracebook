@@ -5,10 +5,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Iterable
 
+from ..conformance.model import first_difference
 from .compare import BookReplayReport, run_book_replay
 from .evidence import SavedBookReplay
 from .minimize import same_book_replay_failure
-from .model import ARTIFACT_SCHEMA_VERSION, BookReplayEvent
+from .model import ARTIFACT_SCHEMA_VERSION, BookReplayEvent, _positive_int
 from .protocol import BookReplayAdapterFactory
 
 
@@ -67,7 +68,7 @@ def compare_book_replay_revisions(
     return BookReplayRevisionComparison(compare(control_factory), compare(candidate_factory))
 
 
-def recheck_book_replay(
+def _recheck_once(
     saved: SavedBookReplay,
     candidate_factory: BookReplayAdapterFactory,
     *,
@@ -122,3 +123,45 @@ def recheck_book_replay(
         "current_report": result.to_dict(),
         "source_event_indexes": list(saved.source_indexes),
     }
+
+
+def recheck_book_replay(
+    saved: SavedBookReplay,
+    candidate_factory: BookReplayAdapterFactory,
+    *,
+    control_factory: BookReplayAdapterFactory | None = None,
+    require_same_engine: bool = False,
+    repeat: int = 1,
+) -> dict:
+    """Use fresh sessions to check whether the new verdict repeats exactly."""
+    repeat = _positive_int(repeat, "repeat")
+    baseline: dict = {}
+    for attempt in range(1, repeat + 1):
+        current = _recheck_once(
+            saved,
+            candidate_factory,
+            control_factory=control_factory,
+            require_same_engine=require_same_engine,
+        )
+        if attempt == 1:
+            baseline = current
+        else:
+            for field in ("current_report", "current_control_report"):
+                difference = first_difference(baseline[field], current[field], f"$.{field}")
+                if difference is not None:
+                    return {
+                        **baseline,
+                        "exit_code": 2,
+                        "verdict": "unstable",
+                        "requested_runs": repeat,
+                        "completed_runs": attempt,
+                        "first_difference": difference,
+                        "conflicting_run": {
+                            "verdict": current["verdict"],
+                            "current_report": current["current_report"],
+                            "current_control_report": current["current_control_report"],
+                        },
+                    }
+        if current["exit_code"] == 2:
+            break
+    return {**baseline, "requested_runs": repeat, "completed_runs": attempt}
