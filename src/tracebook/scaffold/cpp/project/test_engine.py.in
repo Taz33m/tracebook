@@ -59,6 +59,16 @@ class Hooks(unittest.TestCase):
         self.assertEqual(self.book.reduce(31, 3, self.at()), [])
         self.assertEqual(self.queue(), [])
 
+    def test_reduction_priority(self):
+        self.submit(bid())
+        self.submit(bid(2, 8))
+        self.assertEqual(self.book.reduce(31, 1, self.at()), [])
+        self.assertEqual(
+            self.queue(),
+            [(31, "BUY", 100, 3, -7), (2, "BUY", 100, 4, 8)],
+            "a partial reduction must keep the first bid ahead of its peer",
+        )
+
     def test_replace(self):
         change = cpp.Change(31, None, 5)
         self.assertEqual(self.book.replace(change, self.at()), cpp.Reject.ORDER_NOT_ACTIVE)
@@ -68,6 +78,35 @@ class Hooks(unittest.TestCase):
             self.assertEqual(self.queue(), [(31, "BUY", 100, 4, -7)], "validate before replacing")
         self.assertEqual(self.book.replace(change, self.at()), [])
         self.assertEqual(self.queue(), [(31, "BUY", 100, 5, -7)], "replace takes an absolute size")
+
+    def test_trade_sequence(self):
+        self.submit(bid())
+        self.submit(bid(2, 8))
+        self.assertEqual(self.book.replace(cpp.Change(31, None, 3), self.at()), [])
+        sell = cpp.Limit(4, cpp.Side.SELL, 90, 5, 9)
+        fills = self.book.submit(sell, self.at())
+        self.assertEqual(
+            [(f.buy_id, f.sell_id, f.ticks, f.lots) for f in fills],
+            [(2, 4, 100, 4), (31, 4, 100, 1)],
+            "replacement loses priority and trades at each maker's price",
+        )
+        self.assertEqual(self.queue(), [(31, "BUY", 100, 2, -7)])
+
+    def test_crossing_replace(self):
+        self.submit(bid())
+        self.submit(cpp.Limit(2, cpp.Side.SELL, 101, 1, 9))
+        fills = self.book.replace(cpp.Change(31, 102, None), self.at())
+        self.assertEqual(
+            [(f.buy_id, f.sell_id, f.ticks, f.lots) for f in fills],
+            [(31, 2, 101, 1)],
+            "report the fill from a crossing replacement",
+        )
+        self.assertEqual(self.book.replace(cpp.Change(31, 105, None), self.at()), [])
+        self.assertEqual(
+            self.queue(),
+            [(31, "BUY", 105, 3, -7)],
+            "a price-only replacement keeps the remaining lots",
+        )
 
     def test_clear(self):
         self.assertEqual(self.book.clear(self.at()), [])

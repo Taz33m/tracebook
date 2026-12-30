@@ -279,3 +279,13 @@ def test_liquibook_public_replace_loses_priority_on_partial_reduction(liquibook)
     assert diff["event_index"] == 3
     assert diff["path"] == "$.state.books[0].bids[0].order_id"
     assert (diff["reference"], diff["candidate"]) == (1, 2)
+
+
+def test_native_checks_also_detect_real_queue_reordering(liquibook):
+    local = native_checks(liquibook)
+    assert local.returncode == 1
+    assert "a partial reduction must keep the first bid ahead of its peer" in local.stderr
+    assert "FAILED (failures=1)" in local.stderr
+    for case in ("test_crossing_replace", "test_trade_sequence"):
+        result = native_checks(liquibook, "Hooks." + case)
+        assert result.returncode == 0, result.stderr
