@@ -179,3 +179,57 @@ def test_no_csv_output_prefix_on_a_truncated_last_record(tmp_path, capsys):
     with pytest.raises(RecordingError, match="line 3: expected 2 CSV columns"):
         record("translate", native, "--input-format", "csv", "--mapping", mapping)
     assert not capsys.readouterr().out
+
+
+@pytest.mark.parametrize("alias", ["same", "hardlink", "symlink", "stdin"])
+def test_check_cannot_claim_fixture_evidence_from_a_recording_alias(
+    tmp_path, monkeypatch, capsys, alias
+):
+    source = tmp_path / "source.csv"
+    source.write_text("op,symbol\nclear,X")
+    expected = tmp_path / "expected.csv"
+    if alias == "hardlink":
+        expected.hardlink_to(source)
+    elif alias == "symlink":
+        expected.symlink_to(source)
+    else:
+        expected = source
+    with source.open() as stream:
+        if alias == "stdin":
+            monkeypatch.setattr(sys, "stdin", stream)
+        with pytest.raises(RecordingError, match="--expected must be independent"):
+            record(
+                "check",
+                "-" if alias == "stdin" else source,
+                "--input-format",
+                "csv",
+                "--mapping",
+                tmp_path / "mapping.json",
+                "--expected",
+                expected,
+            )
+    assert not capsys.readouterr().out
+
+
+def test_existing_hard_link_cannot_replace_a_mapping_file(tmp_path):
+    source = tmp_path / "source.csv"
+    source.write_text("op,symbol\nclear,X")
+    mapping = tmp_path / "mapping.json"
+    mapping.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "operation_field": "/op",
+                "reviewed": True,
+                "variants": [{"value": "clear", "op": "clear", "fields": {"symbol": "/symbol"}}],
+            }
+        )
+    )
+    original = mapping.read_bytes()
+    alias = tmp_path / "export.jsonl"
+    alias.hardlink_to(mapping)
+    with pytest.raises(RecordingError, match="already exists"):
+        record(
+            "translate", source, "--input-format", "csv", "--mapping", mapping, "--output", alias
+        )
+    assert mapping.read_bytes() == original

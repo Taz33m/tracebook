@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
+from .._paths import paths_overlap
 from ..conformance.model import canonical_event_jsonl_line
 from ..events import MarketReplayError, load_market_events
 from ._check import check_recording
@@ -78,6 +80,17 @@ def add_commands(commands: argparse._SubParsersAction) -> None:
             )
 
 
+def _same_recording(source: str, expected: Path) -> bool:
+    if source != "-":
+        return paths_overlap([source, expected])
+    # Redirection can also open the expected fixture as standard input.
+    try:
+        descriptor = sys.stdin.buffer.fileno()
+    except (AttributeError, OSError):
+        return False
+    return os.path.samestat(os.fstat(descriptor), expected.expanduser().stat())
+
+
 def run(args: argparse.Namespace) -> int:
     """Dispatch a record subcommand inside the shared CLI error handler."""
     source = sys.stdin.buffer if args.input == "-" else args.input
@@ -111,6 +124,8 @@ def run(args: argparse.Namespace) -> int:
             )
         return 0
     if args.record_action == "check":
+        if args.expected is not None and _same_recording(args.input, args.expected):
+            raise RecordingError("--expected must be independent of the native recording")
         try:
             expected = load_market_events(args.expected) if args.expected is not None else None
         except MarketReplayError:
