@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import BinaryIO
 
 from ..recording import propose_mapping
-from ..recording.cli import MAX_MAPPING
+from ..recording._files import MAX_MAPPING
 
 
 def recording_files(
