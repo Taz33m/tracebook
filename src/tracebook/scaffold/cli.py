@@ -8,13 +8,18 @@ from pathlib import Path
 
 from ..recording._files import expected_events
 from ..recording._source import INPUT_FORMATS
-from . import go, rust, python
+from . import cpp, go, rust, python
 from .checks import cases, fixtures
 from .recording import annotate, recording_files
 from .project import combine, publish
 
-RENDERERS = {"go": go.render, "rust": rust.render, "python": python.render}
+RENDERERS = {"cpp": cpp.render, "go": go.render, "rust": rust.render, "python": python.render}
 COMMANDS = {
+    "cpp": (
+        "python -m pip install -r requirements.txt\npython build.py",
+        "python adapter.py",
+        "engine.hpp",
+    ),
     "python": ("python -m py_compile engine.py", "python engine.py", "engine.py"),
     "go": ("go build -o adapter .", "./adapter", "engine.go"),
     "rust": ("cargo build --locked", "target/debug/tracebook-adapter", "src/engine.rs"),
