@@ -47,6 +47,18 @@ def test_unbound_checks_exercise_each_hook_and_identity_separately(project):
     assert "implement submit" not in only.stdout
 
 
+@pytest.mark.parametrize("field", ["name", "version"])
+def test_identity_rejects_padded_placeholders(project, field):
+    path = project / "engine.mjs"
+    name = " unbound " if field == "name" else "native"
+    version = " development " if field == "version" else "1"
+    path.write_text(
+        path.read_text().replace("'unbound'", repr(name)).replace("'development'", repr(version))
+    )
+    result = node(project, "--test", "--test-name-pattern=identity", "checks.test.mjs", status=1)
+    assert f"set identity.{field}" in result.stdout
+
+
 def test_applied_without_native_cancellation_fails(project):
     path = project / "engine.mjs"
     text = path.read_text().replace("cancel(id, at) {", "cancel(id, at) { return applied();")
