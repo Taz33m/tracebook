@@ -5,6 +5,11 @@ incoming commands. It also works for text participant IDs. Choose it only
 if equality is what matters. The translator preserves the references within
 a recording and discards the original spellings from the normalized events.
 
+When your output still uses native IDs, [reconcile a final book](recording-reconciliation.md)
+against the complete recording. A canceled order can take the first
+number even though it disappears from the final export. Numbering the
+survivors again would compare different orders.
+
 ## Try a complete order lifecycle
 
 The [synthetic commands](../examples/recording/ids/commands.jsonl) submit the
