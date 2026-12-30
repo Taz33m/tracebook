@@ -123,3 +123,62 @@ def test_dependency_locations_are_portable_and_source_edits_require_a_rebuild(tm
     other.SOURCE_PATHS.unlink()
     with pytest.raises(RuntimeError, match="inputs changed"):
         other.read_build()
+
+
+def source_pin(root):
+    from tracebook.conformance.evidence import candidate_snapshot_id
+
+    library = root / "library"
+    library.mkdir()
+    (library / "Market.java").write_text("package example; public class Market {}")
+    engine = root / "Engine.java"
+    source = engine.read_text().replace(
+        "public Engine(String symbol) {", "public Engine(String symbol) { new example.Market();"
+    )
+    engine.write_text(source)
+    return ["--pin-sources", library, "example.Market", "a" * 40, candidate_snapshot_id(library)]
+
+
+@native
+def test_verified_java_revision_must_match_clean_git_sources(tmp_path):
+    from tracebook.conformance.evidence import candidate_snapshot_id
+
+    adapter = project(tmp_path)
+    args = source_pin(tmp_path)
+    library = args[1]
+
+    def git(*options):
+        return subprocess.check_output(["git", *options], cwd=library, text=True).strip()
+
+    git("init", "-q")
+    git("add", "Market.java")
+    git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "source")
+    revision = git("rev-parse", "HEAD")
+    args[3] = revision
+    build(tmp_path, *args)
+    record = adapter.read_build()
+    assert record["revision"] == revision and record["revision_provenance"] == "git"
+    args[3] = "0" * len(revision)
+    failed = build(tmp_path, *args, check=False)
+    assert failed.returncode == 2 and "checkout HEAD" in failed.stderr
+    assert not adapter.JAR.exists()
+    (library / "Extra.java").touch()
+    args[3:] = [revision, candidate_snapshot_id(library)]
+    dirty = build(tmp_path, *args, check=False)
+    assert dirty.returncode == 2 and "must be clean" in dirty.stderr
+    assert not adapter.JAR.exists()
+
+
+@native
+def test_offline_source_pin_requires_explicit_revision_declaration(tmp_path):
+    adapter = project(tmp_path)
+    args = source_pin(tmp_path)
+    built = build(tmp_path, *args)
+    assert "Omitting unverified revision" in built.stderr
+    record = adapter.read_build()
+    assert "revision" not in record and record["revision_provenance"] == "snapshot_only"
+    assert record["snapshot_id"] == args[4]
+    declared = build(tmp_path, "--declared-revision", *args)
+    assert "caller-declared revision" in declared.stderr
+    record = adapter.read_build()
+    assert record["revision"] == args[3] and record["revision_provenance"] == "declared"

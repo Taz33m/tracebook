@@ -6,9 +6,11 @@ from pathlib import Path
 
 from tracebook.conformance.evidence import candidate_snapshot_id
 
+from _project import sources
+
 
 class Pin:
-    def __init__(self, root, engine_class, revision, snapshot):
+    def __init__(self, root, engine_class, revision, snapshot, *, declared=False):
         if not re.fullmatch("[0-9a-f]{40}|[0-9a-f]{64}", revision):
             raise ValueError("expected a full lowercase Git revision")
         if not all(name.isidentifier() for name in engine_class.split(".")):
@@ -17,7 +19,26 @@ class Pin:
         self.engine_class = engine_class
         self.revision = revision
         self.snapshot = snapshot
+        self.declared = declared
         self.check_source()
+        sources(self.root)
+        self.provenance = self.check_revision()
+
+    def check_revision(self):
+        if self.declared:
+            return "declared"
+        root = self.root.resolve()
+        if not any((folder / ".git").exists() for folder in (root, *root.parents)):
+            return "snapshot_only"
+
+        def git(*args):
+            return subprocess.check_output(["git", "-C", root, *args], text=True, timeout=60)
+
+        if git("rev-parse", "--verify", "HEAD").strip() != self.revision:
+            raise ValueError("candidate revision does not match the checkout HEAD")
+        if git("status", "--porcelain", "--untracked-files=all", "--ignored", "--", "."):
+            raise ValueError("candidate sources must be clean at the specified Git revision")
+        return "git"
 
     def check_source(self):
         if candidate_snapshot_id(self.root) != self.snapshot:
@@ -25,6 +46,8 @@ class Pin:
 
     def verify(self, classes, jar, jdeps):
         self.check_source()
+        if self.check_revision() != self.provenance:
+            raise ValueError("candidate revision provenance changed during compilation")
         target = self.engine_class.replace(".", "/") + ".class"
         if not (classes / target).is_file():
             raise ValueError(f"pinned source did not produce {self.engine_class}")
