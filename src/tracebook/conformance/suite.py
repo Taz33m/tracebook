@@ -10,7 +10,7 @@ from importlib import resources
 from pathlib import Path
 from typing import Any, List, Mapping, Tuple
 
-from ..events import MarketEvent, load_market_events
+from ..events import MarketEvent
 from ..events.market_replay import _load_market_events_bytes
 from .compare import run_conformance
 from .model import ARTIFACT_SCHEMA_VERSION, ConformanceConfig, ConformanceError
@@ -37,9 +37,20 @@ class SuiteCase:
     )
 
     def load_events(self) -> List[MarketEvent]:
-        if self._events is None:
-            return load_market_events(self.events_path)
-        return list(self._events)
+        if self._events is not None:
+            return list(self._events)
+        if not self.events_path.is_file():
+            raise ConformanceError(
+                f"suite case {self.name} event file not found: {self.events_path.name}"
+            )
+        data = self.events_path.read_bytes()
+        actual = _sha256_bytes(data)
+        if actual != self.events_sha256:
+            raise ConformanceError(
+                f"suite case {self.name} sha256 mismatch: expected {self.events_sha256}, "
+                f"found {actual}"
+            )
+        return _load_market_events_bytes(data, self.events_path.suffix.lower())
 
 
 @dataclass(frozen=True)
@@ -138,24 +149,14 @@ def load_conformance_suite(path: str | Path) -> ConformanceSuite:
         if not isinstance(tags, list) or not all(isinstance(tag, str) and tag for tag in tags):
             raise ConformanceError(f"suite case {name} tags must be strings")
         events_path = manifest_path.parent / filename
-        if not events_path.is_file():
-            raise ConformanceError(f"suite case {name} event file not found: {filename}")
-        event_bytes = events_path.read_bytes()
-        actual_hash = _sha256_bytes(event_bytes)
-        if actual_hash != expected_hash:
-            raise ConformanceError(
-                f"suite case {name} sha256 mismatch: expected {expected_hash}, "
-                f"found {actual_hash}"
-            )
-        events = tuple(_load_market_events_bytes(event_bytes, events_path.suffix.lower()))
         case = SuiteCase(
             name=name,
             tags=tuple(tags),
             config=ConformanceConfig.from_dict(item.get("config", {})),
             events_path=events_path,
-            events_sha256=actual_hash,
+            events_sha256=expected_hash,
         )
-        object.__setattr__(case, "_events", events)
+        object.__setattr__(case, "_events", tuple(case.load_events()))
         cases.append(case)
 
     return ConformanceSuite(
@@ -203,12 +204,17 @@ def run_conformance_suite(
     candidate_factory: AdapterFactory,
 ) -> dict:
     """Run every case and return one machine-readable suite artifact."""
+    if not suite.cases:
+        raise ConformanceError("suite requires at least one case")
+    # Public SuiteCase constructors can omit the parsed cache. Verify and
+    # retain all their bytes before the first candidate can touch a fixture.
+    prepared = [(case, case.load_events()) for case in suite.cases]
     case_results = []
     conformant_cases = 0
     candidate_engine = None
-    for case in suite.cases:
+    for case, events in prepared:
         report = run_conformance(
-            case.load_events(),
+            events,
             candidate_factory,
             config=case.config,
             trace_name=case.name,
