@@ -14,13 +14,17 @@ from .._file_output import publish_new
 from ._input import RecordingError
 
 
+def validate_pin(value: str, option: str) -> None:
+    if not re.fullmatch(r"sha256:[a-f0-9]{64}", value):
+        raise RecordingError(f"{option} requires sha256: followed by 64 lowercase hex digits")
+
+
 def verify_trace(lines: Iterable[bytes], expected: str | None) -> Iterable[bytes]:
     """Check the digest inside the publication boundary, even for stdin to stdout."""
     if expected is None:
         yield from lines
         return
-    if not re.fullmatch(r"sha256:[a-f0-9]{64}", expected):
-        raise RecordingError("--expect-trace requires sha256: followed by 64 lowercase hex digits")
+    validate_pin(expected, "--expect-trace")
     digest = hashlib.sha256()
     for line in lines:
         digest.update(line)

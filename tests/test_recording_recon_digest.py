@@ -58,3 +58,28 @@ def test_optional_source_digest_reads_exact_pipe_bytes_once_before_decoding(
         result = run(payload, "--include-source-digest")
         assert result.pop("source_sha256") == "sha256:" + hashlib.sha256(payload).hexdigest()
         assert result == baseline
+
+
+def test_trace_and_source_pins_protect_different_inputs_in_one_pass():
+    from tracebook.recording import RecordingError, check_recording
+    from tracebook.recording._reconcile import _numbering
+
+    data = (EXAMPLE / "commands.jsonl").read_bytes()
+    mapping = json.loads((EXAMPLE / "reviewed.json").read_bytes())
+    trace = check_recording(_Pipe(data), mapping)["trace_sha256"]
+    raw = "sha256:" + hashlib.sha256(data).hexdigest()
+    original = _numbering(_Pipe(data), mapping, expect_source=raw, expect_trace=trace)
+    assert original.events == 10
+    renamed = data.replace(b"Desk-A", b"unpublished-rename")
+    assert _numbering(_Pipe(renamed), mapping, expect_trace=trace).events == 10
+    with pytest.raises(RecordingError, match="source bytes differ") as exc:
+        _numbering(_Pipe(renamed), mapping, expect_source=raw, expect_trace=trace)
+    assert "unpublished" not in str(exc.value)
+    mapping["variants"][0]["fields"]["quantity"] = {"path": "/qty", "scale": "2"}
+    with pytest.raises(RecordingError, match="trace differs"):
+        _numbering(_Pipe(data), mapping, expect_source=raw, expect_trace=trace)
+    for invalid in ["", raw.upper(), raw[:-1], raw + "x"]:
+        stream = _Pipe(data)
+        with pytest.raises(RecordingError, match="--expect-source"):
+            _numbering(stream, mapping, expect_source=invalid)
+        assert stream.tell() == 0

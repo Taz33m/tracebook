@@ -14,8 +14,8 @@ from ..snapshots.numbers import display
 from ..snapshots.read import _NativeOrders, decode, parse_csv, parse_document
 from ._binding import _normalize
 from ._identifiers import IdentifierTable
-from ._input import RecordingError, Source
-from ._output import verify_trace
+from ._input import DigestReader, RecordingError, Source, open_source
+from ._output import validate_pin, verify_trace
 from ._translate import prepare_translation
 
 
@@ -26,18 +26,29 @@ class _Numbering:
 
 
 def _numbering(
-    source: Source, mapping: object, *, input_format: str = "jsonl", expect_trace: str | None = None
+    source: Source,
+    mapping: object,
+    *,
+    input_format: str = "jsonl",
+    expect_trace: str | None = None,
+    expect_source: str | None = None,
 ) -> _Numbering:
     """Build tables only by consuming the same reviewed stream as record translate."""
-    events, tables = prepare_translation(source, mapping, input_format)
-    with closing(events):
-        if not tables:
-            raise RecordingError(
-                "reconcile requires a reviewed first_seen policy in identifiers. "
-                "Use diff directly for numeric snapshots"
-            )
-        lines = (canonical_event_jsonl_line(event) for _, event in events)
-        count = sum(1 for _ in verify_trace(lines, expect_trace))
+    if expect_source is not None:
+        validate_pin(expect_source, "--expect-source")
+    with open_source(source) as stream:
+        raw = DigestReader(stream) if expect_source is not None else None
+        events, tables = prepare_translation(raw or stream, mapping, input_format)
+        with closing(events):
+            if not tables:
+                raise RecordingError(
+                    "reconcile requires a reviewed first_seen policy in identifiers. "
+                    "Use diff directly for numeric snapshots"
+                )
+            lines = (canonical_event_jsonl_line(event) for _, event in events)
+            count = sum(1 for _ in verify_trace(lines, expect_trace))
+        if raw is not None and raw.fingerprint() != expect_source:
+            raise RecordingError("source bytes differ from checked recording, review the capture")
     return _Numbering(count, tables)
 
 
