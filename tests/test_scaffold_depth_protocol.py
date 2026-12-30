@@ -115,3 +115,59 @@ def test_changed_candidate_identity_stops_before_another_measurement(field):
     assert report["checks"][1]["reason"] == "identity_changed"
     assert report["checks"][1]["first_failure"] is None
     assert report["skipped"] == ["bids-orders", "asks-orders"]
+
+
+def test_compact_success_with_a_capped_explicit_protocol_snapshot_is_operational():
+    import sys
+
+    from tracebook.conformance import ExternalProcessAdapterFactory
+    from tracebook.scaffold.depth import probe, render
+
+    script = """
+from integrations.adapter_depth.control import Control
+from tracebook.conformance import serve_stdio
+
+class MixedReader(Control):
+    def apply(self, event, index):
+        self.levels = None
+        observation = super().apply(event, index)
+        self.levels = 3
+        return observation
+
+raise SystemExit(serve_stdio(MixedReader))
+"""
+    report = probe(ExternalProcessAdapterFactory([sys.executable, "-c", script]))
+    assert report["errors"] == 1 and report["different"] == 0
+    assert report["first_failure"]["event_count"] == 4
+    row = report["checks"][0]
+    assert row["reason"] == "inconsistent_snapshot" and row["last_pass"] == 3
+    assert row["observed"] == {"levels": 3, "orders": 3}
+    assert "observation reports 4 orders, snapshot contains 3" in render(report)
+    assert "missing" not in row
+
+
+def test_host_timeout_does_not_retry_a_hanging_process():
+    import sys
+
+    from tracebook.conformance import ExternalProcessAdapterFactory
+    from tracebook.scaffold.depth import probe
+
+    candidate = ExternalProcessAdapterFactory(
+        [sys.executable, "-c", "import time; time.sleep(10)"], timeout_seconds=0.05
+    )
+    report = probe(candidate)
+    (first,) = report["checks"]
+    assert first["reason"] == "timeout" and first["phase"] == "start"
+    assert "timed out waiting for 'ready'" in first["error"]
+    assert len(report["skipped"]) == 3 and report["first_failure"] is None
+
+
+def test_adapter_text_containing_timeout_does_not_masquerade_as_host_timeout():
+    from tracebook.conformance import AdapterProtocolError
+    from tracebook.scaffold.depth import probe
+
+    def launch(config):
+        raise AdapterProtocolError("candidate reported ADAPTER_ERROR: engine timed out internally")
+
+    report = probe(launch)
+    assert report["checks"][0]["reason"] == "start_error"
