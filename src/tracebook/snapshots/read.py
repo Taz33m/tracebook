@@ -6,7 +6,7 @@ import json
 from decimal import Decimal, InvalidOperation
 from typing import Iterator, NoReturn
 
-from .model import Row, Snapshot, collect, row
+from .model import Row, Snapshot, collect, row, label
 
 
 def _object(pairs: list[tuple[str, object]]) -> dict:
@@ -65,4 +65,23 @@ def _sides(book: object, path: str) -> Iterator[Row]:
 
 
 def parse_json(text: str) -> Snapshot:
-    return collect(_sides(decode(text), "$"))
+    data = decode(text)
+    books = [data]
+    if isinstance(data, dict) and "books" in data:
+        if "bids" in data or "asks" in data or not isinstance(data["books"], list):
+            raise ValueError("$.books: expected a single array of books")
+        books = data["books"]
+    symbols: set[str] = set()
+
+    def entries() -> Iterator[Row]:
+        for index, book in enumerate(books):
+            path = f"$.books[{index}]"
+            if not isinstance(book, dict):
+                raise ValueError(f"{path}: expected a book object")
+            name = label(_required(book, "symbol", path), path + ".symbol")
+            if name in symbols:
+                raise ValueError(f"{path}: duplicate symbol {name!r}")
+            symbols.add(name)
+            yield from _sides(book, path)
+
+    return collect(entries(), symbols)

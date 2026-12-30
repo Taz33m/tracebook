@@ -43,9 +43,10 @@ def row(
 class Snapshot:
     levels: dict[Key, tuple[Row, ...]]
     has_ids: bool | None
+    symbols: frozenset[str]
 
 
-def collect(rows: Iterable[Row]) -> Snapshot:
+def collect(rows: Iterable[Row], symbols: Iterable[str] = ()) -> Snapshot:
     queues: dict[Key, list[Row]] = {}
     seen: set[tuple[str, str]] = set()
     has_ids = None
@@ -59,4 +60,8 @@ def collect(rows: Iterable[Row]) -> Snapshot:
                 raise ValueError(f"duplicate order_id {item.order_id!r} in {order[0]!r}")
             seen.add(order)
         queues.setdefault(item.key, []).append(item)
-    return Snapshot({key: tuple(rows_at_price) for key, rows_at_price in queues.items()}, has_ids)
+    return Snapshot(
+        {key: tuple(rows_at_price) for key, rows_at_price in queues.items()},
+        has_ids,
+        frozenset(symbols).union(k[0] for k in queues),
+    )

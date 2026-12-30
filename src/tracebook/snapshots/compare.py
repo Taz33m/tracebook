@@ -75,5 +75,7 @@ def compare(expected: Snapshot, actual: Snapshot, *, depth_only: bool = False) -
         + ["fills", "outcomes", "intermediate_state"],
         levels=len(keys),
         differences=changes,
-        matches=not changes,
+        missing_symbols=sorted(expected.symbols - actual.symbols),
+        unexpected_symbols=sorted(actual.symbols - expected.symbols),
+        matches=not changes and expected.symbols == actual.symbols,
     )
