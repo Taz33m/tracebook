@@ -12,7 +12,13 @@ class Engine(Binding):
     def __init__(self, config):
         super().__init__(config)
         self.cpp = load_native()
-        self.metadata = EngineMetadata(self.cpp.name, self.cpp.version, "C++")
+        self.metadata = EngineMetadata(
+            self.cpp.name,
+            self.cpp.version,
+            "C++",
+            getattr(self.cpp, "revision", None),
+            getattr(self.cpp, "snapshot_id", None),
+        )
         self.units = Units(config, self.cpp.lot_places)
         self.native = {}
 

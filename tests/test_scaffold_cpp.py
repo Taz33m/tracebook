@@ -63,3 +63,43 @@ def test_bindings_fail_on_unsupported_settings(units):
         units(ConformanceConfig.from_dict({"self_trade_policy": "CANCEL_RESTING"}), 12)
     with pytest.raises(RuntimeError, match="lot_places"):
         units(ConformanceConfig(), 19)
+
+
+@pytest.fixture
+def headers(tmp_path):
+    from tracebook.conformance.evidence import candidate_snapshot_id
+
+    path = tmp_path / "_headers.py"
+    path.write_bytes(render()["_headers.py"])
+    root = tmp_path / "native headers"
+    root.mkdir()
+    (root / "market.hpp").write_bytes(b"original")
+    cls = runpy.run_path(str(path))["Headers"]
+    return cls, (root, "market.hpp", "a" * 40, candidate_snapshot_id(root))
+
+
+def test_header_pin_must_match_a_real_input_and_current_contents(headers, tmp_path):
+    cls, args = headers
+    source = cls(*args)
+    for revision in ("short", "UPPER", "x" * 40):
+        with pytest.raises(ValueError, match="Git revision"):
+            cls(args[0], args[1], revision, args[3])
+    with pytest.raises(ValueError, match="inside"):
+        cls(args[0], "../_headers.py", *args[2:])
+    source.header.write_bytes(b"modified")
+    with pytest.raises(ValueError, match="snapshot mismatch"):
+        cls(*args)
+    with pytest.raises(ValueError, match="snapshot mismatch"):
+        source.check_build(tmp_path / "missing")
+
+
+def test_pinned_header_must_reach_the_compiler_dependencies(headers, tmp_path):
+    cls, args = headers
+    source = cls(*args)
+    depfile = tmp_path / "compiler.d"
+    escaped = str(source.header).replace(" ", "\\ ")
+    depfile.write_text(f"bridge.o: main.cpp \\\n {escaped}\n")
+    source.check_build(depfile)
+    depfile.write_text(f"bridge.o: main.cpp {escaped}.old\n")
+    with pytest.raises(ValueError, match="did not include"):
+        source.check_build(depfile)
