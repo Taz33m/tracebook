@@ -183,6 +183,15 @@ same-user code deliberately changing permissions or writing through an already
 open descriptor. Use a trusted output directory; these filesystem guards are
 not a sandbox for hostile code running as your user.
 
+## Compare mirror revisions
+
+Pass `--control-cmd` to `run` to evaluate a baseline and a candidate
+independently against the same reference trace. The comparison stores both
+reports. The verdict distinguishes a regression, resolution, matching first
+failures, different failures and agreement by both mirrors. Exit code 0
+means the candidate conforms, 1 means it diverges, and 2 means either
+session had an operational failure. An operational failure takes precedence.
+
 ## Generated Campaigns And Reduction
 
 The v1 generator uses a specified SplitMix64 stream rather than Python's

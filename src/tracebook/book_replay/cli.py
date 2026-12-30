@@ -31,6 +31,9 @@ from .model import (
 )
 
 
+from .revision import compare_book_replay_revisions
+
+
 def _add_candidate_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--timeout", type=float, default=5.0)
     parser.add_argument(
@@ -88,6 +91,7 @@ def _build_parser() -> argparse.ArgumentParser:
     run.add_argument("events")
     run.add_argument("--output")
     run.add_argument("--profile", choices=[PROFILE_NAME], default=PROFILE_NAME)
+    run.add_argument("--control-cmd", help="Compare a baseline revision on the same trace.")
     _add_candidate_arguments(run)
 
     minimize = commands.add_parser(
@@ -123,6 +127,13 @@ def _candidate_factory(args) -> ExternalBookReplayAdapterFactory:
         command = command[1:]
     if not command:
         raise BookReplayError("--candidate requires a command")
+    return ExternalBookReplayAdapterFactory(command, timeout_seconds=args.timeout)
+
+
+def _control_factory(args: argparse.Namespace) -> ExternalBookReplayAdapterFactory:
+    command = shlex.split(args.control_cmd)
+    if not command:
+        raise BookReplayError("--control-cmd requires a command")
     return ExternalBookReplayAdapterFactory(command, timeout_seconds=args.timeout)
 
 
@@ -265,6 +276,25 @@ def main(argv: Optional[List[str]] = None) -> int:
         events_output = args.events_output if args.command == "minimize" else None
         _require_distinct_paths(str(events_path), args.output, events_output)
         with reserve_outputs(args.output, events_output) as outputs:
+            if args.command == "run" and args.control_cmd is not None:
+                comparison = compare_book_replay_revisions(
+                    load_book_replay_events(str(events_path)),
+                    _control_factory(args),
+                    _candidate_factory(args),
+                    trace_name=str(events_path),
+                    verify_snapshots=args.verify_snapshots,
+                )
+                _emit(comparison.to_dict(), args.output, outputs)
+                if args.output is not None:
+                    print(f"Revision verdict {comparison.verdict}", file=sys.stderr)
+                    for role, report in (
+                        ("Control", comparison.control),
+                        ("Candidate", comparison.candidate),
+                    ):
+                        if report.divergence:
+                            print(role, file=sys.stderr)
+                            _summarize_failure(report.to_dict())
+                return comparison.exit_code
             if args.command == "inspect":
                 inspection = inspect_book_replay(
                     load_book_replay_events(str(events_path)),

@@ -41,7 +41,11 @@ from .minimize import BookReplayMinimizationResult, minimize_book_replay_failure
 from .protocol import BookReplayAdapter, BookReplayAdapterFactory, serve_book_replay_stdio
 from .reference import ReferenceBookReplayAdapter
 
+from .revision import BookReplayRevisionComparison, compare_book_replay_revisions
+
 __all__ = [
+    "BookReplayRevisionComparison",
+    "compare_book_replay_revisions",
     "ARTIFACT_SCHEMA_VERSION",
     "BOOK_REPLAY_CAPABILITIES",
     "BOOK_REPLAY_GENERATOR_VERSION",
