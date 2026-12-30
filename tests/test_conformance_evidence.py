@@ -14,6 +14,7 @@ from tracebook.conformance.cli import main
 from tracebook.conformance.evidence import (
     MANIFEST_FILENAME,
     candidate_snapshot_id,
+    load_evidence_plan,
     prepare_evidence_workspace,
     verify_evidence_plan,
     write_evidence_manifest,
@@ -514,3 +515,54 @@ def test_snapshot_reports_a_symlink_cycle_as_a_capture_error(tmp_path):
     (source / "loop").symlink_to("loop")
     with pytest.raises(ConformanceError, match="symlink is broken: loop"):
         candidate_snapshot_id(source)
+
+
+@pytest.mark.parametrize(
+    "section, key, value",
+    [
+        (None, "schema_version", True),
+        (None, "schema_version", 1.0),
+        ("qualification", "seed", 42.0),
+        ("qualification", "traces", 25.0),
+        ("candidate", "name", " example/matcher "),
+        ("candidate", "revision", "abc123 "),
+        ("candidate", "snapshot_id", "sha256:+" + "a" * 63),
+        ("candidate", "snapshot_id", "sha256:0_" + "a" * 62),
+        ("candidate", "snapshot_id", "sha256:" + "１" * 64),
+    ],
+)
+def test_plan_rejects_noncanonical_values_even_after_rehashing(tmp_path, section, key, value):
+    path, plan = _plan(tmp_path)
+    plan.pop("plan_id")
+    node = plan[section] if section else plan
+    node[key] = value
+    plan["plan_id"] = _artifact_id(plan)
+    path.write_text(json.dumps(plan), encoding="utf-8")
+    with pytest.raises(ConformanceError):
+        load_evidence_plan(path)
+
+
+def test_plan_refuses_ambiguous_keys_before_any_candidate_or_workspace_check(tmp_path):
+    path, _ = _plan(tmp_path)
+    source = path.read_text(encoding="utf-8")
+    path.write_text(source.replace('"seed": 42', '"seed": 0, "seed": 42'), encoding="utf-8")
+    with pytest.raises(ConformanceError, match="duplicate JSON field 'seed'"):
+        load_evidence_plan(path)
+
+
+def test_verification_parses_the_exact_bytes_it_hashed(tmp_path, monkeypatch):
+    path, plan = _plan(tmp_path)
+    _write_pair(path, plan, _qualification(plan))
+    original_open = Path.open
+    reads = []
+
+    def track_qualification_open(file, *args, **kwargs):
+        if file.name == "qualification.json":
+            reads.append(file)
+        return original_open(file, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", track_qualification_open)
+    assert verify_evidence_plan(path)["status"] == "qualified"
+    assert reads == [
+        path.parent / run["qualification_dir"] / "qualification.json" for run in plan["runs"]
+    ]
