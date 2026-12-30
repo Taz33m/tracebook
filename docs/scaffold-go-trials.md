@@ -1,7 +1,7 @@
 # Two Go bindings, one set of starter checks
 
-Both bindings pass the eight starter checks. Only one agrees with
-Tracebook on a buy that crosses a cheaper ask. Try it with the
+Intrepid passes all eleven checks. Crypton passes nine and reports a
+different execution price on two crossing bids. Try it with the
 [Crypton binding](../integrations/scaffold_go/crypton/engine.go)
 from the repository root. Use Go 1.24 or newer.
 
@@ -16,12 +16,45 @@ cp "$src/engine.go" "$src/go.mod" "$src/go.sum" "$project/"
   export GOWORK=off
   go test -mod=readonly ./...
   go build -mod=readonly -o adapter .
-  tracebook-conformance doctor . --candidate ./adapter
 )
+tracebook-conformance doctor "$project" --candidate "$project/adapter"
+```
+
+The diagnosis exits **1**. In a separate shell command, isolate the
+first difference with `--only` before `--candidate`.
+
+```sh
+tracebook-conformance doctor "$project" --only cross-buy --candidate "$project/adapter"
+```
+
+```text
+'cryptonstudio/crypton-matching-engine'  'v0.3.11'  'Go'
+DIFFERENT  cross-buy
+  A buy at 101 trades one unit at the resting ask of 100.
+  checks/cross-buy.jsonl  (--only cross-buy)
+  Event 2  $.observation.trades[0].price  candidate executions differ from the reference
+  expected '100'  observed '101'
+Not selected  limit, cancel, reduce, replace, fifo, reject, clear, tick-grid, cross-sell, cross-replace
+0/1 starter checks passed. Profile qualification is separate.
+```
+
+All three new checks leave two units at the resting price. This makes a
+trade-price difference visible even when both remaining books agree.
+
+| Check | Resting price | Incoming limit | Tracebook and Intrepid fill | Crypton fill |
+| --- | ---: | ---: | ---: | ---: |
+| `cross-buy` | Ask 100 | Buy 101 | 100 | 101 |
+| `cross-sell` | Bid 100 | Sell 99 | 100 | 100 |
+| `cross-replace` | Ask 100 | Bid moves from 99 to 101 | 100 | 101 |
+
+To compare the individual execution against an independent decimal-price
+case, replay a reduced qualification trace.
+
+```sh
 tracebook-conformance run "$src/regressions/crossing-buy.jsonl" --candidate "$project/adapter"
 ```
 
-The last command exits **1** at event 2. An ask for 5 rests at 100.01.
+This command exits **1** at event 2. An ask for 5 rests at 100.01.
 A buyer bids 100.02 for 1. The candidate reports 100.02 at
 `$.observation.trades[0].price`, while Tracebook reports 100.01.
 The same trace matches the [Intrepid binding](scaffold-go.md#try-a-real-binding-from-a-checkout).
@@ -76,6 +109,23 @@ Each reduced case reproduces the price difference and passes with
 Intrepid. The tests also exercise partial fills, price-only replacements
 after reduction, maximum uint64 source IDs and invalid replacements.
 Results are limited to these pins, configurations and traces.
+
+### Try two other symbols and price levels
+
+With the [two module graphs cached](scaffold-go.md#repeat-the-trials),
+run the optional sweeps on `XY/GBP` and `Ω-27`.
+
+```sh
+TRACEBOOK_TEST_GO_NATIVE=1 python -m pytest -q tests/test_scaffold_go.py -k held_out
+```
+
+Each case places the less competitive maker first and then takes
+0.75 units at the better price and 0.5 at the next level. Both bindings
+report the same maker IDs and quantities. In the `XY/GBP` buy sweep,
+Intrepid reports prices 7.04 and 7.11. Crypton reports the buyer's
+7.33 on both executions. Crossing replacements show the same distinction.
+Both sell sweeps report the resting bids in price order. These extra
+cases are separate from the eleven starter checks.
 
 ## Count the code
 
