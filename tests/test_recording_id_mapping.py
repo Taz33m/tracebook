@@ -194,3 +194,47 @@ def test_policy_excludes_constants_in_unobserved_variants_before_numeric_convers
         translate_recording(stream, rules)
     assert str(exc.value) == f"variants[2]: fields.{field}: first_seen cannot use a constant"
     assert stream.tell() == 0
+
+
+def test_two_translation_iterators_and_a_check_have_independent_tables():
+    rules = _mapping(order_id="first_seen", owner="first_seen")
+    frozen = json.dumps(rules)
+    alpha, beta = _row("alpha", "a"), _row("beta", "b")
+    first = translate_recording(BytesIO(alpha + beta), rules)
+    second = translate_recording(BytesIO(beta + alpha), rules)
+    first_a, second_b = next(first), next(second)
+    report = check_recording(BytesIO(beta), rules)
+    assert report["identifiers"]["order_id"]["distinct"] == 1
+    assert first_a == second_b and (first_a.order_id, first_a.owner) == (1, 1)
+    [first_b], [second_a] = list(first), list(second)
+    assert first_b == second_a and (first_b.order_id, first_b.owner) == (2, 2)
+    assert json.dumps(rules) == frozen
+
+
+def test_aliases_decode_native_text_before_interning_and_absent_owner_stays_anonymous():
+    rules = _mapping(order_id="first_seen", owner="first_seen")
+    add = rules["variants"][0]
+    fields = {**add["fields"], "order_id": "/client~1id", "owner": "/desk/~0"}
+    rules["variants"].append({**add, "value": "B", "fields": fields})
+    rules["variants"].append(
+        {**add, "value": "C", "fields": {k: v for k, v in fields.items() if k != "owner"}}
+    )
+    alternate = {
+        "action": "B",
+        "market": "Y",
+        "px": 20,
+        "qty": 1,
+        "client/id": "café",
+        "desk": {"~": "desk"},
+    }
+    anonymous = {**alternate, "action": "C", "client/id": "new"}
+    data = (
+        _row("café", "desk")
+        + json.dumps(alternate, ensure_ascii=False).encode()
+        + b"\n"
+        + json.dumps(anonymous).encode()
+        + b"\n"
+        + b'{"action":"D","market":"X","target":"caf\\u00e9"}'
+    )
+    events = translate_recording(BytesIO(data), rules)
+    assert [(e.order_id, e.owner) for e in events] == [(1, 1), (1, 1), (2, -1), (1, -1)]
