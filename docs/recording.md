@@ -1,0 +1,125 @@
+# Turn recorded commands into a replay
+
+Use `tracebook-conformance record` on a local capture of **incoming order commands**.
+Each nonblank UTF-8 JSONL line must contain one object. The translator emits one
+[normalized event](event-replay.md#event-schema) per command in source order.
+It never calls your engine. An [adapter](conformance.md) still has to submit
+those events to the engine and report its observations.
+
+## See a replacement change FIFO priority
+
+Run from the repository root with the checkout installed. The
+[synthetic recording](../examples/recording/commands.jsonl) contains two bids
+at the same price. Order 501 arrives before 502. A decrement preserves 501's
+priority, then an amendment replaces it. The next sell order fills 502 first.
+
+```bash
+demo=examples/recording
+work=$(mktemp -d)
+
+tracebook-conformance record inspect "$demo/commands.jsonl" --output "$work/draft.json"
+tracebook-conformance record check "$demo/commands.jsonl" \
+  --mapping "$demo/reviewed.json" --expected "$demo/expected.jsonl"
+tracebook-conformance record translate "$demo/commands.jsonl" \
+  --mapping "$demo/reviewed.json" --output "$work/orders.jsonl"
+
+cmp "$work/orders.jsonl" "$demo/expected.jsonl"
+tracebook-conformance run "$work/orders.jsonl" --candidate python3 examples/conformance_adapter.py
+```
+
+The check reports seven events, three new orders and a trace hash beginning
+`sha256:f98ffefb`. The example adapter wraps the reference engine. Its seven
+matching comparisons exercise the protocol. To test a different engine,
+supply its own candidate command.
+
+To see a mapping error, edit a **copy** of the
+[reviewed mapping](../examples/recording/reviewed.json). Change the `AMEND`
+rule to `"op": "reduce"` with `"quantity_mode": "removed"`. Both rules are
+structurally valid. With the changed rule, order 501 fills first and the later
+cancellation fails. Running the check with the independent
+[expected trace](../examples/recording/expected.jsonl) reports
+`event 4: differs from expected fields op`.
+
+## Review your own capture
+
+1. Run `tracebook-conformance record inspect capture.jsonl`. Inspect the field
+   names, value types, missing counts and candidate links under `observations`.
+   The draft contains operation labels and field names. Treat these as sensitive.
+2. If `operation_field` is null, select the command code explicitly. For a
+   smaller editable draft, run the command below. Omit `--mapping-only` to keep
+   the observations alongside the rules. They are informational and can be deleted.
+3. Fill in each variant's `op`, source fields, conversions and applicable
+   `quantity_mode`. Confirm the choices against your protocol and a small
+   manually normalized trace. Set `reviewed` to the JSON boolean `true`.
+4. Run `record check` before translating. Add `--expected fixture.jsonl` when
+   checking the corresponding sample. The first changed field or length
+   mismatch stops the check. Without an expected trace, a successful check
+   establishes only that the commands could be translated.
+
+```bash
+tracebook-conformance record inspect capture.jsonl \
+  --operation-field /header/action --mapping-only --output mapping.json
+# Edit mapping.json and review the choices before continuing.
+tracebook-conformance record check capture.jsonl --mapping mapping.json
+tracebook-conformance record translate - --mapping mapping.json \
+  --output orders.jsonl < capture.jsonl
+```
+
+### Mapping version 1
+
+Use one variant per distinct `value` at `operation_field`. Integer `1` and
+string `"1"` are different codes. Every event needs a `symbol`. Every
+operation accepts `timestamp_ns`. Declare `order_type` on new orders even if
+your protocol only supports limit orders.
+
+| `op` | Additional fields | `quantity_mode` |
+| --- | --- | --- |
+| `new` | `order_id`, `side`, `order_type`, `quantity`, `price` unless market, optional `owner` | `initial` |
+| `reduce` | `order_id`, `quantity` to remove while retaining queue position | `removed` |
+| `replace` | `order_id` and at least one of `price` or `quantity`. Replacement loses priority. | `remaining` if quantity is mapped |
+| `cancel` | `order_id` | Omit or set to null |
+| `clear` | None | Omit or set to null |
+
+A price-only replacement has no quantity mode. `order_id` is the stable,
+positive source ID throughout a replacement. Missing owners use the anonymous
+sentinel `-1`, which disables same-owner prevention for those orders. Check
+`anonymous_new_orders` and `events_without_timestamp` in the summary.
+
+| Field binding | Effect |
+| --- | --- |
+| `"/order/id"` | Read a nested object field. Escape literal `/` as `~1` and `~` as `~0`. |
+| `{"constant":"LIMIT"}` | Assign a known constant to `order_type`, `side`, `owner` or `symbol`. |
+| `{"path":"/dir","codes":[["B","BUY"],["S","SELL"]]}` | Require a listed code for `side` or `order_type`. Without a table use exact `BUY`/`SELL` and `LIMIT`/`MARKET`/`IOC`/`FOK` names. |
+| `{"path":"/lots","scale":"0.1"}` | Multiply `quantity`, `price` or `timestamp_ns` by a positive decimal string. The result for time must be integral nanoseconds. |
+| `{"path":"/px","optional":true}` | Allow an absent optional field. A present null fails. A non-market new order still requires a price. |
+
+Quantities must be positive. Integer strings must be unpadded. Amounts must
+round-trip through the replay format's float-to-decimal encoding. Translation
+does no tick snapping or order matching. Calls can still be rejected by an
+engine. The mapper has no expressions, state tracking or implicit filtering.
+Use a purpose-built normalizer for UUID translation, snapshots, fills,
+heartbeats, multi-command arrays or protocols that require accumulating deltas.
+
+## Local data and limits
+
+- Pass `-` for stdin. Output defaults to stdout. Use `--output` with a new path
+  in an existing directory for exclusive file creation. CLI translation stages
+  a private result until the last row validates. Allow temporary space for the
+  full normalized trace. The shell can truncate files before a command runs
+  when using `>`.
+- Unknown codes, duplicate JSON keys and invalid bindings fail the command.
+  Native errors include a physical line or mapping location. Check failures
+  against an expected fixture use one-based event numbers. Diagnostics go to
+  stderr with CLI exit status 2.
+- The tool reads up to 1 MiB per native line and 8 MiB per mapping file.
+  Inspection allows 512 paths, 128 variants and 4,096 variant/field pairs.
+  Paths allow 16 object keys and 512 printable characters. Codes allow 64
+  printable characters or 32 integer digits. Native JSON integers allow 64
+  digits and decimal literals allow 128 characters. Keep `--expected` fixtures
+  small because the normalized loader reads them into memory.
+- Python callers can import `propose_mapping`, `validate_mapping`,
+  `check_recording`, `translate_recording` and `RecordingError` from
+  `tracebook.recording`. Pass a path or a binary stream as the source, and a
+  decoded mapping dictionary for review or translation. Reopen or rewind a
+  consumed stream. The Python iterator yields `MarketEvent` objects lazily,
+  so a later error can follow earlier valid events.
