@@ -5,10 +5,13 @@ from pathlib import Path
 from tracebook.events import load_market_events
 from tracebook.scaffold.checks import Check
 
+# Keep the comparison set fixed even if someone drops another trace into the directory.
+_ROOT = Path(__file__).with_name("holdout")
+_NAMES = ("amend", "depth", "downsize", "markets", "rejected", "time")
+
 
 def challenges() -> tuple[Check, ...]:
-    root = Path(__file__).with_name("holdout")
     return tuple(
-        Check(path.stem, "Independent control trace", tuple(load_market_events(path)))
-        for path in sorted(root.glob("*.jsonl"))
+        Check(name, "Independent control trace", tuple(load_market_events(_ROOT / f"{name}.jsonl")))
+        for name in _NAMES
     )
