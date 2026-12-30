@@ -67,6 +67,7 @@ class NativeRun:
         self.gateway.ob = self.dispatch
         self.fills: list[Fill] = []
         self.prefix: list[MarketEvent] = []
+        self._started = False
 
     def _record_fills(self, index: int) -> None:
         trades = self.book.trades
@@ -83,6 +84,9 @@ class NativeRun:
         return sum(bool(order.active) for order in self.book._orders.values())
 
     def events(self) -> Iterator[MarketEvent]:
+        if self._started:
+            raise ValueError("native run already consumed; use a fresh gateway and book")
+        self._started = True
         for index, row in enumerate(self.gateway.hist_orders, 1):
             self.gateway._send_to_orderbook(row, is_mine=False)
             self._record_fills(index)

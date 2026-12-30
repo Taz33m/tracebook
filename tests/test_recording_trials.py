@@ -266,3 +266,48 @@ def test_export_reviewed_mapping_requires_one_pinned_input(tmp_path, monkeypatch
     draft = json.loads(capsys.readouterr().out)
     validate_mapping(draft, input_format=DIALECT)
     assert all(v["fields"]["symbol"] == {"constant": "ANA"} for v in draft["variants"])
+
+
+def test_native_run_discards_warmup_and_observes_each_dispatch_once():
+    from types import SimpleNamespace
+    from integrations.recording_trials.oracle import NativeRun, measure_native
+
+    class Stamp:
+        def __init__(self, index):
+            self.value = index
+
+        def __sub__(self, origin):
+            assert origin.hour == 0
+            return self
+
+    class Gateway:
+        def __init__(self, **kwargs):
+            self.ob = SimpleNamespace(ntrds=12)
+            self.hist_orders = [1, 2]
+
+        def _send_to_orderbook(self, row, is_mine):
+            self.ob_time = Stamp(row)
+            if row == 1:
+                self.ob.send(uid=1, is_mine=is_mine, is_buy=True, price=1.2, qty=10)
+            else:
+                self.ob.cancel(uid=1)
+
+    class Book:
+        def __init__(self, **kwargs):
+            self.trades = {}
+            self.ntrds = 0
+            self._orders = {}
+
+        def send(self, **kwargs):
+            self._orders[kwargs["uid"]] = SimpleNamespace(active=True)
+
+        def cancel(self, uid):
+            self._orders[uid].active = False
+
+    run = NativeRun(SESSIONS[0], Gateway, Book)
+    result = measure_native(run)
+    assert result["commands"] == 2 and result["operations"] == {"new": 1, "cancel": 1}
+    assert result["active"] == result["fills"] == 0
+    assert [event.timestamp_ns for event in run.prefix] == [1, 2]
+    with pytest.raises(ValueError, match="already consumed"):
+        measure_native(run)
