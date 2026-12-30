@@ -27,7 +27,7 @@ def test_python_binding_discloses_unrounded_price(tmp_path, monkeypatch, capsys)
     candidate = ["--timeout", "20", "--candidate", sys.executable, str(output / "engine.py")]
     assert main(["doctor", str(output), "--json", *candidate]) == 1
     report = json.loads(capsys.readouterr().out)
-    assert report["passed"] == 7 and report["errors"] == 0
+    assert report["passed"] == 10 and report["errors"] == 0
     (mismatch,) = (row for row in report["checks"] if row["status"] != "pass")
     assert mismatch["name"] == "tick-grid"
     diff = mismatch["divergence"]
