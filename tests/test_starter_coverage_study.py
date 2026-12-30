@@ -101,3 +101,23 @@ def test_score_extended_checks_without_granting_credit_for_independent_challenge
         assert any(
             report["evidence"][fault].keys() & set(extended["cases"]) == {name} for fault in BINDING
         ), name
+
+
+def test_cli_distinguishes_simulated_evidence_and_has_no_partial_success(monkeypatch, capsys):
+    import json
+    from integrations.starter_coverage import __main__ as cli
+
+    assert cli.main(["--simulate", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["simulation"] is True
+    assert result["artifact_type"] == "tracebook.starter.control_study"
+    assert result["groups"]["extended"]["binding"]["escaped"] == ["three-level-cap"]
+    assert result["evidence"]["three-level-cap"]["depth"]["event"] == 4
+
+    def cannot_build():
+        raise OSError("Go unavailable")
+
+    monkeypatch.setattr(cli, "native_engine", cannot_build)
+    assert cli.main(["--json"]) == 2
+    failed = capsys.readouterr()
+    assert not failed.out and "Go unavailable" in failed.err
