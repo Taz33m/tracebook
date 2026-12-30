@@ -72,6 +72,7 @@ def compare_frames(
     first_difference: dict | None = None
     previous = None
     different = 0
+    skipped = largest_skip = 0
     for position, (left, right) in enumerate(zip_longest(expected, actual), 1):
         if left is None:
             raise ValueError(f"checkpoint {position}: expected stream ended before actual")
@@ -86,6 +87,13 @@ def compare_frames(
             )
         if previous is not None and index <= previous:
             raise ValueError(f"checkpoint {position}: event indexes must strictly increase")
+        if previous is None:
+            first_index = index
+        # Count missing post-event states from event 1 up to the last
+        # supplied index. The initial (zero) book is not an event.
+        gap = max(0, index - (previous or 0) - 1)
+        skipped += gap
+        largest_skip = max(largest_skip, gap)
         try:
             report = compare(left, right, depth_only=depth_only, levels_per_side=levels_per_side)
         except ValueError as exc:
@@ -105,8 +113,21 @@ def compare_frames(
         previous = index
     if previous is None:
         raise ValueError("expected at least one checkpoint")
+    unchecked = ["input_trace", "fills", "outcomes", "after_last_checkpoint"]
+    if first_index != 0:
+        unchecked.append("initial_state")
+    if skipped:
+        unchecked.append("unsampled_events")
     return dict(
         artifact_type="tracebook.snapshot.series_diff",
+        sampling=dict(
+            first_index=first_index,
+            initial_included=first_index == 0,
+            sampled_events=previous - skipped,
+            skipped_events=skipped,
+            largest_skip=largest_skip,
+        ),
+        unchecked=unchecked,
         schema_version=1,
         matches=different == 0,
         checkpoints=position,
