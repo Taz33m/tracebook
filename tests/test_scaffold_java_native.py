@@ -398,3 +398,29 @@ def test_retained_library_sources_are_also_checked(coralme, tmp_path):
     (workspace / "build/coralds/changed").touch()
     with pytest.raises(ValueError, match="captured coralds source changed"):
         trial.check_sources(workspace)
+
+
+@pytest.mark.skipif(
+    os.environ.get("TRACEBOOK_TEST_SCAFFOLD_JAVA_CAPTURE") != "1",
+    reason="set TRACEBOOK_TEST_SCAFFOLD_JAVA_CAPTURE=1 for two complete qualifications",
+)
+def test_captured_java_qualifications_match_with_fresh_jars(tmp_path, coral_root):
+    from integrations.scaffold_java import trial
+    from tracebook.conformance.evidence import verify_evidence_manifest
+
+    workspace = tmp_path / "pair"
+    manifest = trial.capture(coral_root, workspace)
+    evidence = verify_evidence_manifest(manifest, expected_revision=trial.ENGINE.revision)
+    assert evidence["candidate"] == trial.IDENTITY.to_dict()
+    assert evidence["status"] == "qualified"
+    assert evidence["equality"]["artifact_bytes"]
+    first, second = evidence["runs"]
+    jars = [workspace / run["adapter_root"] / "adapter.jar" for run in (first, second)]
+    assert not jars[0].samefile(jars[1])
+    assert jars[0].read_bytes() == jars[1].read_bytes()
+    for run in (first, second):
+        assert run["generated_campaign"]["completed_traces"] == 25
+        assert run["fixed_cases"]["passed"] == 3
+    (workspace / first["candidate_root"] / "extra").touch()
+    with pytest.raises(ValueError, match="candidate tree changed"):
+        verify_evidence_manifest(manifest, expected_revision=trial.ENGINE.revision)
