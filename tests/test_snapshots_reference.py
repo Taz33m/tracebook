@@ -48,3 +48,18 @@ def test_single_checkpoint_materializes_the_book_once(monkeypatch, capsys):
     assert main(["snapshot", str(trace)]) == 0
     assert json.loads(capsys.readouterr().out)["books"]
     assert calls == [1]
+
+
+def test_export_ordered_executions_and_outcomes_at_same_cutoff(capsys):
+    trace = (
+        Path(__file__).parents[1]
+        / "integrations/orderbook_rs/regressions/flash-issue-88-reduced.jsonl"
+    )
+    args = ["snapshot", str(trace), "--tick-size", "1", "--quantity-decimal-places", "0", "--emit"]
+    assert main([*args, "fills"]) == 0
+    fills = json.loads(capsys.readouterr().out)
+    assert [f["buy_order_id"] for f in fills] == [146075, 146075, 185199]
+    assert main([*args, "fills", "--at", "3"]) == 0
+    assert json.loads(capsys.readouterr().out) == fills[:1]
+    assert main([*args, "outcomes", "--at", "3"]) == 0
+    assert json.loads(capsys.readouterr().out) == [dict(status="applied", reason=None)] * 3
