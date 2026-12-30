@@ -8,10 +8,9 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
-from urllib.parse import quote
 from zipfile import ZipFile, ZipInfo
 
-from _project import JAR, RECORD, ROOT, inputs, libraries
+from _project import JAR, MANIFEST, RECORD, ROOT, inputs, libraries, manifest
 
 
 def tool(name):
@@ -33,16 +32,6 @@ def sources(path):
     if not files:
         raise ValueError(f"no Java sources found under {path}")
     return files
-
-
-def manifest():
-    # Relative URLs keep the adapter portable together with its lib directory.
-    text = "Manifest-Version: 1.0\r\n"
-    jars = [quote(path.relative_to(ROOT).as_posix()) for path in libraries()]
-    if jars:
-        line = "Class-Path: " + " ".join(jars)
-        text += "\r\n ".join(line[i : i + 70] for i in range(0, len(line), 70)) + "\r\n"
-    return (text + "\r\n").encode("ascii")
 
 
 def compile_into(output, files, dependencies=()):
@@ -87,7 +76,7 @@ def build(args, work):
 
     archive = work / JAR.name
     with ZipFile(archive, "w") as jar:
-        jar.writestr(ZipInfo("META-INF/MANIFEST.MF"), manifest())
+        jar.writestr(ZipInfo(MANIFEST), manifest())
         record["classes"] = {}
         for classes in groups:
             for file in sorted(classes.rglob("*.class")):
