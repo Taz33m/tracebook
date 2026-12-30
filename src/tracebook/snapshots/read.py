@@ -8,7 +8,7 @@ import json
 from decimal import Decimal, InvalidOperation
 from typing import Iterator, Mapping, NoReturn
 
-from .columns import Projection, as_projection, project, quantity_column
+from .columns import Projection, as_projection, project
 from .model import Row, Snapshot, collect, row, label
 
 
@@ -43,20 +43,15 @@ def _required(record: dict, field: str, path: str) -> object:
 def _order(
     item: object, loc: str, spec: Projection, *, symbol: object = None, side: object = None
 ) -> Row:
-    if not isinstance(item, dict):
-        raise ValueError(f"{loc}: expected an order object")
+    item = project(item, spec.fields, loc, nested=symbol is not None)
     if symbol is None:
-        symbol = _required(item, "symbol", loc)
-        side = _required(item, "side", loc)
-    elif "symbol" in item or "side" in item:
-        raise ValueError(f"{loc}: nested orders inherit symbol and side from their book")
-    qty = quantity_column(item, {}, loc)
+        symbol, side = item["symbol"], item["side"]
     detail = {field: item[field] for field in ("order_id", "owner") if field in item}
     return row(
         symbol,
         side,
-        _required(item, "price", loc),
-        _required(item, qty, loc),
+        item["price"],
+        item["quantity"],
         loc,
         price_unit=spec.price_unit,
         quantity_unit=spec.quantity_unit,
@@ -75,6 +70,8 @@ def _sides(book: object, path: str, spec: Projection) -> Iterator[Row]:
         for index, item in enumerate(entries):
             loc = f"{path}.{side}[{index}]"
             if isinstance(item, list) and len(item) == 2:
+                if spec.fields:
+                    raise ValueError(f"{loc}: field mappings require object rows")
                 yield row(
                     symbol,
                     side[:-1],
@@ -111,19 +108,13 @@ def parse_json(
     if isinstance(data, list):
         return collect(
             (
-                _order(
-                    project(
-                        _market(item, symbol, f"$[{idx}]", spec.fields), spec.fields, f"$[{idx}]"
-                    ),
-                    f"$[{idx}]",
-                    spec,
-                )
+                _order(_market(item, symbol, f"$[{idx}]", spec.fields), f"$[{idx}]", spec)
                 for idx, item in enumerate(data)
             ),
             [symbol] if symbol else [],
         )
-    if spec.fields:
-        raise ValueError("column mapping requires a flat JSON row array or CSV")
+    if spec.fields and {"symbol", "side"}.intersection(spec.fields):
+        raise ValueError("nested bid and ask rows inherit symbol and side, remove those mappings")
     books = [data]
     if isinstance(data, dict) and "books" in data:
         if "bids" in data or "asks" in data or not isinstance(data["books"], list):
@@ -160,10 +151,7 @@ def parse_csv(
         header_fields = dict.fromkeys(header, "")
         if symbol:
             header_fields[(spec.fields or {}).get("symbol", "symbol")] = symbol
-        fields = project(header_fields, spec.fields, "CSV header")
-        missing = {"symbol", "side", "price"} - set(fields)
-        if missing or not {"quantity", "remaining_quantity"}.intersection(fields):
-            raise ValueError("CSV requires symbol, side, price, quantity or remaining_quantity")
+        project(header_fields, spec.fields, "CSV header")
 
         def entries() -> Iterator[Row]:
             for fields in reader:
@@ -173,7 +161,7 @@ def parse_csv(
                 if len(fields) != len(header):
                     raise ValueError(f"{loc}: expected {len(header)} fields, got {len(fields)}")
                 item = _market(dict(zip(header, fields)), symbol, loc, spec.fields)
-                yield _order(project(item, spec.fields, loc), loc, spec)
+                yield _order(item, loc, spec)
 
         return collect(entries(), [symbol] if symbol else [])
     except csv.Error as exc:

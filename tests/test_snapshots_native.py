@@ -73,3 +73,26 @@ def test_raw_orders_and_aggregate_depth_agree_in_converted_units(tmp_path, capsy
     capsys.readouterr()
     assert main([*depth, "--actual-map", str(GO / "depth-map.json")]) == 0
     assert json.loads(capsys.readouterr().out)["checked"] == ["depth"]
+
+
+def test_native_l3_uses_engine_ids_and_observes_owners(capsys):
+    from tracebook.conformance.cli import main
+
+    args = [
+        "diff",
+        str(GO / "orders.json"),
+        str(GO / "l3.json"),
+        "--expected-map",
+        str(GO / "order-map.json"),
+        "--actual-map",
+        str(GO / "l3-map.json"),
+        "--json",
+    ]
+    assert main(args) == 1
+    report = json.loads(capsys.readouterr().out)
+    assert "owners" in report["checked"]
+    queue = report["differences"][0]["queue"]
+    assert queue["missing"] == ["81", "92"]
+    assert queue["unexpected"] == ["1", "2"]
+    assert main([*args, "--depth-only"]) == 0
+    assert json.loads(capsys.readouterr().out)["checked"] == ["depth"]

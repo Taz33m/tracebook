@@ -1,4 +1,4 @@
-"""Declarative projection of flat exports, without changing the source."""
+"""Declarative projection of book exports, without changing the source."""
 
 from __future__ import annotations
 
@@ -38,14 +38,16 @@ def quantity_column(record: dict, mapping: dict[str, str], loc: str) -> str:
     return "quantity"
 
 
-def project(record: object, mapping: dict[str, str] | None, loc: str) -> dict:
+def project(
+    record: object, mapping: dict[str, str] | None, loc: str, *, nested: bool = False
+) -> dict:
     if not isinstance(record, dict):
         raise ValueError(f"{loc}: expected a row object")
-    if mapping is None:
-        quantity_column(record, {}, loc)
-        return record
+    if nested and ("symbol" in record or "side" in record):
+        raise ValueError(f"{loc}: nested orders inherit symbol and side from their book")
+    mapping = mapping or {}
     output = {}
-    for field in sorted(FIELDS):
+    for field in sorted(FIELDS - {"symbol", "side"} if nested else FIELDS):
         column = mapping.get(field, field)
         if field == "quantity":
             column = quantity_column(record, mapping, loc)
