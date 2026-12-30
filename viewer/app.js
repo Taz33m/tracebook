@@ -216,8 +216,14 @@ function renderFills(chart, frame) {
     if (n > pageSize) {
         controls.append(range, prev, next);
         if (first !== undefined) controls.append(jump);
-        rows.before(controls);
     }
+    let aligned = false;
+    const align = el("button", "Align matching fills");
+    if (moved && !linked) {
+        align.setAttribute("aria-pressed", "false");
+        controls.append(align);
+    }
+    if (controls.childElementCount) rows.before(controls);
     function renderPage(target) {
         const start = Math.floor(target / pageSize) * pageSize;
         const end = Math.min(n, start + pageSize);
@@ -227,19 +233,35 @@ function renderFills(chart, frame) {
         prev.onclick = () => renderPage(start - 1);
         next.onclick = () => renderPage(end);
         jump.onclick = () => renderPage(first);
+        align.onclick = () => {
+            const top = [...rows.children].findIndex(
+                (row) => row.offsetTop + row.offsetHeight > rows.scrollTop,
+            );
+            aligned = !aligned;
+            align.setAttribute("aria-pressed", String(aligned));
+            renderPage(start + Math.max(0, top));
+        };
         rows.replaceChildren();
         for (let j = start; j < end; j++) {
             const row = el("div", null, "pair");
             if (j === first && !linked) row.classList.add("first-diff");
             const color = (k) => (linked ? (k ? "orange" : "green") : "");
+            const destination = aligned ? ranks[j] : j;
+            const rank = el(
+                "span",
+                paired && n > 2 ? "→ #" + (ranks[j] + 1) : "",
+                "rank",
+            );
+            if (paired && n > 2 && ranks[j] !== j) rank.classList.add("moved");
             row.append(
                 cell(a[j], e, j + 1, color(j)),
-                el(
-                    "span",
-                    paired && n > 2 ? "→ #" + (ranks[j] + 1) : "",
-                    "rank",
+                rank,
+                cell(
+                    b[destination],
+                    e,
+                    destination + 1,
+                    color(linked ? ranks.indexOf(j) : j),
                 ),
-                cell(b[j], e, j + 1, color(linked ? ranks.indexOf(j) : j)),
             );
             rows.append(row);
         }
@@ -251,7 +273,9 @@ function renderFills(chart, frame) {
         chart.append(
             el(
                 "small",
-                "Arrows give the candidate fill number for each reference fill.",
+                moved
+                    ? "Arrows show original candidate ranks. Align matching fills to compare each execution side by side."
+                    : "Arrows give the candidate fill number for each reference fill.",
             ),
         );
     if (linked) {

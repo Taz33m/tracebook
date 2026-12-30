@@ -338,3 +338,32 @@ test("large sweeps open on the first divergence and every fill is reachable", as
     await page.click("#prev");
     assert.equal(await page.locator(".fill-nav").count(), 0);
 });
+
+test("align repeated executions with their original candidate ranks across pages", async (t) => {
+    const page = await viewer(t, 375);
+    const d = sweep(50);
+    const frame = d.frames.at(-1);
+    frame.reference.trades[1] = frame.reference.trades[0];
+    frame.candidate.trades = frame.reference.trades.slice().reverse();
+    frame.reordered = true;
+    d.failure = {
+        index: 4,
+        path: "$.observation.trades[0].buy_order_id",
+        operational: false,
+        category: "trades",
+    };
+    await upload(page, d);
+    const align = page.getByRole("button", { name: "Align matching fills" });
+    await align.click();
+    const cell = (j) => page.locator(".pair").nth(j).locator(".row").last();
+    assert.match(await cell(0).innerText(), /Fill 49 .*\n#1\n/);
+    assert.match(await cell(1).innerText(), /Fill 50 .*\n#1\n/);
+    await page.getByRole("button", { name: "Next fills" }).click();
+    await page.getByRole("button", { name: "Next fills" }).click();
+    assert.equal(await align.getAttribute("aria-pressed"), "true");
+    assert.match(await cell(1).innerText(), /Fill 1 .*\n#50\n/);
+    await align.click();
+    assert.match(await cell(1).innerText(), /Fill 50 .*\n#1\n/);
+    assert.equal(await page.locator(".rank").last().textContent(), "→ #1");
+    assert.deepEqual(JSON.parse(await page.textContent("#raw")).frame, frame);
+});

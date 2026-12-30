@@ -430,3 +430,8 @@ footer {
     border-color: var(--rust);
     background: #fff0e7;
 }
+
+.rank.moved {
+    color: var(--rust);
+    font-weight: bold;
+}
