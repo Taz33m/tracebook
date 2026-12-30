@@ -96,3 +96,43 @@ both fields selected. Memory grows with the count and length of unique IDs.
 At capacity the translator still accepts known IDs. A new token beyond the
 limit fails at its source line. The CLI withholds partial output. A Python
 iterator may already have yielded earlier commands.
+
+## Check against native dispatches
+
+The [two pinned PythonMatchingEngine sessions](recording-trials.md) contain
+incoming commands with numeric UIDs in semicolon-delimited CSV. These UID
+spellings correspond one-to-one with the numeric gateway arguments. To run
+the optional comparison, first prepare the trusted checkout and dependencies
+described in the trial and set `upstream` to its directory.
+
+```bash
+TRACEBOOK_ID_TRIAL_CHECKOUT="$upstream" python -m pytest -q tests/test_recording_id_sessions.py
+```
+
+The [test](../tests/test_recording_id_sessions.py) independently ranks UIDs
+observed at the native gateway, checks every normalized command and applies
+that ranking to the native fills. Across 302,176 commands, all 13,808 ordered
+fills matched the replay. Both books ended empty. These sessions test order
+references. UUIDs, padded strings and same-owner prevention are covered by
+synthetic controls.
+
+| Session | Commands | Distinct IDs | Numeric time | First-seen time | Numeric RSS | First-seen RSS |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| ANA | 27,056 | 13,604 | 0.277 s | 0.280 s | 30.4 MiB | 32.5 MiB |
+| SAN | 275,120 | 145,021 | 2.305 s | 2.346 s | 30.5 MiB | 51.4 MiB |
+
+Measurements used CPython 3.12.10 on macOS arm64. For each session we ran
+`record check` with the [reviewed rules](../integrations/recording_trials/sessions.py)
+and again with `"identifiers":{"order_id":"first_seen"}` added. The table shows
+median wall time and maximum peak RSS across three fresh processes per mode,
+alternating which mode ran first. We used `PYTHONPATH=src` and
+`/usr/bin/time -l python -S -m tracebook.conformance.cli record check`
+with the source path, `--input-format csv-semicolon` and `--mapping`.
+Times include startup and reporting. Native comparison, `--expected` and
+engine replay ran separately.
+
+A separate CSV stdin run used 500,000 synthetic new orders, each with a
+unique 36-byte UUID-shaped order ID and a unique 36-byte owner token, then
+a cancel of the first order. The checker reported 500,001 events at 216 MiB
+peak RSS. Longer tokens can require more memory. These local measurements
+do not set a performance requirement.
