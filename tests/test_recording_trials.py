@@ -221,3 +221,28 @@ def test_default_trial_does_not_import_or_launch_upstream(tmp_path, monkeypatch,
     payload = json.loads(capsys.readouterr().out)
     assert payload["mode"] == "pinned"
     assert list(payload["sessions"]) == ["ana"]
+
+
+def test_negative_controls_require_the_correct_failure_and_event(monkeypatch):
+    from tracebook.events import MarketEvent
+    from integrations.recording_trials import trial
+
+    data = (
+        b"ordtype;uid;is_buy;qty;price;timestamp\n"
+        b"new;1;True;5;1.1256;2019-05-23 00:00:00.000000001\n"
+        b"modif;1;;1;;2019-05-23 00:00:00.000000002\n"
+    )
+    expected = [
+        MarketEvent("new", "ANA", 1, "BUY", price=1.1256, quantity=5, timestamp_ns=1),
+        MarketEvent("reduce", "ANA", 1, quantity=1, timestamp_ns=2),
+    ]
+    assert trial.negative_controls(SESSIONS[0], data, expected) == {
+        "reversed_side": 1,
+        "replace_instead_of_reduce": 2,
+        "wrong_clock_origin": 1,
+    }
+    with pytest.raises(ValueError, match="unexpected failure"):
+        trial.negative_controls(SESSIONS[0], data.replace(b"True", b"INVALID"), expected)
+    monkeypatch.setattr(trial, "check_recording", lambda *a, **kw: {})
+    with pytest.raises(ValueError, match="incorrect mapping passed"):
+        trial.negative_controls(SESSIONS[0], data, expected)

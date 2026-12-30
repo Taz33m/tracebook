@@ -4,8 +4,13 @@ from __future__ import annotations
 
 from io import BytesIO
 
-from tracebook.events import replay_market_events
-from tracebook.recording import check_recording, propose_mapping, translate_recording
+from tracebook.events import MarketEvent, replay_market_events
+from tracebook.recording import (
+    RecordingError,
+    check_recording,
+    propose_mapping,
+    translate_recording,
+)
 
 from .evidence import compare_evidence, compare_fills, fill_digest, projected_fills
 from .oracle import NativeRun
@@ -55,3 +60,40 @@ def evaluate(
     }
     compare_evidence(expected, observed)
     return observed
+
+
+def negative_controls(
+    session: Session, capture: bytes, prefix: list[MarketEvent]
+) -> dict[str, int]:
+    """Require the real check path to catch each plausible, structurally valid bad review."""
+    results = {}
+    for mistake, op, field in (
+        ("reversed_side", "new", "side"),
+        ("replace_instead_of_reduce", "reduce", "op"),
+        ("wrong_clock_origin", "new", "timestamp_ns"),
+    ):
+        first = next((i for i, event in enumerate(prefix, 1) if event.op == op), None)
+        if first is None:
+            raise ValueError(f"native prefix lacks {op} for {mistake}")
+        mapping = reviewed_mapping(session)
+        new, decrement, _ = mapping["variants"]
+        if field == "side":
+            new["fields"]["side"]["codes"] = [["True", "SELL"], ["False", "BUY"]]
+        elif field == "op":
+            decrement.update(op="replace", quantity_mode="remaining")
+        else:
+            new["fields"]["timestamp_ns"] = {
+                "path": "/timestamp",
+                "elapsed_since": "2019-05-22T00:00:00",
+            }
+        try:
+            check_recording(BytesIO(capture), mapping, input_format=DIALECT, expected=prefix)
+        except RecordingError as exc:
+            if not str(exc).startswith(
+                f"event {first}: differs from expected fields {field} at line "
+            ):
+                raise ValueError(f"unexpected failure for {mistake}: {exc}") from exc
+            results[mistake] = first
+        else:
+            raise ValueError(f"incorrect mapping passed: {mistake}")
+    return results

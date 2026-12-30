@@ -66,6 +66,7 @@ class NativeRun:
         self.dispatch = Dispatch(self.book)
         self.gateway.ob = self.dispatch
         self.fills: list[Fill] = []
+        self.prefix: list[MarketEvent] = []
 
     def _record_fills(self, index: int) -> None:
         trades = self.book.trades
@@ -88,7 +89,10 @@ class NativeRun:
             # pandas supplies exact nanoseconds. The recording parser uses a
             # separate integer calendar conversion for these same timestamps.
             elapsed = (self.gateway.ob_time - MIDNIGHT).value
-            yield self.dispatch.take(self.symbol, int(elapsed))
+            event = self.dispatch.take(self.symbol, int(elapsed))
+            if index <= 256:
+                self.prefix.append(event)
+            yield event
 
 
 def measure_native(native: NativeRun) -> dict:

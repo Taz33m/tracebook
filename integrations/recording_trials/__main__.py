@@ -12,7 +12,7 @@ from .evidence import compare_evidence
 from .oracle import NativeRun, measure_native
 from .runtime import native_runtime
 from .sessions import REVISION, SESSIONS
-from .trial import evaluate
+from .trial import evaluate, negative_controls
 
 
 def run(checkout: Path, mode: str, ticker: str | None) -> dict:
@@ -32,6 +32,10 @@ def run(checkout: Path, mode: str, ticker: str | None) -> dict:
             else:
                 result = evaluate(session, data, pin, native)
             results[session.ticker] = {"input_sha256": session.sha256, **result}
+            if mode == "live" and native is not None:
+                results[session.ticker]["detected_at_event"] = negative_controls(
+                    session, data, native.prefix
+                )
     return {"mode": mode, "upstream_revision": REVISION, "sessions": results}
 
 
