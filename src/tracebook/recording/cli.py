@@ -4,15 +4,12 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 from pathlib import Path
 
-from .._paths import paths_overlap
 from ..conformance.model import canonical_event_jsonl_line
-from ..events import MarketReplayError, load_market_events
 from ._check import check_recording
-from ._files import MAX_MAPPING, mapping_file
+from ._files import MAX_MAPPING, expected_events, mapping_file
 from ._input import RecordingError
 from ._inspect import propose_mapping
 from ._output import publish
@@ -75,17 +72,6 @@ def add_commands(commands: argparse._SubParsersAction) -> None:
             )
 
 
-def _same_recording(source: str, expected: Path) -> bool:
-    if source != "-":
-        return paths_overlap([source, expected])
-    # Redirection can also open the expected fixture as standard input.
-    try:
-        descriptor = sys.stdin.buffer.fileno()
-    except (AttributeError, OSError):
-        return False
-    return os.path.samestat(os.fstat(descriptor), expected.expanduser().stat())
-
-
 def run(args: argparse.Namespace) -> int:
     """Dispatch a record subcommand inside the shared CLI error handler."""
     source = sys.stdin.buffer if args.input == "-" else args.input
@@ -119,12 +105,7 @@ def run(args: argparse.Namespace) -> int:
             )
         return 0
     if args.record_action == "check":
-        if args.expected is not None and _same_recording(args.input, args.expected):
-            raise RecordingError("--expected must be independent of the native recording")
-        try:
-            expected = load_market_events(args.expected) if args.expected is not None else None
-        except MarketReplayError:
-            raise RecordingError("cannot load --expected as a normalized replay fixture") from None
+        expected = expected_events(args.input, args.expected)
         summary = check_recording(
             source, _read_mapping(args.mapping), input_format=args.input_format, expected=expected
         )

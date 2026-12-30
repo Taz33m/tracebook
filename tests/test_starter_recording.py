@@ -186,3 +186,29 @@ def test_reviewed_starter_must_check_every_command_before_writing(tmp_path):
     assert main(args) == 2
     assert main([*args[:3], *args[-2:]]) == 2
     assert not out.exists()
+
+
+def test_reviewed_starter_matches_csv_and_jsonl_against_the_same_external_trace(tmp_path):
+    receipts = []
+    for kind in ("csv", "jsonl"):
+        dest = tmp_path / kind
+        assert (
+            main([*_reviewed(dest, kind=kind), "--expected", str(FIXTURES / "expected.jsonl")]) == 0
+        )
+        receipts.append((dest / "recording-check.json").read_bytes())
+        assert "Matched the supplied normalized trace" in (dest / "GETTING_STARTED.md").read_text()
+    assert receipts[0] == receipts[1]
+    assert json.loads(receipts[0])["expected_trace_checked"]
+
+
+def test_reject_non_independent_or_mismatched_replay_before_publishing(tmp_path, capsys):
+    dest = tmp_path / "output"
+    args = _reviewed(dest)
+    assert main([*args, "--expected", args[4]]) == 2
+    assert "independent" in capsys.readouterr().err
+    partial = tmp_path / "partial.jsonl"
+    partial.write_bytes((FIXTURES / "expected.jsonl").read_bytes().splitlines(keepends=True)[0])
+    assert main([*args, "--expected", str(partial)]) == 2
+    assert "event 2" in capsys.readouterr().err
+    assert main([*args[:5], "--expected", str(partial)]) == 2
+    assert not dest.exists()

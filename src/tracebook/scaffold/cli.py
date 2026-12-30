@@ -6,6 +6,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from ..recording._files import expected_events
 from . import go, rust, python
 from .checks import cases, fixtures
 from .recording import annotate, recording_files
@@ -33,6 +34,12 @@ def register(commands) -> None:
         type=Path,
         metavar="FILE",
         help="Validate the entire recording with a reviewed mapping and copy that map locally.",
+    )
+    parser.add_argument(
+        "--expected",
+        type=Path,
+        metavar="TRACE",
+        help="Require a reviewed translation to match an independent normalized trace.",
     )
     parser.add_argument("language", choices=sorted(RENDERERS))
     parser.add_argument("destination", type=Path, help="New project directory.")
@@ -80,13 +87,22 @@ these examples only. Qualify the profile your engine implements separately.
 
 
 def run(args: argparse.Namespace) -> int:
+    if args.expected is not None and args.reviewed_map is None:
+        raise ValueError("--expected requires --reviewed-map")
     language = args.language
     parts = combine(RENDERERS[language](), fixtures(), {"GETTING_STARTED.md": guide(language)})
     if args.from_recording is not None:
         source = sys.stdin.buffer if args.from_recording == Path("-") else args.from_recording
         kind = args.recording_format or "jsonl"
         parts = combine(
-            parts, recording_files(source, args.operation_field, kind, args.reviewed_map)
+            parts,
+            recording_files(
+                source,
+                args.operation_field,
+                kind,
+                args.reviewed_map,
+                expected=expected_events(str(args.from_recording), args.expected),
+            ),
         )
         parts = annotate(language, COMMANDS[language][2], parts, kind)
     elif args.reviewed_map is not None:
