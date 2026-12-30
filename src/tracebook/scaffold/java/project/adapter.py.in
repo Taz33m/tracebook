@@ -13,15 +13,30 @@ def long(value, field):
     return value
 
 
-def start():
+_loaded = None
+
+
+def start(record):
+    global _loaded
     try:
         import jpype
     except ImportError as error:
         raise RuntimeError("run python -m pip install -r requirements.txt") from error
-    if not jpype.isJVMStarted():
+    if jpype.isJVMStarted():
+        if record != _loaded:
+            raise RuntimeError("start a fresh adapter process to load this build")
+        return jpype
+    try:
         jpype.startJVM(classpath=[str(JAR)], convertStrings=True)
-        system = jpype.JClass("java.lang.System")
-        system.setOut(system.err)  # Keep engine logging off the protocol stream.
+    except (OSError, RuntimeError, ValueError) as error:
+        raise RuntimeError(
+            f"set JAVA_HOME to a JDK 17+ matching Python's CPU architecture: {error}"
+        ) from error
+    if jpype.getJVMVersion()[0] < 17:
+        raise RuntimeError("set JAVA_HOME to a JDK 17 or newer")
+    system = jpype.JClass("java.lang.System")
+    system.setOut(system.err)  # Keep engine logging off the protocol stream.
+    _loaded = record
     return jpype
 
 
@@ -31,7 +46,7 @@ class Adapter(Binding):
         if config.matching_algorithm != "fifo" or config.self_trade_policy.name != "NONE":
             raise RuntimeError("fifo-limit-v1 requires FIFO and self_trade_policy=NONE")
         record = read_build()
-        self.jvm = start()
+        self.jvm = start(record)
         self.types = self.jvm.JClass("starter.Book")
         self.engine = self.jvm.JClass("starter.Engine")
         self.grid = self.jvm.JClass("starter.Grid")(str(config.tick_size), self.engine.LOT_PLACES)
