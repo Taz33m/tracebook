@@ -76,3 +76,17 @@ def test_changing_native_engine_cannot_collect_a_passing_diagnosis(tmp_path):
     assert "identity changed" in result["checks"][1]["error"]
     assert result["engine"]["version"] == "1.0"
     assert result["checks"][1]["engine"]["version"] == "2.0"
+
+
+def test_repeated_first_error_is_shown_once_with_all_affected_checks(tmp_path):
+    from tracebook.scaffold.doctor import render
+
+    def unavailable(config):
+        raise ValueError("missing native engine")
+
+    report = diagnose(publish(tmp_path / "example", fixtures()), unavailable)
+    assert report["errors"] == 8
+    assert all(c["error"] == "missing native engine" for c in report["checks"])
+    summary = render(report)
+    assert summary.count("missing native engine") == 1
+    assert "8 checks stopped" in summary and "cancel" in summary and "tick-grid" in summary
