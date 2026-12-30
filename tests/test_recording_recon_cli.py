@@ -168,3 +168,48 @@ def test_invalid_book_encoding_and_absent_client_id_are_actionable(tmp_path, cap
         assert main(args) == 2
         output = capsys.readouterr()
         assert not output.out and "private" not in output.err and diagnostic in output.err
+
+
+def test_command_delimiter_never_changes_the_export_dialect_or_the_text_ids(tmp_path, capsysbinary):
+    source = tmp_path / "commands.txt"
+    data = (
+        "action;market;clientOrderId;participantId;side;price;qty;target;removed;remaining\r\n"
+        'ADD;AAA;"left;side";"desk,blue";BUY;10;4;;;\r\n'
+        'ADD;AAA;1;"desk,blue";BUY;10;3;;;\r\n'
+        'DELETE;AAA;;;;;;"left;side";;\r\n'
+    )
+    source.write_bytes(data.encode("utf-8-sig"))
+    flags = [*RULES, "--input-format", "csv-semicolon"]
+    assert main(["record", "check", str(source), *flags, "--include-source-digest"]) == 0
+    report = json.loads(capsysbinary.readouterr().out)
+    book = tmp_path / "resting.csv"
+    book.write_bytes(
+        ("symbol,side,order_id,owner,price,quantity\r\n" 'AAA,BID,1,"desk,blue",10,3\r\n').encode(
+            "utf-8-sig"
+        )
+    )
+    args = [
+        "record",
+        "reconcile",
+        str(source),
+        str(book),
+        *flags,
+        "--expect-source",
+        report["source_sha256"],
+        "--expect-trace",
+        report["trace_sha256"],
+    ]
+    assert main(args) == 0
+    assert json.loads(capsysbinary.readouterr().out) == {
+        "books": [
+            dict(
+                symbol="AAA",
+                asks=[],
+                bids=[dict(order_id=2, owner=1, price="10", remaining_quantity="3")],
+            )
+        ]
+    }
+    source.write_bytes(source.read_bytes() + b'ADD;AAA;"unterminated')
+    assert main(args) == 2
+    result = capsysbinary.readouterr()
+    assert b"line 5" in result.err and b"unterminated" not in result.err and not result.out
