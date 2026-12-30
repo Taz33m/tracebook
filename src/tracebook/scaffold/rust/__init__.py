@@ -41,3 +41,18 @@ def _protocol() -> dict[str, bytes]:
     except OSError as exc:
         raise ConformanceError(f"could not read Rust protocol files: {exc}") from exc
     return files
+
+
+_PROJECT = ("Cargo.toml", "Cargo.lock", "src/main.rs")
+
+
+def render() -> dict[str, bytes]:
+    """Return the complete Rust project without running Cargo or inspecting a destination."""
+    files = _protocol()
+    project = Path(__file__).parent / "project"
+    try:
+        files.update((name, (project / name).read_bytes()) for name in _PROJECT)
+    except OSError as exc:
+        raise ConformanceError(f"could not read Rust scaffold: {exc}") from exc
+    files[".gitignore"] = b"/target/\n"
+    return files

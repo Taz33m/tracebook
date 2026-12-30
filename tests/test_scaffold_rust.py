@@ -56,3 +56,20 @@ def test_incomplete_wheel_does_not_emit_partial_protocol(tmp_path, monkeypatch):
     monkeypatch.setattr(metadata, "files", lambda _: None)
     with pytest.raises(ConformanceError, match="missing Rust protocol sources"):
         rust._protocol()
+
+
+def test_render_locked_self_contained_project_without_cargo(monkeypatch):
+    monkeypatch.setenv("PATH", "")
+    files = rust.render()
+    assert files == rust.render()
+    assert all(isinstance(value, bytes) for value in files.values())
+    assert all(not Path(path).is_absolute() and ".." not in Path(path).parts for path in files)
+    assert b'path = "rust_protocol"' in files["Cargo.toml"]
+    assert b'name = "tracebook-adapter"' in files["Cargo.lock"]
+    assert b"target/" in files[".gitignore"]
+    project = Path(rust.__file__).parent / "project"
+    assert set(rust._PROJECT) == {
+        path.relative_to(project).as_posix()
+        for path in project.rglob("*")
+        if path.is_file() and path.suffix in (".toml", ".lock", ".rs", ".md")
+    }
