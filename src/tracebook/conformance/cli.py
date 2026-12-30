@@ -11,6 +11,7 @@ from contextlib import ExitStack
 from pathlib import Path
 from typing import List, Optional
 
+from ..scaffold import doctor
 from ..snapshots import reference as snapshot_reference
 from ..snapshots import cli as snapshot_cli
 from .._paths import paths_overlap
@@ -103,6 +104,14 @@ def _build_parser(prog: str = "tracebook-conformance") -> argparse.ArgumentParse
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     commands = parser.add_subparsers(dest="command", required=True)
 
+    check = commands.add_parser(
+        "doctor", help="Exercise generated adapter checks in fresh processes."
+    )
+    check.add_argument("project", type=Path, help="Starter directory with its generated checks.")
+    check.add_argument(
+        "--json", action="store_true", help="Emit structured per-operation diagnostics."
+    )
+    _add_candidate_arguments(check)
     snapshot_cli.register(commands)
     _add_config_arguments(snapshot_reference.register(commands))
     proof = commands.add_parser(
@@ -415,6 +424,8 @@ def main(argv: Optional[List[str]] = None, *, prog: str = "tracebook-conformance
     parser = _build_parser(prog)
     args = parser.parse_args(argv)
     try:
+        if args.command == "doctor":
+            return doctor.run(args, _candidate_factory(args))
         if args.command == "snapshot":
             return snapshot_reference.run(args, _config(args))
         if args.command == "diff":
