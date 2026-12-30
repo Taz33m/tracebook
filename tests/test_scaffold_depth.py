@@ -54,3 +54,21 @@ def test_side_local_controls_limit_reads_without_removing_resting_orders():
         queue.apply(event, i)
     assert [r.order_id for r in queue.snapshot().books[0].bids] == [1000]
     assert len(queue.live[100]) == 3
+
+
+def test_measure_records_first_different_order_and_highest_confirmed_depth():
+    from integrations.adapter_depth.control import Control
+    from tracebook.scaffold.depth._measure import measure
+
+    for run in plan(7, 6):
+        row, engine = measure(run, lambda config: Control(config, levels=3))
+        assert engine == Control.metadata
+        if run.dimension == "levels":
+            assert row["status"] == "different"
+            assert (row["first_failure"], row["last_pass"], row["attempted"]) == (4, 3, 4)
+            assert row["divergence"]["path"] == f"$.state.books[0].{run.queue}"
+            assert row["observed"] == {"levels": 3, "orders": 3}
+        else:
+            assert row["status"] == "pass" and row["last_pass"] == 6
+            assert row["first_failure"] is None
+            assert row["observed"] == {"levels": 1, "orders": 6}
