@@ -24,3 +24,30 @@ def test_rust_fifo_defect_is_invisible_in_snapshot_but_visible_in_fills(tmp_path
     fills[1].write_text("[{}]")
     assert main([*args, "--fills", *map(str, fills)]) == 2
     assert "symbol" in capsys.readouterr().err
+
+
+def test_fok_rejection_with_same_book_and_empty_fills(tmp_path, capsys):
+    file = tmp_path / "empty.json"
+    file.write_text("[]")
+    a, b = tmp_path / "a.json", tmp_path / "b.json"
+    a.write_text('[{"status":"applied"}]')
+    b.write_text('[{"status":"rejected","reason":"INVALID_ORDER","message":"native detail"}]')
+    args = [
+        "diff",
+        str(file),
+        str(file),
+        "--fills",
+        str(file),
+        str(file),
+        "--outcomes",
+        str(a),
+        str(b),
+    ]
+    assert main(args) == 1
+    out = capsys.readouterr().out
+    assert "Outcome 1" in out and "INVALID_ORDER" in out and "native detail" not in out
+    a.write_text('[{"status":"rejected","reason":"INVALID_ORDER"}]')
+    assert main(args) == 0
+    a.write_text('[{"status":"rejected"}]')
+    assert main(args) == 2
+    assert "reason" in capsys.readouterr().err
