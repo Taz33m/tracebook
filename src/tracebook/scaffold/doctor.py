@@ -42,3 +42,34 @@ def diagnose(root: Path, factory: AdapterFactory) -> dict:
         passed=sum(r["status"] == "pass" for r in rows),
         errors=sum(r["status"] == "error" for r in rows),
     )
+
+
+def render(report: dict) -> str:
+    lines = []
+    for row in report["checks"]:
+        lines.append(f"{row['status'].upper():9}  {row['name']}")
+        if row["status"] == "pass":
+            continue
+        lines.append("  " + row["expectation"])
+        if "error" in row:
+            lines.append(f"  {row['error']}")
+        elif diff := row.get("divergence"):
+            lines.append(f"  Event {diff['event_index']}  {diff['path']}  {diff['message']}")
+            if row["status"] == "different":
+                lines.append(f"  expected {diff['reference']!r}  observed {diff['candidate']!r}")
+            for name in ("snapshot_error", "close_error"):
+                if diff.get(name):
+                    lines.append("  " + diff[name])
+    total = len(report["checks"])
+    lines.append(
+        f"{report['passed']}/{total} starter checks passed. Profile qualification is separate."
+    )
+    return "\n".join(lines)
+
+
+def run(args, factory: AdapterFactory) -> int:
+    import json
+
+    report = diagnose(args.project, factory)
+    print(json.dumps(report, indent=2) if args.json else render(report))
+    return 2 if report["errors"] else int(report["passed"] != len(report["checks"]))

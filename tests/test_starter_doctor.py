@@ -29,3 +29,20 @@ def test_fresh_engines_and_independent_diagnostics_after_failures(tmp_path):
     assert by_name["reduce"]["status"] == "different"
     assert by_name["reduce"]["divergence"]["event_index"] == 3
     assert by_name["clear"]["status"] == "pass"
+
+
+def test_doctor_runs_a_real_peer_and_distinguishes_setup_errors(tmp_path, capsys):
+    import json
+    import sys
+    from pathlib import Path
+    from tracebook.conformance.cli import main
+
+    project = publish(tmp_path / "adapter", fixtures())
+    peer = Path(__file__).parents[1] / "examples/conformance_adapter.py"
+    args = ["doctor", str(project), "--json", "--candidate"]
+    assert main([*args, sys.executable, str(peer)]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert len(report["checks"]) == report["passed"] == 7
+    assert main(["doctor", str(project), "--candidate", str(project / "missing")]) == 2
+    err = capsys.readouterr().out
+    assert "0/7" in err and "missing" in err
