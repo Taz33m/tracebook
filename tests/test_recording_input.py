@@ -81,3 +81,23 @@ def test_invalid_json_exponents_cannot_be_silenced_by_the_callers_decimal_contex
         ctx.traps[InvalidOperation] = False
         with pytest.raises(RecordingError, match="line 1: invalid JSON decimal"):
             list(records(BytesIO(b'{"metadata":1e9999999999999999999999999999999}')))
+
+
+@pytest.mark.parametrize(
+    ("tail", "error"),
+    [
+        (b'{"payload":{"v":1,"v":2}}', "duplicate JSON key"),
+        (b'{"x":NaN}', "non-finite JSON number"),
+        (b'{"x":' + b"9" * 65 + b"}", "integer exceeds 64 digits"),
+        (b'{"x":0.' + b"1" * 127 + b"}", "decimal exceeds 128 characters"),
+        (b'{"x":2}{}', "invalid JSON at column 8"),
+    ],
+)
+def test_reused_json_decoder_preserves_every_hook_after_a_long_valid_prefix(tail, error):
+    rows = records(BytesIO(b'{"payload":{"v":1.2}}\n' * 500 + b"\n" + tail))
+    for index in range(500):
+        number, value = next(rows)
+        assert number == index + 1
+        assert value["payload"]["v"] == Decimal("1.2")
+    with pytest.raises(RecordingError, match="line 502: " + error):
+        next(rows)
