@@ -90,7 +90,10 @@ tracebook-conformance record inspect "$capture" --input-format csv-semicolon \
 python -m integrations.recording_trials "$upstream" --session ana --mode mapping \
   > "$work/reviewed.json"
 tracebook-conformance record check "$capture" --input-format csv-semicolon \
-  --mapping "$work/reviewed.json"
+  --mapping "$work/reviewed.json" --output "$work/report.json"
+digest=$(python -c 'import json,sys; print(json.load(sys.stdin)["trace_sha256"])' < "$work/report.json")
+tracebook-conformance record translate "$capture" --input-format csv-semicolon \
+  --mapping "$work/reviewed.json" --expect-trace "$digest" --output "$work/ana.jsonl"
 ```
 
 Here `ordtype` names the command. `uid` identifies an order. The review maps
