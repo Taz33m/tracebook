@@ -44,3 +44,40 @@ def test_process_reports_pinned_native_identity(starter):
         assert peer.metadata.revision == build.REVISION
         assert peer.metadata.version == build.VERSION
         assert not peer.snapshot().books
+
+
+def test_source_comparison_fails_on_an_extra_or_changed_native_file(tmp_path):
+    before, after = tmp_path / "before", tmp_path / "after"
+    for tree in before, after:
+        tree.mkdir()
+        for name in "go.mod", "go.sum", "orderbook.go":
+            (tree / name).write_text(name)
+    old = before / "cmd" / "tracebook-adapter"
+    old.mkdir(parents=True)
+    (old / "main.go").write_text("draft")
+    assert build.compare_sources(after, before) == 3
+    (old / "extra.go").write_text("unexpected")
+    with pytest.raises(ValueError, match="sources differ"):
+        build.compare_sources(after, before)
+    (old / "extra.go").unlink()
+    (before / "orderbook.go").write_text("different")
+    with pytest.raises(ValueError, match="sources differ"):
+        build.compare_sources(after, before)
+
+
+@pytest.fixture(scope="module")
+def historical():
+    if os.environ.get("TRACEBOOK_TEST_GESEQ_DRAFT") != "1":
+        pytest.skip("set TRACEBOOK_TEST_GESEQ_DRAFT=1 after caching the archived adapter")
+    with TemporaryDirectory(prefix="tracebook-geseq-draft-") as d:
+        yield build.historical(Path(d) / "historical")
+
+
+def test_verified_historical_process_and_source_denominators(historical):
+    assert historical.lines == dict(
+        translation=865, generated_runtime=0, trial_tests=130, generated_tests=0
+    )
+    with closing(historical.factory(ConformanceConfig())) as peer:
+        assert peer.metadata.name == build.MODULE.removeprefix("github.com/")
+        assert peer.metadata.version == build.DRAFT
+        assert not peer.snapshot().books
