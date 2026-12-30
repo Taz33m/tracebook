@@ -61,6 +61,32 @@ Read the [mapping walkthrough](recording.md) to check the translation
 independently. A reviewed mapping translates commands into inputs. It
 does not implement a native engine or validate its output.
 
+## Reuse a reviewed mapping
+
+A size of six can mean remove six lots or leave six lots. Choose the
+second interpretation for `AMEND` in [this table](../examples/recording/commands.csv).
+An independent replay should confirm the choice before you bind the hook.
+
+```sh
+work=$(mktemp -d)
+d=examples/recording
+tracebook scaffold go "$work/checked" \
+  --from-recording "$d/commands.csv" --recording-format csv \
+  --reviewed-map "$d/reviewed-csv.json" --expected "$d/expected.jsonl"
+```
+
+Open `GETTING_STARTED.md` in the new directory. Variant 1 removes lots
+with `Reduce`. Variant 2 sets the remaining size with `Replace`. Change that
+second rule to a reduction in a copy of the mapping and the command stops
+at event 4 before creating the directory.
+
+The project contains the supplied mapping and a `recording-check.json`
+receipt with event counts and the canonical trace digest. It leaves out the
+commands themselves. The generated translation command uses `--expect-trace`
+to withhold the entire replay if the translated bytes change. An unchanged
+digest says nothing about changes in ignored columns or engine behavior.
+Without `--expected`, only the mapping and translation are checked.
+
 ## Read the diagnosis
 
 Each case starts a fresh process. The eight checks cover a limit order,
