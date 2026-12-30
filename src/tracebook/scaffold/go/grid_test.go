@@ -61,3 +61,30 @@ func TestSupportQuantityReporting(t *testing.T) {
 		}
 	}
 }
+
+func TestSupportPriceBoundary(t *testing.T) {
+	for _, tc := range []struct {
+		tick   string
+		input  json.Number
+		ticks  int64
+		output string
+	}{
+		{"0.01", "1.015", 101, "1.01"},
+		{"0.5", "1.25", 2, "1"},
+		{"0.5", "1.75", 4, "2"},
+		{"0.000000000000000001", "1", 999999999999999872, "0.999999999999999872"},
+		{"1000", "1e21", 1000000000000000000, "1000000000000000000000"},
+	} {
+		g := testGrid(t, tc.tick, 6, 12)
+		ticks, err := g.PriceTicks(tc.input)
+		if err != nil || ticks != tc.ticks || g.Price(ticks) != tc.output {
+			t.Errorf("PriceTicks(%+v) = %d, %v, reported %q", tc, ticks, err, g.Price(ticks))
+		}
+	}
+	g := testGrid(t, "1", 6, 12)
+	for _, bad := range []json.Number{"", "NaN", "0.5", "-1", "9223372036854775808", "1e999"} {
+		if _, err := g.PriceTicks(bad); err == nil {
+			t.Errorf("accepted price %q", bad)
+		}
+	}
+}
