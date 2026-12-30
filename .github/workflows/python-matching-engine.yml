@@ -11,6 +11,9 @@ on:
       - "pyproject.toml"
       - "MANIFEST.in"
       - "integrations/python_matching_engine/**"
+      - "integrations/scaffold_python/**"
+      - "src/tracebook/scaffold/**"
+      - "tests/test_starter*.py"
       - "src/tracebook/__init__.py"
       - "src/tracebook/_version.py"
       - "src/tracebook/core/**"
@@ -53,6 +56,11 @@ jobs:
           git -C "$PYTHON_MATCHING_ENGINE_PATH" fetch --depth 1 origin "$UPSTREAM_COMMIT"
           git -C "$PYTHON_MATCHING_ENGINE_PATH" checkout --detach FETCH_HEAD
           test "$(git -C "$PYTHON_MATCHING_ENGINE_PATH" rev-parse HEAD)" = "$UPSTREAM_COMMIT"
+
+      - name: Verify the generated adapter and its expected tick-grid difference
+        run: |
+          python -m pip install pytest
+          TRACEBOOK_TEST_PYTHON_NATIVE=1 python -m pytest -q tests/test_starter_native.py
 
       - name: Verify the native FIFO and lifecycle subset
         run: |
