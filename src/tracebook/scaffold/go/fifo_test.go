@@ -149,3 +149,38 @@ func TestSupportBindFIFORejectsUnreportableRemainderBeforeExecute(t *testing.T) 
 		t.Fatalf("blocked full removal: %v, calls %d", err, p.commands)
 	}
 }
+
+func TestSupportBindFIFODustIsIndependentOfReportPrecision(t *testing.T) {
+	for _, output := range []int{0, 12, 18} {
+		cfg := defaultConfig()
+		cfg.QuantityDecimalPlaces = output
+		p := &probeBook{live: []QueueOrder{{1, 10, 4, "BUY", 100, 1_000_000_000_000_000_000}}}
+		h := BindFIFO(cfg, Identity{Name: "probe", Version: "1", Language: "Go"}, 18,
+			func(string) (FIFOMarket, error) { return p, nil })
+		if err := h.open(); err != nil {
+			t.Fatal(err)
+		}
+		newOrder := Event{Op: "new", Symbol: "X", OrderID: 2, Side: "BUY", Price: "1", Quantity: "9.99999e-13"}
+		replace := Event{Op: "replace", Symbol: "X", OrderID: 1, Quantity: newOrder.Quantity}
+		for _, tc := range []struct {
+			event Event
+			code  string
+		}{{newOrder, InvalidOrder}, {replace, InvalidReplacement}} {
+			r, err := h.apply(tc.event)
+			if err != nil || r.Outcome.Reason == nil || *r.Outcome.Reason != tc.code || p.commands != 0 {
+				t.Fatalf("output %d, %s below FIFO minimum: %+v, %v, calls %d", output, tc.event.Op, r, err, p.commands)
+			}
+		}
+		newOrder.Quantity, replace.Quantity = "1e-12", "1e-12"
+		for i, e := range []Event{newOrder, replace} {
+			_, err := h.apply(e)
+			if output == 0 {
+				if err != ErrOutputPrecision || p.commands != 0 {
+					t.Fatal("valid minimum must produce an output precision error on a coarse grid")
+				}
+			} else if err != nil || p.commands != i+1 {
+				t.Fatalf("valid minimum blocked for %s at output %d: %v", e.Op, output, err)
+			}
+		}
+	}
+}

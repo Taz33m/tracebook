@@ -60,7 +60,10 @@ func (q *Queue) prepare(e Event) (Command, *Result, error) {
 		c.Lots = amount
 	case "new", "replace":
 		var err error
-		c.Ticks, c.Lots, err = q.grid.Order(e, active.Ticks, active.Remaining)
+		// FIFO accepts exactly 1e-12 and rejects smaller orders. Compare
+		// native lots before output rounding can hide a business refusal.
+		minLots := power10(max(0, q.grid.nativePlaces-12))
+		c.Ticks, c.Lots, err = q.grid.order(e, active.Ticks, active.Remaining, minLots)
 		if err == ErrOutputPrecision {
 			return Command{}, nil, err
 		}
