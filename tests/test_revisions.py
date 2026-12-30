@@ -271,3 +271,34 @@ def test_reduction_budget_and_verification_do_not_accept_unstable_builds():
         reduce_comparison(
             pair, lambda c: ReferenceEngineAdapter(c, engine_name="changed"), rejects(3), 1
         )
+
+
+def test_cli_reduces_changes_exports_two_rechecked_captures_and_preserves_roles(tmp_path, capsys):
+    import json
+    from tracebook.conformance.cli import main
+
+    source = tmp_path / "orders.jsonl"
+    source.write_text(
+        "".join(json.dumps(e.to_dict()) + "\n" for e in trace("case", 12, 77, 23).events)
+    )
+    dest = tmp_path / "results"
+    args = [*peer_args(source), "--output-dir", str(dest), "--reduce-trials", "20"]
+    assert main(args) == 1
+    data = json.loads(capsys.readouterr().out)
+    assert data == json.loads((dest / "comparison.json").read_text())
+    result = data["cases"][0]["reduction"]
+    # Removing the earlier resting order would change the observed queue sizes from
+    # two versus one to one versus zero, even though the same order disappears.
+    assert result["retained_positions"] == [1, 2] and result["one_minimal"]
+    difference = result["comparison"]["candidate"]["divergence"]
+    assert (difference["reference"], difference["candidate"]) == (2, 1)
+    output = dest / "case-0001" / "reduced"
+    assert [
+        json.loads(line)["order_id"] for line in (output / "events.jsonl").read_text().splitlines()
+    ] == [12, 77]
+    for role in ("candidate", "baseline"):
+        replay = json.loads((output / (role + ".json")).read_text())
+        assert bool(replay["failure"]) == (role == "candidate")
+        assert replay["trace"] == result["comparison"][role]["trace"]["sha256"]
+    assert main(args) == 2
+    assert "already exists" in capsys.readouterr().err

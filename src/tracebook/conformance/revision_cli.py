@@ -22,6 +22,7 @@ from .external import ExternalProcessAdapterFactory
 from .model import ConformanceConfig, ConformanceError
 from .protocol import AdapterFactory
 from .revision_bundle import new_output, write_comparison
+from .revision_reduce import reduce_comparison
 from .revisions import RevisionCase, compare_revisions
 
 
@@ -33,6 +34,12 @@ def register_compare(parser: argparse.ArgumentParser) -> None:
         "--profile",
         choices=campaign_profile_names(),
         help="Generate identical seeded campaign inputs for both builds.",
+    )
+    parser.add_argument(
+        "--reduce-trials",
+        type=int,
+        metavar="N",
+        help="Try up to N paired deletions per changed case, then verify the result.",
     )
     parser.add_argument("--seed", type=int)
     parser.add_argument("--count", type=int, help="Number of generated traces.")
@@ -104,6 +111,8 @@ def workload_from_args(args: argparse.Namespace) -> tuple[list[RevisionCase], di
 
 
 def run_compare(args: argparse.Namespace, candidate: AdapterFactory) -> int:
+    if args.reduce_trials is not None and args.reduce_trials < 1:
+        raise ConformanceError("--reduce-trials must be positive")
     command = shlex.split(args.baseline_cmd)
     if not command:
         raise ConformanceError("--baseline-cmd requires a command")
@@ -121,8 +130,17 @@ def run_compare(args: argparse.Namespace, candidate: AdapterFactory) -> int:
     )
     data = report.to_dict()
     data["source"] = source
+    reductions = {}
+    if args.reduce_trials is not None:
+        data["max_trials_per_change"] = args.reduce_trials
+        for row, pair in zip(data["cases"], report.cases):
+            if pair.status not in ("fixed", "regression", "changed_failure"):
+                continue
+            reduced = reduce_comparison(pair, baseline, candidate, args.reduce_trials)
+            row["reduction"] = reduced.to_dict()
+            reductions[row["case_id"]] = reduced
     if destination:
-        write_comparison(destination, report, data)
+        write_comparison(destination, report, data, reductions)
     print(json.dumps(data, sort_keys=True, indent=2, allow_nan=False))
     print(
         " · ".join(f"{n} {key.replace('_', ' ')}" for key, n in data["counts"].items() if n),
