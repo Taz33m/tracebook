@@ -39,6 +39,8 @@ def cargo_cache():
             "CARGO_INCREMENTAL": "0",
         }
         with pytest.MonkeyPatch.context() as env:
+            env.delenv("TRACEBOOK_CANDIDATE_REVISION", raising=False)
+            env.delenv("TRACEBOOK_CANDIDATE_SNAPSHOT", raising=False)
             for name, value in defaults.items():
                 if name not in os.environ:
                     env.setenv(name, value)
@@ -382,3 +384,38 @@ def test_doctor_passes_real_rust_matcher_including_tick_grid(matcher, tmp_path):
     factory = ExternalProcessAdapterFactory([str(matcher)])
     report = diagnose(publish(tmp_path / "rust", fixtures()), factory)
     assert report["passed"] == len(report["checks"]) == 8, report
+
+
+@pytest.mark.parametrize("snapshot", [None, "", "sha256:abc"])
+def test_incomplete_source_binding_cannot_start_a_session(tmp_path, monkeypatch, snapshot):
+    monkeypatch.setenv("TRACEBOOK_CANDIDATE_REVISION", "build-revision")
+    if snapshot is not None:
+        monkeypatch.setenv("TRACEBOOK_CANDIDATE_SNAPSHOT", snapshot)
+    binary = build(write_project(tmp_path))
+    proc = subprocess.run(
+        [binary], input=json.dumps(HELLO) + "\n", text=True, capture_output=True, timeout=5
+    )
+    assert proc.returncode == 2
+    assert not proc.stdout
+    assert "rebuild with both TRACEBOOK_CANDIDATE_REVISION" in proc.stderr
+
+
+def test_cargo_binds_pins_at_build_time_and_invalidates_stale_metadata(tmp_path, monkeypatch):
+    root = write_project(tmp_path)
+    snapshot = "sha256:" + "a" * 64
+    monkeypatch.setenv("TRACEBOOK_CANDIDATE_REVISION", "build-A")
+    monkeypatch.setenv("TRACEBOOK_CANDIDATE_SNAPSHOT", snapshot)
+    built = build(root)
+    monkeypatch.setenv("TRACEBOOK_CANDIDATE_REVISION", "build-B")
+    monkeypatch.setenv("TRACEBOOK_CANDIDATE_SNAPSHOT", "sha256:" + "b" * 64)
+    complete = {"type": "finish", "event_count": 0}
+    first, _ = session(built, HELLO, complete, expected_exit=0)
+    assert first["engine"]["revision"] == "build-A"
+    assert first["engine"]["snapshot_id"] == snapshot
+    second, _ = session(build(root), HELLO, complete, expected_exit=0)
+    assert second["engine"]["revision"] == "build-B"
+    assert second["engine"]["snapshot_id"] == "sha256:" + "b" * 64
+    monkeypatch.delenv("TRACEBOOK_CANDIDATE_REVISION")
+    monkeypatch.delenv("TRACEBOOK_CANDIDATE_SNAPSHOT")
+    ordinary, _ = session(build(root), HELLO, complete, expected_exit=0)
+    assert set(ordinary["engine"]) == {"name", "version", "language"}
