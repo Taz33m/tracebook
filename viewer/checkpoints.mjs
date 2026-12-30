@@ -76,7 +76,7 @@ function start(data) {
         status.classList.toggle("diff", different > 0);
         buttons.forEach((button, i) => {
             const frame = available.get(i + 1);
-            const label = !frame ? "Skipped" : JSON.stringify(frame.reference) === JSON.stringify(frame.native) ? "Match" : "Different";
+            const label = !frame ? "Skipped" : frame.matches ? "Match" : "Different";
             button.setAttribute("aria-pressed", String(index === i + 1));
             button.lastChild.textContent = label;
             button.lastChild.className = label.toLowerCase();

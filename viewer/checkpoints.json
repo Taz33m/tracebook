@@ -43,7 +43,11 @@
                 "1"
               ]
             ]
-          }
+          },
+          "matches": true,
+          "changes": [
+            "0"
+          ]
         },
         {
           "index": 2,
@@ -72,7 +76,12 @@
                 "2"
               ]
             ]
-          }
+          },
+          "matches": true,
+          "changes": [
+            "0",
+            "0"
+          ]
         },
         {
           "index": 3,
@@ -101,7 +110,12 @@
                 "1.333334"
               ]
             ]
-          }
+          },
+          "matches": false,
+          "changes": [
+            "-0.000000666667",
+            "+0.000000666667"
+          ]
         },
         {
           "index": 4,
@@ -112,7 +126,9 @@
           "native": {
             "total": "0",
             "orders": []
-          }
+          },
+          "matches": true,
+          "changes": []
         }
       ],
       "different": 1
@@ -126,7 +142,8 @@
           },
           "native": {
             "total": "1"
-          }
+          },
+          "matches": true
         },
         {
           "index": 2,
@@ -135,7 +152,8 @@
           },
           "native": {
             "total": "3"
-          }
+          },
+          "matches": true
         },
         {
           "index": 3,
@@ -144,7 +162,8 @@
           },
           "native": {
             "total": "2"
-          }
+          },
+          "matches": true
         },
         {
           "index": 4,
@@ -153,7 +172,8 @@
           },
           "native": {
             "total": "0"
-          }
+          },
+          "matches": true
         }
       ],
       "different": 0
@@ -187,7 +207,12 @@
                 "2"
               ]
             ]
-          }
+          },
+          "matches": true,
+          "changes": [
+            "0",
+            "0"
+          ]
         },
         {
           "index": 4,
@@ -198,7 +223,9 @@
           "native": {
             "total": "0",
             "orders": []
-          }
+          },
+          "matches": true,
+          "changes": []
         }
       ],
       "different": 0
@@ -212,7 +239,8 @@
           },
           "native": {
             "total": "3"
-          }
+          },
+          "matches": true
         },
         {
           "index": 4,
@@ -221,7 +249,8 @@
           },
           "native": {
             "total": "0"
-          }
+          },
+          "matches": true
         }
       ],
       "different": 0

@@ -10,6 +10,7 @@ from pathlib import Path
 
 from tracebook.conformance.cli import main
 from tracebook.snapshots.columns import projection
+from tracebook.snapshots.compare import compare
 from tracebook.snapshots.model import Snapshot
 from tracebook.snapshots.numbers import UNIT, display
 from tracebook.snapshots.series import compare_frames, read_frames
@@ -65,8 +66,22 @@ def case(every: int, depth: bool) -> dict:
         left, right = inventory(ref), inventory(native)
         if depth:
             del left["orders"], right["orders"]
-        frames.append({"index": ref.checkpoint, "reference": left, "native": right})
-    if report["different_checkpoints"] != sum(f["reference"] != f["native"] for f in frames):
+        agrees = compare(ref, native, depth_only=depth)["matches"]
+        if agrees != (left == right):
+            raise ValueError("the demo would hide a compared field")
+        frame = {"index": ref.checkpoint, "reference": left, "native": right, "matches": agrees}
+        if not depth:
+            expected_rows = next(iter(ref.levels.values()), ())
+            actual_rows = next(iter(native.levels.values()), ())
+            changes = []
+            for a, b in zip(expected_rows, actual_rows, strict=True):
+                if a.order_id != b.order_id:
+                    raise ValueError("demo queue positions must agree before comparing sizes")
+                diff = b.quantity - a.quantity
+                changes.append(("+" if diff > 0 else "") + display(diff))
+            frame["changes"] = changes
+        frames.append(frame)
+    if report["different_checkpoints"] != sum(not f["matches"] for f in frames):
         raise ValueError("the demo would lose a compared field")
     return {"frames": frames, "different": report["different_checkpoints"]}
 

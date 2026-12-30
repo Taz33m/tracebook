@@ -12,6 +12,9 @@ def test_only_the_order_by_order_series_shows_a_different_split():
             assert rows[-1]["native"]["total"] == "0"
     _, _, changed, _ = case(1, False)["frames"]
     assert changed["native"]["total"] == changed["reference"]["total"] == "2"
+    assert changed["matches"] is False
+    assert changed["changes"] == ["-0.000000666667", "+0.000000666667"]
+    assert "changes" not in case(1, True)["frames"][2]
     assert changed["native"]["orders"] == [["11", "0.666666"], ["12", "1.333334"]]
 
 
