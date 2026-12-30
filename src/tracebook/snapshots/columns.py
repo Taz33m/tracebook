@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from .model import label
 
-FIELDS = {"symbol", "side", "price", "quantity", "order_id"}
+FIELDS = {"symbol", "side", "price", "quantity", "order_id", "owner"}
 
 
 def columns(value: object) -> dict[str, str]:
@@ -34,6 +34,6 @@ def project(record: object, mapping: dict[str, str] | None, loc: str) -> dict:
                 raise ValueError(f"{loc}: remaining_quantity mapped twice")
         if column in record:
             output[field] = record[column]
-        elif field != "order_id" or field in mapping:
+        elif field not in ("order_id", "owner") or field in mapping:
             raise ValueError(f"{loc}: missing source column {column!r} for {field}")
     return output

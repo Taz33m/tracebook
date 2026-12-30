@@ -25,6 +25,7 @@ class Row:
     key: Key
     quantity: int
     order_id: str | None = None
+    owner: str | None = None
 
 
 def row(
@@ -36,7 +37,10 @@ def row(
         raise ValueError(f"{location}.side: expected buy/sell or bid/ask")
     key = (name, direction, units(price, f"{location}.price"))
     oid = identifier(details["order_id"], f"{location}.order_id") if "order_id" in details else None
-    return Row(key, units(quantity, f"{location}.quantity"), oid)
+    owner = identifier(details["owner"], f"{location}.owner") if "owner" in details else None
+    if owner is not None and oid is None:
+        raise ValueError(f"{location}: owner requires order_id")
+    return Row(key, units(quantity, f"{location}.quantity"), oid, owner)
 
 
 @dataclass(frozen=True)
@@ -44,13 +48,18 @@ class Snapshot:
     levels: dict[Key, tuple[Row, ...]]
     has_ids: bool | None
     symbols: frozenset[str]
+    owners: bool | None
 
 
 def collect(rows: Iterable[Row], symbols: Iterable[str] = ()) -> Snapshot:
     queues: dict[Key, list[Row]] = {}
     seen: set[tuple[str, str]] = set()
     has_ids = None
+    owners = None
     for item in rows:
+        if owners is not None and (item.owner is not None) != owners:
+            raise ValueError("owner must appear on every order or none")
+        owners = item.owner is not None
         if has_ids is not None and (item.order_id is not None) != has_ids:
             raise ValueError("order_id must appear on every order or none")
         has_ids = item.order_id is not None
@@ -64,4 +73,5 @@ def collect(rows: Iterable[Row], symbols: Iterable[str] = ()) -> Snapshot:
         {key: tuple(rows_at_price) for key, rows_at_price in queues.items()},
         has_ids,
         frozenset(symbols).union(k[0] for k in queues),
+        owners,
     )

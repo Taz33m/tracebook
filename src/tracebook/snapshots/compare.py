@@ -18,7 +18,7 @@ def _side(rows: tuple[Row, ...], ids: bool) -> dict:
     return result
 
 
-def _explain(left: tuple[Row, ...], right: tuple[Row, ...]) -> dict:
+def _explain(left: tuple[Row, ...], right: tuple[Row, ...], owners: bool) -> dict:
     expected = {r.order_id: r for r in left}
     actual = {r.order_id: r for r in right}
     queue_a = [i for i in expected if i in actual]
@@ -44,6 +44,11 @@ def _explain(left: tuple[Row, ...], right: tuple[Row, ...]) -> dict:
             if expected[i].quantity != actual[i].quantity
         ],
         first_shared_priority_change=moved,
+        reassigned=[
+            dict(order_id=i, expected=expected[i].owner, actual=actual[i].owner)
+            for i in queue_a
+            if owners and expected[i].owner != actual[i].owner
+        ],
     )
 
 
@@ -52,26 +57,40 @@ def compare(expected: Snapshot, actual: Snapshot, *, depth_only: bool = False) -
     if len(known) > 1 and not depth_only:
         raise ValueError("only one export has order IDs, request --depth-only to compare totals")
     ids = not depth_only and True in known
+    owners = ids and expected.owners is True and actual.owners is True
     changes = []
     keys = expected.levels.keys() | actual.levels.keys()
     for key in sorted(keys, key=_priority):
         left = expected.levels.get(key, ())
         right = actual.levels.get(key, ())
         before, after = _side(left, ids), _side(right, ids)
-        if before == after and (not ids or left == right):
+        if before == after and (
+            not ids
+            or left == right
+            or (
+                not owners
+                and all(
+                    (a.order_id, a.quantity) == (b.order_id, b.quantity)
+                    for a, b in zip(left, right, strict=True)
+                )
+            )
+        ):
             continue
         symbol, side, price = key
         diff: dict = dict(
             symbol=symbol, side=side, price=display(price), expected=before, actual=after
         )
         if ids:
-            diff["queue"] = _explain(left, right)
+            diff["queue"] = _explain(left, right, owners)
         changes.append(diff)
     return dict(
         artifact_type="tracebook.snapshot.diff",
         schema_version=1,
-        checked=["depth"] + (["orders", "priority"] if ids else []),
+        checked=["depth"]
+        + (["orders", "priority"] if ids else [])
+        + (["owners"] if owners else []),
         unchecked=([] if ids else ["orders", "priority"])
+        + ([] if owners else ["owners"])
         + ["fills", "outcomes", "intermediate_state"],
         levels=len(keys),
         differences=changes,
