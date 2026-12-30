@@ -233,6 +233,7 @@ test("identify the differing values, snapshot fields and terminal failures", asy
     state.frames.at(-1).candidate = null;
     await upload(page, state);
     await page.waitForSelector("#note:text('observation missing')");
+    assert.equal(await page.textContent("#count"), "4 / 4 attempted");
     state.failure.kind = "adapter_close_error";
     state.failure.index = state.total = state.compared = 0;
     state.frames = [];

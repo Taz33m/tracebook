@@ -72,7 +72,9 @@ function load(d, key, filename) {
           d.engine.version +
           " · " +
           (d.failure?.path ?? "Conformant");
-    $("count").textContent = d.compared + " / " + d.total + " checked";
+    const attempted = d.frames.at(-1)?.candidate === null;
+    $("count").textContent =
+        d.compared + " / " + d.total + (attempted ? " attempted" : " checked");
     $("source").textContent = key
         ? "Captured with orderbook-rs " +
           d.engine.version +
