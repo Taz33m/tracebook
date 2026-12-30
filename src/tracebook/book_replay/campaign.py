@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 from bisect import bisect_left
+from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
 from decimal import Decimal
 from numbers import Integral
@@ -291,50 +292,51 @@ def measure_book_replay_coverage(
 ) -> BookReplayCoverage:
     """Measure which v1 operations occurred before comparison stopped."""
     covered = set()
-    symbols = set()
     for trace in traces:
         active: Dict[Tuple[str, int], BookReplayEvent] = {}
+        levels: dict[tuple[str, Optional[str]], Counter[Optional[str]]] = defaultdict(Counter)
+        symbols = set()
         for event in trace:
             symbols.add(event.symbol)
-            key = (event.symbol, event.order_id or 0)
+            if event.op == "probe":
+                covered.add("buy-fill-probe" if event.side == "BUY" else "sell-fill-probe")
+                continue
+            key = (event.symbol, cast(int, event.order_id))
+            previous = active.get(key)
             if event.op == "add":
                 covered.add("l3-add")
-                if key in active:
+                if previous is not None:
                     covered.add("duplicate-active-order-id")
                     continue
-                peers = [
-                    order
-                    for order in active.values()
-                    if order.symbol == event.symbol and order.side == event.side
-                ]
-                if any(order.price == event.price for order in peers):
-                    covered.add("same-level-fifo")
-                if peers and any(order.price != event.price for order in peers):
-                    covered.add("multi-level-depth")
-                active[key] = event
-            elif event.op == "update":
-                previous = active.get(key)
-                if previous is None:
-                    covered.add("inactive-lifecycle-request")
-                    continue
-                if previous.side == event.side and previous.price == event.price:
-                    if Decimal(event.quantity or "0") > Decimal(previous.quantity or "0"):
-                        covered.add("same-level-upsize")
-                elif previous.price != event.price:
-                    covered.add("price-relocation")
-                active[key] = event
-            elif event.op == "delete":
-                if key in active:
+            elif previous is None:
+                covered.add("inactive-lifecycle-request")
+                continue
+            else:
+                old_levels = levels[(previous.symbol, previous.side)]
+                old_levels[previous.price] -= 1
+                if not old_levels[previous.price]:
+                    del old_levels[previous.price]
+                if event.op == "delete":
                     covered.add("l3-delete")
                     del active[key]
-                else:
-                    covered.add("inactive-lifecycle-request")
-            elif event.side == "BUY":
-                covered.add("buy-fill-probe")
-            else:
-                covered.add("sell-fill-probe")
-    if len(symbols) > 1:
-        covered.add("multiple-symbols")
+                    continue
+                if previous.price != event.price:
+                    covered.add("price-relocation")
+                elif previous.side == event.side:
+                    if Decimal(event.quantity or "0") > Decimal(previous.quantity or "0"):
+                        covered.add("same-level-upsize")
+
+            # Count the destination after removing the old slot. A lone order
+            # moving between levels cannot establish concurrent depth.
+            destination = levels[(event.symbol, event.side)]
+            destination[event.price] += 1
+            if destination[event.price] > 1:
+                covered.add("same-level-fifo")
+            if len(destination) > 1:
+                covered.add("multi-level-depth")
+            active[key] = event
+        if len(symbols) > 1:
+            covered.add("multiple-symbols")
     return BookReplayCoverage(tuple(name for name in BOOK_REPLAY_CAPABILITIES if name in covered))
 
 
