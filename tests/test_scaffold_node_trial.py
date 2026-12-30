@@ -117,3 +117,50 @@ def test_regenerate_and_replay_native_journal_through_real_hooks(trial):
     assert events[0].owner == 9007199254740999
     report = run_conformance(events, factory)
     assert report.conformant and report.compared_events == 5, report.divergence
+
+
+@pytest.mark.parametrize(
+    ("case", "before", "after", "index", "path", "expected", "observed"),
+    [
+        (
+            "fifo",
+            "buyId: BigInt(buy)",
+            "buyId: BigInt(sell)",
+            3,
+            "$.observation.trades[0].buy_order_id",
+            1,
+            4,
+        ),
+        (
+            "limit",
+            "owner: BigInt(order.accountId)",
+            "owner: -1n",
+            1,
+            "$.state.books[0].bids[0].owner",
+            1,
+            -1,
+        ),
+        (
+            "reject",
+            "return this.native.cancel(String(id)) ?",
+            "return (this.native.cancel(String(id)), true) ?",
+            3,
+            "$.observation.outcome.reason",
+            "ORDER_NOT_ACTIVE",
+            None,
+        ),
+    ],
+)
+def test_wrong_but_complete_hooks_are_localized(
+    trial, case, before, after, index, path, expected, observed
+):
+    project, factory = trial
+    engine = project / "engine.mjs"
+    text = engine.read_text()
+    assert text.count(before) == 1
+    engine.write_text(text.replace(before, after))
+    report = diagnose(project, factory, only=(case,))
+    assert report["different"] == 1 and report["errors"] == 0, report
+    diff = report["checks"][0]["divergence"]
+    assert (diff["event_index"], diff["path"]) == (index, path), diff
+    assert (diff["reference"], diff["candidate"]) == (expected, observed)
