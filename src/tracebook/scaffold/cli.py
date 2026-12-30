@@ -5,12 +5,13 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from . import go, rust
+from . import go, rust, python
 from .checks import cases, fixtures
 from .project import combine, publish
 
-RENDERERS = {"go": go.render, "rust": rust.render}
+RENDERERS = {"go": go.render, "rust": rust.render, "python": python.render}
 COMMANDS = {
+    "python": ("python -m py_compile engine.py", "python engine.py", "engine.py"),
     "go": ("go build -o adapter .", "./adapter", "engine.go"),
     "rust": ("cargo build --locked", "target/debug/tracebook-adapter", "src/engine.rs"),
 }
