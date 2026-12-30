@@ -33,6 +33,9 @@ class BookReplayMinimizationResult:
     report: BookReplayReport
     original_report: Optional[BookReplayReport] = None
     retained_event_indexes: Optional[Tuple[int, ...]] = None
+    control_report: Optional[BookReplayReport] = None
+    original_control_report: Optional[BookReplayReport] = None
+    control_runs: int = 0
 
     def to_dict(self) -> dict:
         minimized_count = len(self.events)
@@ -44,6 +47,15 @@ class BookReplayMinimizationResult:
         return {
             "schema_version": ARTIFACT_SCHEMA_VERSION,
             "artifact_type": "tracebook.book-replay.minimization",
+            **(
+                {
+                    "control_report": self.control_report.to_dict(),
+                    "original_control_report": self.original_control_report.to_dict(),
+                    "control_runs": self.control_runs,
+                }
+                if self.control_report and self.original_control_report
+                else {}
+            ),
             "original_event_count": self.original_event_count,
             "original_report": self.original_report.to_dict() if self.original_report else None,
             "retained_event_indexes": (
@@ -114,6 +126,7 @@ def minimize_book_replay_failure(
     expected_candidate_engine: Optional[EngineMetadata] = None,
     *,
     expected_failure: Optional[BookReplayReport] = None,
+    control_factory: Optional[BookReplayAdapterFactory] = None,
     verify_snapshots: bool = False,
 ) -> BookReplayMinimizationResult:
     """Delta-debug a failure while preserving its first-divergence category."""
@@ -146,6 +159,38 @@ def minimize_book_replay_failure(
     _reject_operational_failure(initial, target, runs)
     prefix_length = initial.divergence.event_index
     current = original[:prefix_length] if prefix_length > 0 else original
+    control_runs = 0
+    original_control: Optional[BookReplayReport] = None
+    current_control: Optional[BookReplayReport] = None
+
+    def check_control(trace: Tuple[BookReplayEvent, ...]) -> BookReplayReport:
+        nonlocal control_runs
+        if control_factory is None:
+            raise BookReplayError("missing control factory")
+        control_runs += 1
+        result = run_book_replay(
+            trace,
+            control_factory,
+            config,
+            verify_snapshots=verify_snapshots,
+            trace_name=trace_name if trace == original else None,
+        )
+        if original_control and result.candidate_engine != original_control.candidate_engine:
+            raise BookReplayError("control engine metadata changed during minimization")
+        if result.operational_failure:
+            raise BookReplayError(f"control protocol failure during reduction run {control_runs}")
+        return result
+
+    if control_factory is not None:
+        if initial.operational_failure:
+            raise BookReplayError("paired minimization requires a semantic divergence")
+        original_control = check_control(original)
+        if not original_control.conformant:
+            raise BookReplayError("control diverged on original trace")
+        current_control = check_control(current) if current != original else original_control
+        if not current_control.conformant:
+            raise BookReplayError("control diverged on compared prefix")
+
     current_report = (
         replace(
             initial,
@@ -182,6 +227,11 @@ def minimize_book_replay_failure(
                 initial.operational_failure
                 or (start + chunk_size < len(current) and report.compared_events == len(trial))
             ):
+                if control_factory is not None:
+                    trial_control = check_control(trial)
+                    if not trial_control.conformant:
+                        continue
+                    current_control = trial_control
                 retained = retained[:start] + retained[start + chunk_size :]
                 current = trial
                 current_report = report
@@ -220,6 +270,9 @@ def minimize_book_replay_failure(
         report=current_report,
         original_report=initial,
         retained_event_indexes=retained,
+        control_report=current_control,
+        original_control_report=original_control,
+        control_runs=control_runs,
     )
 
 

@@ -8,6 +8,9 @@ import pytest
 
 from tests.fixtures.faulty_book_replay_adapter import FaultyBookReplayAdapter as Faulty
 from tracebook.book_replay import (
+    BookReplayError,
+    BookReplayEvent,
+    minimize_book_replay_failure,
     Outcome,
     ReferenceBookReplayAdapter as Reference,
     compare_book_replay_revisions,
@@ -73,3 +76,66 @@ def test_run_compares_two_real_stdio_adapters(tmp_path, capsys):
     assert result["control_report"]["compared_events"] == 18
     assert result["candidate_report"]["compared_events"] == 3
     assert result["control_report"]["verify_snapshots"]
+
+
+class BadProbe(Reference):
+    def apply(self, event, index):
+        result = super().apply(event, index)
+        if event.op == "probe":
+            result = replace(result, outcome=Outcome("rejected", "BAD_PROBE"))
+        return result
+
+
+class NeedsSetup(BadProbe):
+    def apply(self, event, index):
+        if index == 1:
+            return super().apply(event, index)
+        return Reference.apply(self, event, index)
+
+
+def test_paired_minimization_keeps_control_setup_and_validates_prefix_and_suffix():
+    setup = BookReplayEvent("delete", "A", 3)
+    probe = BookReplayEvent("probe", "A", None, "BUY", "1", "2")
+    events = [setup, probe, setup]
+    assert minimize_book_replay_failure(events, BadProbe).events == (probe,)
+    result = minimize_book_replay_failure(events, BadProbe, control_factory=NeedsSetup)
+    assert result.events == (setup, probe)
+    assert result.control_runs == 3
+    assert result.control_report.trace_hash == result.report.trace_hash
+    assert result.original_control_report.trace_hash == result.original_report.trace_hash
+    assert result.one_minimal
+
+
+@pytest.mark.parametrize(
+    "control,error", [(Faulty, "control diverged"), (Unavailable, "control protocol")]
+)
+def test_paired_minimization_requires_a_clean_control(control, error):
+    with pytest.raises(BookReplayError, match=error):
+        minimize_book_replay_failure(
+            generate_book_replay_trace(4, 8), Faulty, control_factory=control
+        )
+
+
+def test_minimize_records_control_proof_with_real_adapters(tmp_path, capsys):
+    trace, reduced = tmp_path / "original", tmp_path / "reduced"
+    assert main(["generate", "--trace-seed", "0", "--events", "18", "--output", str(trace)]) == 0
+    capsys.readouterr()
+    assert (
+        main(
+            [
+                "minimize",
+                str(trace),
+                "--events-output",
+                str(reduced),
+                "--control-cmd",
+                CONTROL,
+                "--candidate-cmd",
+                CANDIDATE,
+            ]
+        )
+        == 1
+    )
+    evidence = json.loads(capsys.readouterr().out)
+    assert evidence["control_report"]["conformant"]
+    assert evidence["control_report"]["trace"]["sha256"] == evidence["minimized_trace_sha256"]
+    assert evidence["original_control_report"]["compared_events"] == 18
