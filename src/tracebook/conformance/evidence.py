@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import stat
+from copy import deepcopy
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Dict, Iterable, Mapping, Optional, Tuple
@@ -22,6 +23,7 @@ from .junit import render_junit
 from .model import (
     ARTIFACT_SCHEMA_VERSION,
     ConformanceError,
+    EngineMetadata,
     PinnedCandidateIdentity,
     first_difference,
 )
@@ -390,8 +392,8 @@ def _validate_candidate_metadata(
                 f"{path} candidate {field_name} does not match evidence plan: "
                 f"expected {expected_value!r}, observed {payload.get(field_name)!r}"
             )
-    _required_text(payload.get("version"), f"{path}.candidate.version")
-    _required_text(payload.get("language"), f"{path}.candidate.language")
+    if EngineMetadata.from_dict(payload).to_dict() != payload:
+        raise ConformanceError(f"{path} candidate metadata is not canonical")
     return payload
 
 
@@ -410,47 +412,26 @@ def _reference_workload() -> dict:
 
 
 def _verify_workload(payload: dict, prefix: str) -> None:
-    oracle = _reference_workload()
-
-    def check(expected: Any, actual: Any, path: str) -> None:
-        difference = first_difference(expected, actual, path)
-        if difference is not None:
-            raise ConformanceError(
-                f"{prefix} differs from the reference workload at {difference['path']}"
-            )
-
-    for key in ("checks", "candidate_runs", "qualification_version", "schema_version"):
-        check(oracle[key], payload.get(key), key)
-    for key in ("traces", "semantic_coverage"):
-        check(oracle["campaign"][key], payload["campaign"].get(key), f"campaign.{key}")
-    suite = payload["suite"]
-    check(oracle["suite"]["suite_hash"], suite["suite_hash"], "suite.suite_hash")
-    reference_version = None
-    for actual, expected in zip(suite["report"]["cases"], oracle["suite"]["report"]["cases"]):
-        path = f"suite.cases.{expected['name']}"
-        for key in ("tags", "events_sha256"):
-            check(expected[key], actual.get(key), f"{path}.{key}")
-        report = actual["report"]
-        for key in (
-            "trace",
-            "config",
-            "compared_events",
-            "final_state_hash",
-            "protocol_version",
-            "schema_version",
-        ):
-            check(expected["report"][key], report.get(key), f"{path}.{key}")
-        reference = report.get("reference_engine")
-        if not isinstance(reference, dict):
-            raise ConformanceError(f"{prefix} missing {path}.reference_engine")
-        version = _required_text(reference.get("version"), f"{path}.reference_engine.version")
-        if reference_version is None:
-            reference_version = version
-        # Older producer versions remain verifiable when their semantics agree.
-        check(
-            {**expected["report"]["reference_engine"], "version": reference_version},
-            reference,
-            f"{path}.reference_engine",
+    # Only the already validated candidate identity, content ID, and producer
+    # version differ between a successful qualification and the reference.
+    # Compare the entire schema so missing nulls, extra claims, and numbers
+    # supplied as booleans or floats cannot pass ordinary Python equality.
+    oracle = deepcopy(_reference_workload())
+    oracle["qualification_id"] = payload["qualification_id"]
+    suite = oracle["suite"]["report"]
+    reference = payload["suite"]["report"]["cases"][0]["report"].get("reference_engine")
+    if not isinstance(reference, dict):
+        raise ConformanceError(f"{prefix} missing fixed-case reference_engine")
+    version = _required_text(reference.get("version"), f"{prefix}.reference_engine.version")
+    for record in (oracle, suite, oracle["campaign"]):
+        record["candidate_engine"] = payload["candidate_engine"]
+    for case in suite["cases"]:
+        case["report"]["candidate_engine"] = payload["candidate_engine"]
+        case["report"]["reference_engine"]["version"] = version
+    difference = first_difference(oracle, payload)
+    if difference is not None:
+        raise ConformanceError(
+            f"{prefix} differs from the reference workload at {difference['path']}"
         )
 
 

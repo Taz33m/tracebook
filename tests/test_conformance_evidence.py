@@ -566,3 +566,62 @@ def test_verification_parses_the_exact_bytes_it_hashed(tmp_path, monkeypatch):
     assert reads == [
         path.parent / run["qualification_dir"] / "qualification.json" for run in plan["runs"]
     ]
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("suite.selection_version", True),
+        ("suite.report.case_count", 3.0),
+        ("suite.report.cases.0.report.operational_failure", True),
+        ("campaign.schema_version", True),
+        ("campaign.generator_version", 2.0),
+        ("campaign.generated_events", 5000.0),
+        ("campaign.candidate_runs", 25.0),
+        ("campaign.profile.config.quantity_decimal_places", 12.0),
+        ("campaign.failure", None),
+        ("suite.report.cases.0.report.divergence", None),
+    ],
+)
+def test_verify_compares_the_complete_typed_qualification_with_reference(tmp_path, field, value):
+    plan_path, plan = _plan(tmp_path)
+    payload = _qualification(plan)
+    node = payload
+    *parents, leaf = field.split(".")
+    for key in parents:
+        node = node[int(key)] if isinstance(node, list) else node[key]
+    if value is None:
+        del node[leaf]
+    else:
+        node[leaf] = value
+    _refresh_id(payload)
+    _write_pair(plan_path, plan, payload)
+    with pytest.raises(ConformanceError, match=f"reference workload.*{leaf}"):
+        verify_evidence_plan(plan_path)
+
+
+@pytest.mark.parametrize("field, value", [("version", " 1.2.3 "), ("unbound", "misleading")])
+def test_verify_requires_the_adapter_metadata_projection(tmp_path, field, value):
+    plan_path, plan = _plan(tmp_path)
+    payload = _qualification(plan)
+    payload["candidate_engine"][field] = value
+    _refresh_id(payload)
+    _write_pair(plan_path, plan, payload)
+    with pytest.raises(ConformanceError, match="candidate metadata"):
+        verify_evidence_plan(plan_path)
+
+
+def test_reference_verification_tolerates_consistent_producer_versions_without_cache_drift(
+    tmp_path,
+):
+    from tracebook.conformance.evidence import _reference_workload
+
+    baseline = deepcopy(_reference_workload())
+    plan_path, plan = _plan(tmp_path)
+    payload = _qualification(plan)
+    for case in payload["suite"]["report"]["cases"]:
+        case["report"]["reference_engine"]["version"] = "older-producer"
+    _refresh_id(payload)
+    _write_pair(plan_path, plan, payload)
+    assert verify_evidence_plan(plan_path)["status"] == "qualified"
+    assert _reference_workload() == baseline
