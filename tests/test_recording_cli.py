@@ -77,3 +77,24 @@ def test_ambiguous_mapping_json_rejected_before_opening_capture(tmp_path):
     mapping.write_text('{"reviewed":false,"reviewed":true}')
     with pytest.raises(RecordingError, match="mapping: duplicate JSON key"):
         record("translate", tmp_path / "missing", "--mapping", mapping)
+
+
+def test_check_stdin_reports_only_counts_and_trace_identity(tmp_path, monkeypatch, capsys):
+    mapping = tmp_path / "reviewed.json"
+    mapping.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "reviewed": True,
+                "operation_field": "/op",
+                "variants": [{"value": "C", "op": "clear", "fields": {"symbol": "/product"}}],
+            }
+        )
+    )
+    native = b'{"op":"C","product":"PRIVATE"}'
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(native)))
+    assert record("check", "-", "--mapping", mapping) == 0
+    out, err = capsys.readouterr()
+    assert not err
+    assert "PRIVATE" not in out
+    assert json.loads(out)["operations"] == {"clear": 1}

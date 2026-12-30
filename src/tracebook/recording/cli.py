@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from ..conformance.model import canonical_event_jsonl_line
+from ._check import check_recording
 from ._input import RecordingError, decode_object, open_source
 from ._inspect import propose_mapping
 from ._output import publish
@@ -45,13 +46,15 @@ def add_commands(commands: argparse._SubParsersAction) -> None:
         help="JSON Pointer to the operation code, e.g. /message/action.",
     )
 
-    translate = actions.add_parser(
-        "translate", help="Convert reviewed commands to canonical replay JSONL."
-    )
-    _paths(translate)
-    translate.add_argument(
-        "--mapping", required=True, type=Path, help="Reviewed local mapping JSON file."
-    )
+    for name, summary in (
+        ("translate", "Convert reviewed commands to canonical replay JSONL."),
+        ("check", "Summarize mapped commands and hash the trace without running an engine."),
+    ):
+        action = actions.add_parser(name, help=summary, description=summary)
+        _paths(action)
+        action.add_argument(
+            "--mapping", required=True, type=Path, help="Reviewed local mapping JSON file."
+        )
 
 
 def run(args: argparse.Namespace) -> int:
@@ -75,6 +78,10 @@ def run(args: argparse.Namespace) -> int:
                 "Review every variant before translating.",
                 file=sys.stderr,
             )
+        return 0
+    if args.record_action == "check":
+        summary = check_recording(source, _read_mapping(args.mapping))
+        publish([(json.dumps(summary, indent=2, sort_keys=True) + "\n").encode()], args.output)
         return 0
     if args.record_action == "translate":
         events = translate_recording(source, _read_mapping(args.mapping))

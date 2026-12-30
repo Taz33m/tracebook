@@ -103,3 +103,20 @@ def test_explicit_partial_replace_requires_at_least_one_change():
     assert (event.quantity, event.price) == (None, 55.0)
     with pytest.raises(RecordingError, match="replace requires price and/or quantity"):
         list(translate_recording(BytesIO(price_only.replace(b',"px":55', b"")), mapping))
+
+
+def test_check_hashes_canonical_bytes_and_surfaces_missing_time_and_ownership():
+    from tracebook.conformance.model import trace_sha256
+    from tracebook.recording import check_recording
+
+    summary = check_recording(BytesIO(CAPTURE), reviewed())
+    assert summary == {
+        "schema_version": 1,
+        "kind": "recording_translation",
+        "events": 5,
+        "operations": {"new": 1, "cancel": 1, "replace": 1, "reduce": 1, "clear": 1},
+        "order_types": {"LIMIT": 1},
+        "anonymous_new_orders": 1,
+        "events_without_timestamp": 5,
+        "trace_sha256": trace_sha256(list(translate_recording(BytesIO(CAPTURE), reviewed()))),
+    }
