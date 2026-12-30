@@ -768,3 +768,62 @@ test("swap builds and keep either file at the current or nearest captured event"
     assert.match(await page.textContent("#step"), /Event 03/);
     assert.ok(await page.isVisible("#add"));
 });
+
+test("keyboard users pivot vertically while stepping horizontally on a narrow comparison", async (t) => {
+    const page = await viewer(t, 320);
+    await openComparison(page);
+    await page.focus("#both");
+    await page.keyboard.press("ArrowLeft");
+    for (const [key, view] of [
+        ["ArrowDown", "left"],
+        ["ArrowDown", "right"],
+        ["ArrowDown", "both"],
+        ["ArrowUp", "right"],
+        ["Home", "both"],
+        ["End", "right"],
+    ]) {
+        await page.keyboard.press(key);
+        assert.equal(
+            await page.evaluate(() => document.activeElement.id),
+            view,
+        );
+        assert.equal(
+            await page.getAttribute("#" + view, "aria-pressed"),
+            "true",
+        );
+        assert.match(await page.textContent("#step"), /Event 03/);
+    }
+    await page.keyboard.press("ArrowRight");
+    assert.match(await page.textContent("#step"), /Event 04/);
+    assert.ok(
+        await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+    );
+    assert.ok(
+        await page
+            .locator("#views button, #manage button")
+            .evaluateAll((items) => items.every((n) => n.offsetHeight >= 40)),
+    );
+});
+
+test("empty pairs preserve both terminal outcomes without inventing an event", async (t) => {
+    const page = await viewer(t, 375);
+    const empty = { ...fixed(), total: 0, compared: 0, frames: [] };
+    const broken = {
+        ...empty,
+        failure: {
+            category: "protocol",
+            operational: true,
+            path: "$",
+            kind: "adapter_close_error",
+            index: 0,
+        },
+    };
+    await openComparison(page, broken, empty);
+    assert.match(await page.innerText(".run .failed"), /Adapter error · Empty trace/);
+    assert.match(await page.innerText(".diagnosis"), /shutdown failed/);
+    assert.match(await page.innerText("#note"), /Neither run/);
+    assert.equal(await page.locator("#events button").count(), 0);
+    assert.ok(await page.isDisabled("#next"));
+    await page.click("#only-b");
+    assert.match(await page.innerText("#note"), /Empty trace/);
+});

@@ -148,7 +148,11 @@ function displayRuns(pair) {
             : failure
               ? "Differs"
               : "Conformant";
-        const at = failure?.index ? " · Event " + failure.index : "";
+        const at = !failure
+            ? ""
+            : failure.index === 0
+              ? " · Empty trace"
+              : " · Event " + failure.index;
         heading.append(
             el("strong", (side ? "B" : "A") + " · " + name),
             el("span", verdict + at, failure ? "failed" : "passed"),
@@ -583,7 +587,7 @@ function renderFills(chart, frame) {
                         "small",
                         matches
                             ? "Matches reference state"
-                            : "Different reference state",
+                            : "Differs from reference state",
                     ),
                 );
             }
@@ -673,9 +677,12 @@ function show(i) {
     }
     if (!f) {
         $("step").textContent = "No observations";
-        $("note").textContent = data.failure
-            ? failureNote(data.failure)
-            : "Empty trace";
+        $("note").textContent =
+            comparison?.pane === 2
+                ? "Neither run recorded input events."
+                : data.failure
+                  ? failureNote(data.failure)
+                  : "Empty trace";
         return;
     }
     const { reference: r, candidate: c, event: e } = f;
@@ -774,7 +781,7 @@ $("prev").onclick = () => show(index - 1);
 $("next").onclick = () => show(index + 1);
 document.addEventListener("keydown", (e) => {
     if (
-        !timeline?.length ||
+        (!timeline?.length && !comparison) ||
         e.defaultPrevented ||
         e.altKey ||
         e.ctrlKey ||
@@ -784,6 +791,23 @@ document.addEventListener("keydown", (e) => {
         return;
     if (e.target.closest("pre, input, textarea, select, [contenteditable]"))
         return;
+    if (comparison && $("views").contains(e.target)) {
+        const buttons = [...$("views").children];
+        const current = buttons.indexOf(e.target);
+        const destinations = {
+            ArrowUp: (current + buttons.length - 1) % buttons.length,
+            ArrowDown: (current + 1) % buttons.length,
+            Home: 0,
+            End: buttons.length - 1,
+        };
+        if (Object.hasOwn(destinations, e.key)) {
+            e.preventDefault();
+            const button = buttons[destinations[e.key]];
+            button.click();
+            button.focus();
+            return;
+        }
+    }
     const inList = $("events").contains(e.target);
     const targets = { ArrowLeft: index - 1, ArrowRight: index + 1 };
     if (inList)
