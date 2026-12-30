@@ -52,6 +52,7 @@ def probe(factory: AdapterFactory, *, levels: int = DEFAULT, orders: int = DEFAU
     return dict(
         artifact_type="tracebook.adapter.depth",
         schema_version=1,
+        snapshot_policy="after_each_accepted_insert",
         config=ConformanceConfig().to_dict(),
         engine=engine.to_dict() if engine is not None else None,
         limits=dict(levels=levels, orders=orders),

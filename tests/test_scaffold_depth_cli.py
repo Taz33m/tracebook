@@ -62,3 +62,18 @@ def test_command_validates_destination_before_creating_a_process(tmp_path):
             marker,
         )
     assert not marker.exists()
+
+
+def test_replay_instructions_handle_spaces_and_never_echo_candidate_arguments(tmp_path, capsys):
+    import shlex
+
+    target = tmp_path / "the book's depth.jsonl"
+    assert (
+        invoke("--levels", 4, "--orders", 1, "--save-trace", target, *CONTROL, "--levels", 3) == 1
+    )
+    output = capsys.readouterr().out
+    line = next(row.strip() for row in output.splitlines() if "tracebook run" in row)
+    assert shlex.split(line) == ["tracebook", "run", str(target)]
+    assert "per-event snapshot reads" in output
+    assert "tracebook probe-depth --levels 4 --orders 1" in output
+    assert "integrations.adapter_depth.control" not in output
