@@ -12,11 +12,22 @@ from typing import List, Optional
 
 from .._version import __version__
 from .artifacts import OutputReservation, publish_outputs, reserve_outputs
-from .campaign import run_book_replay_campaign
+from .campaign import (
+    book_replay_trace_seed,
+    generate_book_replay_trace,
+    run_book_replay_campaign,
+)
 from .compare import run_book_replay
 from .external import ExternalBookReplayAdapterFactory
 from .minimize import minimize_book_replay_failure
-from .model import PROFILE_NAME, BookReplayConfig, BookReplayError, load_book_replay_events
+from .model import (
+    PROFILE_NAME,
+    BookReplayConfig,
+    BookReplayError,
+    _event_line,
+    load_book_replay_events,
+    trace_sha256,
+)
 
 
 def _add_candidate_arguments(parser: argparse.ArgumentParser) -> None:
@@ -43,6 +54,17 @@ def _build_parser() -> argparse.ArgumentParser:
 
     sample = commands.add_parser("sample", help="Copy the bundled L3 replay trace.")
     sample.add_argument("destination", help="New directory for the profile trace.")
+
+    generate = commands.add_parser(
+        "generate", help="Recreate a single v1 trace as canonical JSONL."
+    )
+    seed = generate.add_mutually_exclusive_group(required=True)
+    seed.add_argument("--trace-seed", type=int, help="Seed of one trace from a campaign report.")
+    seed.add_argument("--campaign-seed", type=int, help="Campaign seed paired with --trace-index.")
+    generate.add_argument("--trace-index", type=int, help="One-based position in the campaign.")
+    generate.add_argument("--events", type=int, required=True, help="Number of events to generate.")
+    generate.add_argument("--output", required=True, help="New JSONL file.")
+    generate.add_argument("--expect-sha256", help="Publish only if this trace digest matches.")
 
     run = commands.add_parser("run", help="Compare one L3 delta/probe JSONL trace.")
     run.add_argument("events")
@@ -97,6 +119,26 @@ def _copy_sample(destination: str) -> Path:
     return target
 
 
+def _generate(args: argparse.Namespace) -> None:
+    if (args.campaign_seed is None) != (args.trace_index is None):
+        raise BookReplayError("--campaign-seed and --trace-index must be given together")
+    seed = (
+        args.trace_seed
+        if args.trace_seed is not None
+        else book_replay_trace_seed(args.campaign_seed, args.trace_index)
+    )
+    with reserve_outputs(args.output) as outputs:
+        events = generate_book_replay_trace(seed, args.events)
+        digest = trace_sha256(events)
+        if args.expect_sha256 is not None and args.expect_sha256 != digest:
+            raise BookReplayError(
+                f"expected trace SHA-256 {args.expect_sha256}, generated {digest}"
+            )
+        publish_outputs([(outputs[args.output], b"".join(_event_line(event) for event in events))])
+    print(f"Generated {len(events)} events from trace seed {seed} in {args.output}")
+    print(f"Trace SHA-256 {digest}")
+
+
 def _summarize_failure(payload: dict) -> None:
     """Report the original location, even when the saved trace has been reduced."""
     failure = payload.get("failure")
@@ -132,11 +174,7 @@ def _emit(
     rendered = json.dumps(payload, indent=2, sort_keys=True, allow_nan=False) + "\n"
     files = []
     if events_output is not None and events is not None:
-        event_bytes = "".join(
-            json.dumps(event.to_dict(), sort_keys=True, separators=(",", ":"), allow_nan=False)
-            + "\n"
-            for event in events
-        ).encode("utf-8")
+        event_bytes = b"".join(_event_line(event) for event in events)
         files.append((outputs[events_output], event_bytes))
     if output is not None:
         files.append((outputs[output], rendered.encode("utf-8")))
@@ -175,6 +213,10 @@ def main(argv: Optional[List[str]] = None) -> int:
             target = _copy_sample(args.destination)
             print(f"Book-replay trace copied to: {target}")
             print(f"Profile: {PROFILE_NAME}")
+            return 0
+
+        if args.command == "generate":
+            _generate(args)
             return 0
 
         if args.command == "campaign":

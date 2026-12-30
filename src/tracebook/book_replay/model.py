@@ -401,12 +401,15 @@ def load_book_replay_events(path: str) -> list[BookReplayEvent]:
     return events
 
 
+def _event_line(event: BookReplayEvent) -> bytes:
+    return _canonical_json(event.to_dict()) + b"\n"
+
+
 def trace_sha256(events: Iterable[BookReplayEvent]) -> str:
     """Hash normalized events independently of input whitespace."""
     digest = hashlib.sha256()
     for event in events:
-        digest.update(_canonical_json(event.to_dict()))
-        digest.update(b"\n")
+        digest.update(_event_line(event))
     return digest.hexdigest()
 
 
