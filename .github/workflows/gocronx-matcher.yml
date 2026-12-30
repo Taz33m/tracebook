@@ -68,6 +68,24 @@ jobs:
           python -m pip install pytest
           TRACEBOOK_TEST_SCAFFOLD_RUST=1 python -m pytest -q tests/test_scaffold_rust*.py
 
+      - name: Verify two independent builds against the captured matcher source
+        shell: bash
+        env:
+          TRACEBOOK_TEST_SCAFFOLD_RUST_CAPTURE: "1"
+          CARGO_NET_OFFLINE: "true"
+        run: |
+          matcher=$(
+            host=$(rustc -vV | sed -n 's/^host: //p')
+            cargo metadata --manifest-path integrations/gocronx_matcher/Cargo.toml --format-version 1 --locked --offline --filter-platform "$host" | python -c '
+          import json, sys
+          from pathlib import Path
+          package, = (p for p in json.load(sys.stdin)["packages"] if p["name"] == "matcher")
+          print(Path(package["manifest_path"]).parent)
+            '
+          )
+          test -d "$matcher"
+          TRACEBOOK_MATCHER_CHECKOUT="$matcher" python -m pytest tests/test_scaffold_rust_capture.py
+
       - name: Qualify fifo-limit-v1
         run: |
           tracebook-conformance qualify \
