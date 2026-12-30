@@ -210,6 +210,12 @@ resolution, 1 for a reproduced or changed semantic failure, and 2 for an
 operational failure or invalid evidence. A reproduction requires the same
 event index, trigger, field, mismatch kind and observed values.
 
+For a minimization report, supply the original trace to `--events`.
+The runner reconstructs the reduced input from the retained positions
+and checks both digests, the trigger, engine metadata, snapshot policy
+and saved control results. This checks internal consistency. It cannot
+authenticate the author or prove that a historical session took place.
+
 ## Generated Campaigns And Reduction
 
 The v1 generator uses a specified SplitMix64 stream rather than Python's

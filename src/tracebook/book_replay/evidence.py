@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from decimal import Decimal
 from typing import Any, Iterable
 
 from ..conformance.model import first_difference
 from .compare import BookReplayDivergence, BookReplayReport
 from .inspection import inspect_book_replay
+from .minimize import same_book_replay_failure
 from .model import (
     ARTIFACT_SCHEMA_VERSION,
     BookReplayConfig,
@@ -134,6 +136,74 @@ def _failure(data: dict, trace: tuple[BookReplayEvent, ...]) -> BookReplayReport
     return expected
 
 
+def _passing_control(
+    data: Any, trace: tuple[BookReplayEvent, ...], candidate: BookReplayReport
+) -> BookReplayReport:
+    payload = _object(data, "control report")
+    try:
+        engine = EngineMetadata.from_dict(payload.get("candidate_engine", {}))
+    except ValueError as exc:
+        raise BookReplayError(f"invalid control metadata: {exc}") from exc
+    report = replace(
+        candidate,
+        candidate_engine=engine,
+        compared_events=len(trace),
+        final_state_hash=inspect_book_replay(trace)["state_hash"],
+        conformant=True,
+        divergence=None,
+    )
+    _expect(payload, report.to_dict(), "control report")
+    return report
+
+
+def _reduction(payload: dict, trace: tuple[BookReplayEvent, ...]) -> SavedBookReplay:
+    _header(payload, "minimization")
+    initial = _failure(_object(payload.get("original_report"), "original report"), trace)
+    indexes = payload.get("retained_event_indexes")
+    if (
+        not isinstance(indexes, list)
+        or not indexes
+        or any(type(i) is not int or i < 1 for i in indexes)
+        or sorted(set(indexes)) != indexes
+        or indexes[-1] != initial.compared_events
+    ):
+        raise BookReplayError("invalid retained event indexes or missing original trigger")
+    reduced = tuple(trace[i - 1] for i in indexes)
+    report = _failure(_object(payload.get("book_replay_report"), "reduced report"), reduced)
+    if (
+        report.compared_events != len(reduced)
+        or initial.verify_snapshots != report.verify_snapshots
+        or initial.reference_engine != report.reference_engine
+        or initial.candidate_engine != report.candidate_engine
+        or not same_book_replay_failure(initial, report)
+    ):
+        raise BookReplayError("reduction changed the original failure, engine or snapshot mode")
+    _expect(payload.get("original_event_count"), len(trace), "original length")
+    _expect(payload.get("minimized_event_count"), len(reduced), "reduced length")
+    _expect(payload.get("minimized_trace_sha256"), report.trace_hash, "reduced digest")
+    _expect(
+        payload.get("target_category"),
+        report.divergence.category if report.divergence else None,
+        "target category",
+    )
+    _positive_int(payload.get("runs"), "candidate runs")
+    percent = payload.get("reduction_percent")
+    expected = 100.0 * (len(trace) - len(reduced)) / len(trace)
+    if not isinstance(percent, (Decimal, float)) or Decimal(str(percent)) != Decimal(str(expected)):
+        raise BookReplayError("inconsistent reduction percentage")
+    minimal = payload.get("one_minimal")
+    if type(minimal) is not bool or payload.get("budget_exhausted") is not (not minimal):
+        raise BookReplayError("inconsistent minimization status")
+    control = None
+    if {"control_report", "original_control_report", "control_runs"} & payload.keys():
+        _positive_int(payload.get("control_runs"), "control runs")
+        before = _passing_control(payload.get("original_control_report"), trace, initial)
+        control = _passing_control(payload.get("control_report"), reduced, report)
+        if before.candidate_engine != control.candidate_engine:
+            raise BookReplayError("control metadata changed during reduction")
+    return SavedBookReplay(reduced, report, tuple(indexes), control)
+
+
 def read_book_replay_evidence(
     payload: dict,
     events: Iterable[BookReplayEvent] | None = None,
@@ -145,5 +215,7 @@ def read_book_replay_evidence(
     trace = tuple(events)
     if any(not isinstance(e, BookReplayEvent) for e in trace):
         raise BookReplayError("invalid event in source trace")
+    if payload.get("artifact_type") == "tracebook.book-replay.minimization":
+        return _reduction(payload, trace)
     report = _failure(payload, trace)
     return SavedBookReplay(trace, report, tuple(range(1, len(trace) + 1)))

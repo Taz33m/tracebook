@@ -16,6 +16,7 @@ from tracebook.book_replay import (
     run_book_replay,
     read_book_replay_evidence,
     recheck_book_replay,
+    minimize_book_replay_failure,
 )
 from tracebook.book_replay.cli import main
 
@@ -67,3 +68,53 @@ def test_recheck_cli_requires_explicit_source_and_allows_new_revision(tmp_path, 
     capsys.readouterr()
     assert main([*args, "--events", str(trace)]) == 0
     assert json.loads(capsys.readouterr().out)["verdict"] == "resolved"
+
+
+def _saved_reduction():
+    add, second, update = generate_book_replay_trace(0, 3)
+    trace = (add, add, second, update, second)
+    payload = minimize_book_replay_failure(trace, Faulty, control_factory=Reference).to_dict()
+    return trace, payload
+
+
+def test_reconstruct_reduction_from_explicit_events_with_duplicate_adds():
+    trace, payload = _saved_reduction()
+    saved = read_book_replay_evidence(payload, iter(trace))
+    assert saved.control.conformant and saved.control.trace_hash == saved.report.trace_hash
+    assert saved.events == (trace[0], trace[2], trace[3])
+    assert saved.source_indexes[-1] == 4
+    assert recheck_book_replay(saved, Faulty)["verdict"] == "reproduced"
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("retained_event_indexes", [2, 2, 4]),
+        ("retained_event_indexes", [True, 3, 4]),
+        ("retained_event_indexes", [1, 3, 5]),
+        ("retained_event_indexes", [1, 4, 3]),
+        ("original_event_count", 3),
+        ("minimized_trace_sha256", "bad"),
+        ("reduction_percent", 0.0),
+        ("target_category", "outcome"),
+        ("control_report", None),
+        ("runs", False),
+    ],
+)
+def test_reduction_rejects_inconsistent_provenance(field, value):
+    trace, payload = _saved_reduction()
+    payload[field] = value
+    with pytest.raises(BookReplayError):
+        read_book_replay_evidence(payload, trace)
+
+
+def test_reduction_rejects_different_control_identity_and_fabricated_final_hash():
+    for section in ("candidate_engine", "state"):
+        trace, payload = _saved_reduction()
+        report = payload["control_report"]
+        if section == "state":
+            report["final_state_hash"] = "0" * 64
+        else:
+            report["candidate_engine"]["version"] = "2"
+        with pytest.raises(BookReplayError):
+            read_book_replay_evidence(payload, trace)
