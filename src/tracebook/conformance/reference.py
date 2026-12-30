@@ -62,6 +62,12 @@ class ReferenceEngineAdapter:
 
     def apply(self, event: MarketEvent, index: int) -> Observation:
         """Apply one event and return its canonical observable outcome."""
+        outcome, trades = self.execute(event, index)
+        state = self.snapshot()
+        return Observation(index, outcome, trades, state.digest(), state.order_count)
+
+    def execute(self, event: MarketEvent, index: int) -> tuple[Outcome, tuple[TradeFill, ...]]:
+        """Execute without enumerating every resting order between requested checkpoints."""
         if not isinstance(event, MarketEvent):
             raise ConformanceError("reference adapter requires MarketEvent values")
         self._result.input_events += 1
@@ -95,8 +101,7 @@ class ReferenceEngineAdapter:
             )
             for trade in self._result.trades[trade_start:]
         )
-        state = self.snapshot()
-        return Observation(index, outcome, trades, state.digest(), state.order_count)
+        return outcome, trades
 
     def snapshot(self) -> BookState:
         """Return every resting source order in matching-priority order."""

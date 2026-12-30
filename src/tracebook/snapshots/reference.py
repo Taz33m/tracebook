@@ -26,7 +26,7 @@ def run(args, config: ConformanceConfig) -> int:
     engine = ReferenceEngineAdapter(config)
     try:
         for index, event in enumerate(events[:stop], 1):
-            engine.apply(event, index)
+            engine.execute(event, index)
         print(json.dumps(engine.snapshot().to_dict(), indent=2, allow_nan=False))
     finally:
         engine.close()
