@@ -121,3 +121,18 @@ def test_cli_distinguishes_simulated_evidence_and_has_no_partial_success(monkeyp
     assert cli.main(["--json"]) == 2
     failed = capsys.readouterr()
     assert not failed.out and "Go unavailable" in failed.err
+
+
+def test_do_not_credit_expected_runtime_error_if_shutdown_also_failed(monkeypatch):
+    from integrations.starter_coverage.controls import Control
+
+    close = Control.close
+
+    def fails_on_duplicate(control):
+        close(control)
+        if control.fault == "duplicate-resting-row":
+            raise RuntimeError("shutdown broke")
+
+    monkeypatch.setattr(Control, "close", fails_on_duplicate)
+    with pytest.raises(ValueError, match="unexpected runtime result.*shutdown broke"):
+        measure(cases()[:1], ReferenceEngineAdapter)

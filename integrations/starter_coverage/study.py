@@ -56,7 +56,13 @@ def measure(checks: tuple[Check, ...], factory: AdapterFactory) -> dict:
             if change is None:
                 continue
             if fault in RUNTIME:
-                if not report.operational_failure or _EXPECTED_ERRORS[fault] not in change.message:
+                if (
+                    change.category != "protocol"
+                    or change.kind != "adapter_error"
+                    or change.snapshot_error is not None
+                    or change.close_error is not None
+                    or _EXPECTED_ERRORS[fault] not in change.message
+                ):
                     raise ValueError(f"unexpected runtime result in {case.name}/{fault}: {change}")
             elif report.operational_failure or fault in EXCLUDED:
                 raise ValueError(f"unexpected result in {case.name}/{fault}: {change}")
