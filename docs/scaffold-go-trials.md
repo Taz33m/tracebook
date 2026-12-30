@@ -131,7 +131,7 @@ cases are separate from the eleven starter checks.
 
 These counts include comments and blanks after `gofmt`. The
 [Intrepid translation](../integrations/scaffold_go/engine.go)
-had 193 lines at revision `b2bd212a`. Each current trial replaces only
+had 193 lines at [revision `51acf0b`](https://github.com/Taz33m/tracebook/blob/51acf0b93163f34f8e8176f1502962f0453b569c/integrations/scaffold_go/engine.go). Each current trial replaces only
 the generated `engine.go` and pins its module dependencies.
 
 | Go source | Lines |
@@ -161,7 +161,7 @@ revision is unavailable. Use only trusted local Go code.
 
 ```sh
 d="$(mktemp -d)"
-git show b2bd212a:integrations/scaffold_go/engine.go > "$d/before.go"
+git show 51acf0b93163f34f8e8176f1502962f0453b569c:integrations/scaffold_go/engine.go > "$d/before.go"
 python integrations/scaffold_go/benchmark.py --before "$d/before.go"
 ```
 
