@@ -96,3 +96,30 @@ func TestSupportBindFIFOScopesClearCloseAndMissingIDsToOneMarket(t *testing.T) {
 		t.Fatal("failed close must surface and still release both markets")
 	}
 }
+
+type callbackBook struct{ probeBook }
+
+func (b *callbackBook) Read(q *Queue) error {
+	for _, row := range b.live {
+		_ = q.Add(row) // model a walk with a void native callback
+	}
+	return nil
+}
+
+func TestSupportBindFIFORejectsPartialQueuesEvenWhenReaderCannotReturnAnError(t *testing.T) {
+	g, _ := defaultConfig().Grid(0)
+	b := &callbackBook{}
+	m := &market{FIFOMarket: b}
+	b.live = []QueueOrder{
+		{1, 11, 0, "BUY", 100, 7},
+		{2, 11, 0, "BUY", 100, 2}, // same native ID
+		{3, 13, 0, "BUY", 100, 5},
+	}
+	if _, err := m.observe("X", g); err == nil || m.observed {
+		t.Fatal("partial queue was accepted")
+	}
+	b.live[1].NativeID = 12
+	if state, err := m.observe("X", g); err != nil || len(state.Bids) != 3 || !m.observed {
+		t.Fatalf("fresh observation did not recover: %+v %v", state, err)
+	}
+}

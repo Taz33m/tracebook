@@ -30,7 +30,11 @@ func (m *market) close() error {
 func (m *market) observe(symbol string, grid *Grid) (Book, error) {
 	m.observed = false
 	m.q.reset(symbol, grid)
-	if err := m.Read(&m.q); err != nil {
+	err := m.Read(&m.q)
+	if err == nil {
+		err = m.q.fault
+	}
+	if err != nil {
 		return Book{}, fmt.Errorf("read %q: %w", symbol, err)
 	}
 	book := m.q.book
