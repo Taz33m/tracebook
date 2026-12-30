@@ -11,6 +11,7 @@ def render() -> dict[str, bytes]:
             "engine.hpp",
             "native.hpp",
             "bridge.cpp",
+            "units.py.in",
             "build.py.in",
             "requirements.txt",
         )

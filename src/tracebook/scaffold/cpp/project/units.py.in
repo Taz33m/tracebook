@@ -1,0 +1,53 @@
+"""Conversion between normalized MarketEvent numbers and native integer units."""
+
+import math
+from decimal import Decimal, localcontext
+
+MAX = 2**64 - 1
+
+
+def unsigned(value, field):
+    if not 0 <= value <= MAX:
+        raise RuntimeError(f"{field} exceeds the unsigned 64-bit range")
+    return value
+
+
+class Units:
+    def __init__(self, config, lot_places):
+        if config.matching_algorithm != "fifo" or config.self_trade_policy.name != "NONE":
+            raise RuntimeError("fifo-limit-v1 requires FIFO and self_trade_policy=NONE")
+        if not 0 <= lot_places <= 18:
+            raise RuntimeError("engine.hpp: lot_places must be between 0 and 18")
+        self.places = lot_places
+        self.tick = config.tick_size
+
+    def ticks(self, price):
+        if price <= 0:
+            return 0
+        # Match the host's binary64 nearest-even tick snapping.
+        raw = price / self.tick
+        if not math.isfinite(raw):
+            raise RuntimeError("price exceeds the unsigned 64-bit tick range")
+        return unsigned(round(raw), "price in ticks")
+
+    def lots(self, quantity):
+        if quantity <= 0:
+            return 0
+        numerator, denominator = Decimal(str(quantity)).as_integer_ratio()
+        value, remainder = divmod(numerator * 10**self.places, denominator)
+        if remainder:
+            raise RuntimeError(
+                f"quantity {quantity} is off the native lot grid (lot_places={self.places})"
+            )
+        return unsigned(value, "quantity in lots")
+
+    def price(self, ticks):
+        with localcontext() as context:
+            # Up to 20 digits for u64 and 17 for the normalized tick.
+            context.prec = 40
+            return Decimal(str(self.tick)) * ticks
+
+    def quantity(self, lots):
+        with localcontext() as context:
+            context.prec = 20
+            return Decimal(lots).scaleb(-self.places)
