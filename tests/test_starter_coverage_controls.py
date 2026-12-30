@@ -39,3 +39,20 @@ def test_invalid_snapshot_is_an_operational_error():
     assert report.operational_failure
     assert report.divergence is not None
     assert "duplicate order id" in report.divergence.message
+
+
+def test_rejection_handling_distinguishes_business_errors_from_malformed_results():
+    outcome = _check("reject", "cancel-missing-applied")
+    assert not outcome.operational_failure and outcome.divergence is not None
+    assert outcome.divergence.category == "outcome"
+    malformed = _check("reject", "rejection-with-fill")
+    assert malformed.operational_failure and malformed.divergence is not None
+    assert "rejected command reported executions" in malformed.divergence.message
+    assert _check("reject", "rewrite-rejection-message").conformant
+
+
+def test_wrong_fill_price_and_order_are_checked_despite_correct_resting_queues():
+    for name, fault in (("cross-buy", "incoming-price"), ("fifo", "reverse-fills")):
+        report = _check(name, fault)
+        assert not report.operational_failure and report.divergence is not None
+        assert report.divergence.category == "trades"
