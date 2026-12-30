@@ -71,7 +71,8 @@ ordered fills to catch priority errors when the final books agree.
 ## Connect your engine
 
 Generate a project in a new directory with `tracebook scaffold rust my-engine`,
-`tracebook scaffold go my-engine` or `tracebook scaffold python my-engine`.
+`tracebook scaffold go my-engine`, `tracebook scaffold cpp my-engine` or
+`tracebook scaffold python my-engine`.
 The project builds with working protocol framing. Its first test identifies
 the missing engine translation.
 
@@ -85,7 +86,7 @@ spells out the scope of each comparison.
 [**Run the eight adapter checks**](docs/adapters.md) ·
 [Start from a native command log](docs/recording.md) ·
 [Python](docs/scaffold-python.md) · [Go](docs/scaffold-go.md) ·
-[Rust](docs/scaffold-rust.md)
+[Rust](docs/scaffold-rust.md) · [C++](docs/scaffold-cpp.md)
 
 ## Compare two builds
 

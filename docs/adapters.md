@@ -18,6 +18,7 @@ the generated program.
 
 | Command | Edit | Test inside the new directory |
 | --- | --- | --- |
+| `tracebook scaffold cpp my-engine` | [engine.hpp](scaffold-cpp.md) | `python test_engine.py` after the build below |
 | `tracebook scaffold python my-engine` | [engine.py](scaffold-python.md) | `python test_engine.py` |
 | `tracebook scaffold rust my-engine` | [src/engine.rs](scaffold-rust.md) | `cargo test --locked` |
 | `tracebook scaffold go my-engine` | [engine.go](scaffold-go.md) | `go test ./...` |
@@ -34,6 +35,16 @@ For Go, run the following commands from the generated directory.
 go build -o adapter .
 tracebook doctor . --only limit --candidate ./adapter
 tracebook doctor . --candidate ./adapter
+```
+
+For C++, install the build dependency in your active environment and compile
+the bridge after editing the header.
+
+```sh
+python -m pip install -r requirements.txt
+python build.py
+python test_engine.py
+tracebook doctor . --candidate python adapter.py
 ```
 
 For Python use `--candidate python engine.py`. For Rust run
@@ -111,6 +122,7 @@ It does not certify a profile.
 
 | Engine and pin | Native file lines | Starter checks | Additional evidence |
 | --- | ---: | ---: | --- |
+| [Liquibook c2bc8e65](../integrations/scaffold_cpp/liquibook.hpp) | 129 | 7/8 | [Three orders](scaffold-cpp.md#reproduce-a-real-queue-difference) show a partial reduction moving the first bid behind the second. |
 | [PythonMatchingEngine f9415029](../integrations/scaffold_python/engine.py) | 133 | 7/8 | 13 compatible events matched. The tick grid differed. |
 | [gocronx/matcher b8d48356](../integrations/scaffold_rust/engine.rs) | 122 | 8/8 | Two offline builds matched 5,000 generated limit events each. |
 | [orderbook-rs 0.12.0](../integrations/scaffold_rust/orderbook.rs) | 163 | 8/8 | Zero ticks required an explicit precheck. [Inspect the tradeoff](scaffold-rust.md#compare-two-native-translations). |
