@@ -87,3 +87,29 @@ def test_malformed_or_signed_quantities_do_not_infer_an_operation(value):
 def test_accept_exact_decimal_round_trips_and_preserve_market_zero_price():
     assert bind("quantity", "/q").read({"q": "0.12300"}) == 0.123
     assert bind("price", "/px").read({"px": 0}) == 0
+
+
+def test_explicit_units_remain_exact_with_small_application_precision():
+    from decimal import localcontext
+
+    with localcontext() as ctx:
+        ctx.prec = 3
+        price = bind("price", {"path": "/ticks", "scale": "0.0025"})
+        assert price.read({"ticks": 40203}) == 100.5075
+        size = bind("quantity", {"path": "/lots", "scale": "0.01"})
+        assert size.read({"lots": "125.5"}) == 1.255
+        nanos = bind("timestamp_ns", {"path": "/s", "scale": "1e9"})
+        assert nanos.read({"s": "1700000000.123456789"}) == 1700000000123456789
+        with pytest.raises(RecordingError, match="integral nanoseconds"):
+            nanos.read({"s": "0.0000000001"})
+
+
+@pytest.mark.parametrize("scale", [0.01, "-2", "0", "1e999", None])
+def test_invalid_scales_fail_at_review_time(scale):
+    with pytest.raises(RecordingError, match="scale"):
+        bind("price", {"path": "/px", "scale": scale})
+
+
+def test_scaling_never_applies_to_order_identity():
+    with pytest.raises(RecordingError, match="scaling only"):
+        bind("order_id", {"path": "/id", "scale": "10"})
