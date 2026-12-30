@@ -95,3 +95,12 @@ def test_inspection_requests_an_origin_without_guessing_or_revealing_the_day():
     assert "2021-" not in json.dumps(draft)
     mixed = propose_mapping(BytesIO(rows + b"clear;125\n"), input_format="csv-semicolon")
     assert mixed["variants"][0]["fields"]["timestamp_ns"] is None
+
+
+def test_timestamp_diagnostics_distinguish_a_missing_origin_from_a_bad_origin():
+    from tracebook.recording._binding import bind
+
+    with pytest.raises(RecordingError, match="requires a reviewed elapsed_since origin"):
+        bind("timestamp_ns", "/timestamp").read({"timestamp": "2024-03-04 00:00:00"})
+    with pytest.raises(RecordingError, match="elapsed_since: invalid calendar date"):
+        bind("timestamp_ns", {"path": "/timestamp", "elapsed_since": "2024-02-31 00:00:00"})
