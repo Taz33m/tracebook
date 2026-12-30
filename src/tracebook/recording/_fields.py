@@ -29,6 +29,13 @@ def split_path(path: object) -> tuple[str, ...]:
     return tuple(key.replace("~1", "/").replace("~0", "~") for key in path[1:].split("/"))
 
 
+def csv_column(path: str) -> str:
+    keys = split_path(path)
+    if len(keys) != 1 or not keys[0] or keys[0].strip() != keys[0]:
+        raise RecordingError(f"CSV needs a single column at {path}; escape literal / as ~1")
+    return keys[0]
+
+
 class CSVCell(Enum):
     """CSV has a present but empty cell, distinct from JSON null or absent paths."""
 

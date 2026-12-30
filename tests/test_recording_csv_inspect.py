@@ -54,3 +54,22 @@ def test_explicit_selector_supports_literal_csv_names_with_path_separators():
 def test_blank_command_codes_report_physical_row():
     with pytest.raises(RecordingError, match="line 3: operation field /op: empty CSV cell"):
         inspect("op,sym\nADD,x\n,y")
+
+
+@pytest.mark.parametrize("code", ["LIMIT", "bid", "BUY", "trade", "snapshot", "heartbeat"])
+def test_instruction_or_observation_is_not_assumed_to_be_a_command(code):
+    with pytest.raises(RecordingError, match="line 2: /type .*non-command"):
+        inspect(f"type,symbol,price,quantity\n{code},Y,10,3")
+
+
+def test_explicit_csv_selector_can_disambiguate_a_side_encoded_command():
+    draft = inspect("type,symbol\nBUY,ABC", operation_field="/type")
+    assert draft["variants"][0]["op"] is None
+    assert draft["variants"][0]["observations"]["suggested_op"] is None
+
+
+def test_missing_or_nested_selector_points_to_csv_header():
+    with pytest.raises(RecordingError, match="line 1: CSV header missing mapped column /action"):
+        inspect("verb,side\nnew,B", operation_field="/action")
+    with pytest.raises(RecordingError, match="single column"):
+        inspect("op/verb,side\nnew,B", operation_field="/op/verb")
