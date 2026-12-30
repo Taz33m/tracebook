@@ -155,6 +155,11 @@ def _snapshot_file_chunks(path: Path, metadata: os.stat_result) -> Iterable[byte
 
 def candidate_snapshot_id(candidate_root: str | Path) -> str:
     """Return the origin-stripped, content-addressed ID for one candidate tree."""
+    return _snapshot(candidate_root)
+
+
+def _snapshot(candidate_root: str | Path, inventory: dict | None = None) -> str:
+    """Optionally index the very bytes that contribute to the captured tree ID."""
     source = Path(candidate_root).expanduser()
     if source.is_symlink():
         raise ConformanceError("candidate source must be a real directory")
@@ -190,11 +195,22 @@ def candidate_snapshot_id(candidate_root: str | Path) -> str:
         size = metadata.st_size if content is None else len(content)
         digest.update(str(size).encode("ascii"))
         digest.update(b"\0")
+        entry = hashlib.sha256() if inventory is not None else None
         if content is None:
             for chunk in _snapshot_file_chunks(path, metadata):
                 digest.update(chunk)
+                if entry is not None:
+                    entry.update(chunk)
         else:
             digest.update(content)
+            if entry is not None:
+                entry.update(content)
+        if inventory is not None and entry is not None:
+            inventory[relative] = {
+                "kind": kind.decode("ascii"),
+                "bytes": size,
+                "sha256": "sha256:" + entry.hexdigest(),
+            }
         digest.update(b"\0")
     return "sha256:" + digest.hexdigest()
 
@@ -688,7 +704,7 @@ def _check_saved_manifest(path: Path, manifest: dict) -> None:
 
 
 def _verify_loaded_plan(
-    plan_path: Path, plan: dict, expected_revision: Optional[str]
+    plan_path: Path, plan: dict, expected_revision: Optional[str], *, inventory: dict | None = None
 ) -> _VerifiedEvidence:
     root = plan_path.parent.resolve()
     expected = PinnedCandidateIdentity.from_dict(plan["candidate"])
@@ -718,7 +734,10 @@ def _verify_loaded_plan(
                 raise ConformanceError(f"{run_id} {field_name} is not a real directory")
             prepared_roots[field_name] = prepared
         candidate_root = prepared_roots["candidate_root"]
-        if candidate_snapshot_id(candidate_root) != expected.snapshot_id:
+        if (
+            _snapshot(candidate_root, inventory if run_id == "run-1" else None)
+            != expected.snapshot_id
+        ):
             raise ConformanceError(f"{run_id} candidate tree changed after evidence preparation")
         qualification_dir = _inside(
             root,
