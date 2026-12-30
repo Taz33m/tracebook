@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+from bisect import bisect_left
 from dataclasses import dataclass, replace
 from decimal import Decimal
 from numbers import Integral
-from typing import Dict, List, Optional, Sequence, Tuple, TypeVar
+from typing import Dict, List, Optional, Sequence, Tuple, TypeVar, cast
 
 from .compare import BookReplayReport, run_book_replay
 from .minimize import (
@@ -21,13 +22,11 @@ from .model import (
     BookReplayConfig,
     BookReplayError,
     BookReplayEvent,
-    BookReplayState,
     EngineMetadata,
     _quantity_context,
     trace_sha256,
 )
 from .protocol import BookReplayAdapterFactory
-from .reference import ReferenceBookReplayAdapter
 
 BOOK_REPLAY_GENERATOR_VERSION = 1
 BOOK_REPLAY_CAPABILITIES = (
@@ -133,21 +132,35 @@ class _ActiveOrder:
     quantity: str
 
 
-def _active_orders(state: BookReplayState) -> Tuple[_ActiveOrder, ...]:
-    active = []
-    for book in state.books:
-        for side, orders in (("BUY", book.bids), ("SELL", book.asks)):
-            for order in orders:
-                active.append(
-                    _ActiveOrder(
-                        book.symbol,
-                        order.order_id,
-                        side,
-                        order.price,
-                        order.quantity,
-                    )
-                )
-    return tuple(sorted(active, key=lambda item: (item.symbol, item.order_id)))
+def _active_key(order: _ActiveOrder) -> tuple[str, int]:
+    return order.symbol, order.order_id
+
+
+def _track_order(active: list[_ActiveOrder], event: BookReplayEvent) -> None:
+    """Maintain v1's exact sampling order without building and hashing L3 snapshots."""
+    if event.order_id is None:
+        return
+    key = event.symbol, event.order_id
+    index = bisect_left(active, key, key=_active_key)
+    present = index < len(active) and _active_key(active[index]) == key
+    if event.op == "delete":
+        if present:
+            active.pop(index)
+        return
+    if (event.op == "add") == present:
+        # Duplicate adds and updates to inactive IDs both leave the book unchanged.
+        return
+    order = _ActiveOrder(
+        event.symbol,
+        event.order_id,
+        cast(str, event.side),
+        cast(str, event.price),
+        cast(str, event.quantity),
+    )
+    if present:
+        active[index] = order
+    else:
+        active.insert(index, order)
 
 
 def _new_event(
@@ -170,7 +183,7 @@ def _new_event(
 def _generated_event(
     rng: _SplitMix64,
     next_ids: Dict[str, int],
-    active: Tuple[_ActiveOrder, ...],
+    active: Sequence[_ActiveOrder],
 ) -> BookReplayEvent:
     if not active:
         return _new_event(rng, next_ids)
@@ -238,19 +251,14 @@ def generate_book_replay_trace(
     rng = _SplitMix64(seed)
     scaffold = _semantic_scaffold()
     next_ids = {"ALPHA": 1, "BETA": 1}
-    reference = ReferenceBookReplayAdapter(BookReplayConfig())
     events: List[BookReplayEvent] = []
-    active: Tuple[_ActiveOrder, ...] = ()
-    try:
-        for index in range(1, event_count + 1):
-            event = scaffold[index - 1] if index <= len(scaffold) else None
-            if event is None:
-                event = _generated_event(rng, next_ids, active)
-            events.append(event)
-            reference.apply(event, index)
-            active = _active_orders(reference.snapshot())
-    finally:
-        reference.close()
+    active: list[_ActiveOrder] = []
+    for index in range(event_count):
+        event = (
+            scaffold[index] if index < len(scaffold) else _generated_event(rng, next_ids, active)
+        )
+        events.append(event)
+        _track_order(active, event)
     return tuple(events)
 
 
