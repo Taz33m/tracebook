@@ -325,9 +325,11 @@ def test_compiler_must_actually_read_the_pinned_header(tmp_path, starter):
     )
     assert proc.returncode == 2
     assert "did not include pinned header" in proc.stderr
-    # The failed build must never publish a mislabeled binary.
-    ready, _ = session(root, HELLO, {"type": "finish", "event_count": 0}, status=0)
-    assert "revision" not in ready["engine"]
+    # Both entry points must refuse the old extension after a failed pinned rebuild.
+    (error,) = session(root, HELLO)
+    assert error["code"] == "ADAPTER_ERROR"
+    assert "run python build.py" in error["message"]
+    assert "run python build.py" in native_checks(root).stderr
 
 
 def test_public_liquibook_alone_moves_a_reduced_bid_to_the_tail(tmp_path):

@@ -36,6 +36,10 @@ def main():
         help="Add a reviewed include tree and require an actual dependency on HEADER",
     )
     args = parser.parse_args()
+    if args.pin_headers:
+        # Local sources can be unchanged while the requested dependency changes.
+        # Do not let a failed rebuild fall back to a previous extension.
+        OUTPUT.unlink(missing_ok=True)
     archives = []
     for archive in args.archive:
         if not archive.is_file():

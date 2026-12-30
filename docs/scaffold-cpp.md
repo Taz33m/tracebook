@@ -119,6 +119,10 @@ The generated build accepts a pin for a header-only engine as follows.
 python build.py --pin-headers "$INCLUDE_ROOT" book/order_book.h "$REVISION" "$SNAPSHOT"
 ```
 
+Requesting a pinned rebuild removes the generated extension for this
+interpreter first. If the build fails, fix the cause and rerun it before
+starting the adapter. Keep separate directories to compare two revisions.
+
 The build checks the include tree before and after compilation, requires the
 named header in the compiler dependency list and embeds both pins. The trial
 independently requires the engine name, revision and snapshot during each
