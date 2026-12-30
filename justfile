@@ -38,8 +38,29 @@ smoke:
     tracebook-benchmark --scenario smoke --duration 1 --throughput 50 --seed 1337 --warmup-seconds 0.01 --output benchmark_results/ci-smoke.json
 
 # Check built wheels in a clean disposable environment, preserving editable installs.
-wheel-smoke:
-    bash tools/smoke_wheel_pair.sh
+[positional-arguments]
+wheel-smoke output="dist":
+    bash tools/smoke_wheel_pair.sh "$1"
+
+# Build and inspect a fresh pair. Never glob stale artifacts from a previous run.
+[positional-arguments]
+packages output="dist":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -- "$1"
+    python -m build --sdist --wheel --outdir "$1/conformance" .
+    python -m build --sdist --wheel --outdir "$1/simulator" packaging/tracebook-sim
+    python -m twine check "$1/conformance/"* "$1/simulator/"*
+    python tools/verify_distribution_privacy.py "$1/conformance/"* "$1/simulator/"*
+
+# Repeat the local package and installation gates in a fresh workspace.
+check-packages:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT
+    just packages "$tmp/dist"
+    just wheel-smoke "$tmp/dist"
 
 # Rebuild eight pinned adapters and check all 60 historical scenarios.
 regressions:
