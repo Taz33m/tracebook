@@ -7,7 +7,7 @@ import json
 import sys
 from pathlib import Path
 
-from .columns import projection
+from .columns import Projection, projection
 from .read import decode
 from .compare import compare
 from .logs import with_log
@@ -61,7 +61,19 @@ def register(commands) -> None:
     )
 
 
-def read(path: Path, mapping: Path | None = None, symbol: str | None = None) -> Snapshot:
+def _load_map(path: Path | None) -> Projection | None:
+    if path is None:
+        return None
+    try:
+        return projection(decode(path.read_text(encoding="utf-8-sig")))
+    except ValueError as exc:
+        raise ValueError(f"{path}: {exc}") from exc
+
+
+def read(
+    path: Path, mapping: Path | Projection | None = None, symbol: str | None = None
+) -> Snapshot:
+    fields = _load_map(mapping) if isinstance(mapping, Path) else mapping
     try:
         if path == Path("-"):
             data = sys.stdin.read().removeprefix("\ufeff")
@@ -69,7 +81,6 @@ def read(path: Path, mapping: Path | None = None, symbol: str | None = None) -> 
         else:
             data = path.read_bytes().decode("utf-8-sig")
             parser = parse_csv if path.suffix.lower() == ".csv" else parse_json
-        fields = projection(decode(mapping.read_text(encoding="utf-8-sig"))) if mapping else None
         return parser(data, fields, symbol)
     except ValueError as exc:
         raise ValueError(f"{path}: {exc}") from exc
@@ -79,6 +90,17 @@ def describe(report: dict, limit: int | None = None) -> str:
     status = "Match" if report["matches"] else "Different"
     unit = "price level" if report["levels"] == 1 else "price levels"
     lines = [f"{status} across {report['levels']} {unit}"]
+    for side, spec in report.get("projections", {}).items():
+        if not set(spec) - {"fields"}:
+            continue
+        parts = []
+        if field := spec.get("fields", {}).get("quantity"):
+            parts.append(f"quantity from {field}")
+        for unit in ("price_unit", "quantity_unit"):
+            if unit in spec:
+                parts.append(f"{unit} {spec[unit]}")
+        if parts:
+            lines.append(f"{side.capitalize()}  " + ", ".join(parts))
     if checkpoint := report.get("checkpoint"):
         text = ", ".join(
             f"{key} {value if value is not None else 'unknown'}"
@@ -142,12 +164,19 @@ def run(args: argparse.Namespace) -> int:
         raise ValueError("--levels-per-side must be a positive integer")
     if args.expected == args.actual == Path("-"):
         raise ValueError("only one book can come from stdin")
+    expected_map, actual_map = _load_map(args.expected_map), _load_map(args.actual_map)
     report = compare(
-        read(args.expected, args.expected_map, args.symbol),
-        read(args.actual, args.actual_map, args.symbol),
+        read(args.expected, expected_map, args.symbol),
+        read(args.actual, actual_map, args.symbol),
         depth_only=args.depth_only,
         levels_per_side=args.levels_per_side,
     )
+    if expected_map or actual_map:
+        report["projections"] = {
+            name: spec.to_dict()
+            for name, spec in (("expected", expected_map), ("actual", actual_map))
+            if spec is not None
+        }
     for kind in ("fills", "outcomes"):
         if files := getattr(args, kind):
             report = with_log(report, kind, *files, symbol=args.symbol)
