@@ -557,7 +557,9 @@ Each book must include `bids` and `asks`. Send empty arrays for empty
 collections. A missing field leaves the outcome unverified and fails the
 protocol check. Frame keys must be unique. Protocol version numbers, event
 indexes and completion counts must be JSON integers. Keep the engine's
-own `engine.version` a string.
+own `engine.version` a string. The runner accepts up to 16 MiB per stdout
+frame in UTF-8, excluding the terminating newline. Larger frames fail the
+protocol check even if the adapter never finishes the line.
 
 Host to candidate, once:
 

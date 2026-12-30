@@ -125,3 +125,80 @@ def test_missing_trades_must_not_count_as_no_fills():
     with pytest.raises(AdapterProtocolError, match="trades"):
         candidate.apply(MarketEvent.from_mapping(dict(op="clear", symbol="X")), 1)
     candidate.close()
+
+
+def test_clean_finish_signals_eof_before_waiting():
+    candidate = peer(READY, COMPLETE, after="assert not sys.stdin.read()", timeout=1)
+    candidate.close()
+    candidate.close()
+
+
+@pytest.mark.parametrize("count", [1, 5000])
+def test_trailing_stdout_is_an_error_and_never_strands_the_reader(count):
+    candidate = peer(READY, COMPLETE, after=f"print('extra\\n'*{count}, flush=True)")
+    with pytest.raises(AdapterProtocolError, match="stdout"):
+        candidate.close()
+    assert not candidate._stdout_thread.is_alive()
+
+
+def test_non_utf8_frames_fail_without_killing_the_diagnostics_reader():
+    candidate = peer(READY, after="sys.stdin.readline()\nsys.stdout.buffer.write(bytes([255,10]))")
+    with pytest.raises(AdapterProtocolError, match="UTF-8"):
+        candidate.snapshot()
+    candidate.close()
+    peer(READY, COMPLETE, after="sys.stderr.buffer.write(bytes([255,10]))").close()
+
+
+@pytest.mark.parametrize("held", ["stdout", "stderr"])
+def test_descendant_cannot_strand_pipe_readers(held):
+    other = "stdout" if held == "stderr" else "stderr"
+    child = (
+        "import subprocess\n"
+        "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(1)'], "
+        f"{other}=subprocess.DEVNULL)"
+    )
+    candidate = peer(READY, COMPLETE, after=child)
+    candidate.timeout_seconds = 0.25
+    with pytest.raises(AdapterProtocolError, match="timed out"):
+        candidate.close()
+    assert not candidate._stdout_thread.is_alive()
+    assert not candidate._stderr_thread.is_alive()
+    assert candidate._process.stdout.closed and candidate._process.stderr.closed
+
+
+def test_delayed_eof_within_exit_budget_is_clean():
+    child = (
+        "import subprocess\n"
+        "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(0.35)'], "
+        "stderr=subprocess.DEVNULL)"
+    )
+    candidate = peer(READY, COMPLETE, after=child)
+    candidate.close()
+    assert candidate._process.stdout.closed
+
+
+@pytest.mark.parametrize("terminator", [b"", b"\n"])
+def test_stdout_limit_counts_bytes_across_reads(monkeypatch, terminator):
+    from tracebook.conformance import _pipes
+
+    monkeypatch.setattr(_pipes, "MAX_FRAME_BYTES", 65536)
+    script = (
+        "sys.stdin.readline()\n"
+        f"sys.stdout.buffer.write('é'.encode()*32769 + {terminator!r})\n"
+        "sys.stdout.flush()\n"
+    )
+    candidate = peer(READY, after=script)
+    try:
+        with pytest.raises(AdapterProtocolError, match="stdout frame exceeds 65536 bytes"):
+            candidate.snapshot()
+    finally:
+        candidate.close()
+
+
+def test_stdout_limit_excludes_delimiter_and_does_not_restrict_stderr(monkeypatch):
+    from tracebook.conformance import _pipes
+
+    monkeypatch.setattr(_pipes, "MAX_FRAME_BYTES", 256)
+    candidate = peer(READY.ljust(256), COMPLETE, after="sys.stderr.write('x'*70000+'end')")
+    candidate.close()
+    assert candidate._stderr_tail().endswith("end")
