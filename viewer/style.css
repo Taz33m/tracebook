@@ -461,6 +461,20 @@ footer {
     outline-offset: -3px;
 }
 
+.workspace-tools,
+#manage {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.workspace-tools {
+    margin-bottom: 18px;
+}
+#manage button {
+    border: 1px solid var(--rule);
+}
 #views {
     display: flex;
     gap: 3px;
@@ -468,7 +482,6 @@ footer {
     width: fit-content;
     border: 1px solid var(--rule);
     border-radius: 7px;
-    margin-bottom: 18px;
 }
 #add {
     margin: 0 0 18px;
