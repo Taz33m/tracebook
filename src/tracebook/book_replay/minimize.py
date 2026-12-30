@@ -30,6 +30,8 @@ class BookReplayMinimizationResult:
     one_minimal: bool
     budget_exhausted: bool
     report: BookReplayReport
+    original_report: Optional[BookReplayReport] = None
+    retained_event_indexes: Optional[Tuple[int, ...]] = None
 
     def to_dict(self) -> dict:
         minimized_count = len(self.events)
@@ -42,6 +44,12 @@ class BookReplayMinimizationResult:
             "schema_version": ARTIFACT_SCHEMA_VERSION,
             "artifact_type": "tracebook.book-replay.minimization",
             "original_event_count": self.original_event_count,
+            "original_report": self.original_report.to_dict() if self.original_report else None,
+            "retained_event_indexes": (
+                list(self.retained_event_indexes)
+                if self.retained_event_indexes is not None
+                else None
+            ),
             "minimized_event_count": minimized_count,
             "reduction_percent": reduction_percent,
             "runs": self.runs,
@@ -140,6 +148,9 @@ def minimize_book_replay_failure(
         if current != original
         else initial
     )
+    # Deletions act on positions. Reconstructing them by value would conflate
+    # repeated identical events that occupied different slots in the input.
+    retained = tuple(range(1, len(current) + 1))
     granularity = 2
     one_minimal = len(current) == 0
 
@@ -163,6 +174,7 @@ def minimize_book_replay_failure(
                 initial.operational_failure
                 or (start + chunk_size < len(current) and report.compared_events == len(trial))
             ):
+                retained = retained[:start] + retained[start + chunk_size :]
                 current = trial
                 current_report = report
                 granularity = max(2, granularity - 1)
@@ -185,6 +197,7 @@ def minimize_book_replay_failure(
             raise BookReplayError("candidate engine metadata changed during minimization")
         _reject_operational_failure(empty_report, target, runs)
         if same_book_replay_failure(initial, empty_report):
+            retained = ()
             current = ()
             current_report = empty_report
         one_minimal = True
@@ -197,6 +210,8 @@ def minimize_book_replay_failure(
         one_minimal=one_minimal,
         budget_exhausted=runs >= max_runs and not one_minimal,
         report=current_report,
+        original_report=initial,
+        retained_event_indexes=retained,
     )
 
 
