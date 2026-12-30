@@ -11,7 +11,7 @@ from ._binding import numeric_text
 from ._fields import CSVCell, MAX_FIELDS, csv_column, label, lookup, pointer, split_path, walk
 from ._input import RecordingError, Source
 from ._operations import OPERATIONS
-from ._source import commands
+from ._source import CSV_DELIMITERS, commands
 
 MAX_VARIANTS = 128
 MAX_VARIANT_FIELDS = 4096
@@ -181,16 +181,12 @@ def propose_mapping(
     """Return an unreviewed JSON-ready draft in one pass, even for stdin."""
     if operation_field is not None:
         split_path(operation_field)
-    columns = (
-        [csv_column(operation_field)]
-        if input_format == "csv" and operation_field is not None
-        else []
-    )
+    tabular = input_format in CSV_DELIMITERS
+    columns = [csv_column(operation_field)] if tabular and operation_field is not None else []
     profile = _Profile()
     groups: dict[str | int, _Profile] = {}
     candidates: set[str] = set()
     selector = operation_field
-    tabular = input_format == "csv"
     header_paths: tuple[str, ...] = ()
     variant_fields = 0
     for number, row in commands(source, input_format, csv_columns=columns):
@@ -220,12 +216,12 @@ def propose_mapping(
             try:
                 code = label(lookup(row, selector))
             except RecordingError as exc:
-                if operation_field is not None or input_format == "csv":
+                if operation_field is not None or tabular:
                     raise RecordingError(f"operation field {selector}: {exc}") from None
                 selector = None
                 continue
             if (
-                input_format == "csv"
+                tabular
                 and operation_field is None
                 and str(code).strip().casefold() in _NON_COMMANDS
             ):
@@ -260,6 +256,6 @@ def propose_mapping(
         "observations": {
             **profile.observations(),
             "operation_candidates": sorted(candidates),
-            **({"input_format": "csv"} if input_format == "csv" else {}),
+            **({"input_format": input_format} if tabular else {}),
         },
     }

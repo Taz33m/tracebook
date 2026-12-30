@@ -277,3 +277,21 @@ def test_stdin_file_descriptor_uses_the_same_missing_fixture_diagnostic(tmp_path
             expected_events("-", path)
         with pytest.raises(RecordingError, match="normalized replay fixture"):
             list(expected_events("-", tmp_path / "missing.jsonl"))
+
+
+def test_cli_uses_explicit_semicolon_selection_at_each_step(tmp_path, capsys):
+    source = tmp_path / "orders"
+    source.write_text('op;symbol\nclear;"X,Y"\n')
+    options = ["--input-format", "csv-semicolon"]
+    assert record("inspect", source, *options) == 0
+    draft = json.loads(capsys.readouterr().out)
+    draft["reviewed"] = True
+    draft["variants"][0]["op"] = "clear"
+    rules = tmp_path / "reviewed.json"
+    rules.write_text(json.dumps(draft))
+    assert record("translate", source, *options, "--mapping", rules) == 0
+    expected = tmp_path / "events.jsonl"
+    expected.write_text(capsys.readouterr().out)
+    assert json.loads(expected.read_bytes())["symbol"] == "X,Y"
+    assert record("check", source, *options, "--mapping", rules, "--expected", expected) == 0
+    assert json.loads(capsys.readouterr().out)["expected_trace_checked"] is True

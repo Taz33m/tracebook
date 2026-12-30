@@ -27,7 +27,7 @@ def _paths(parser: argparse.ArgumentParser) -> None:
         "--input-format",
         choices=INPUT_FORMATS,
         default="jsonl",
-        help="Native encoding (default jsonl). Select csv explicitly, including for .csv files.",
+        help="Native format (default jsonl). Select csv for commas or csv-semicolon for semicolons.",
     )
     parser.add_argument("--output", help="New file to create. Defaults to stdout.")
 
