@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import re
 from dataclasses import dataclass
-from decimal import Context, Decimal, InvalidOperation
+from decimal import MAX_EMAX, Context, Decimal, InvalidOperation
 from typing import Any
 
 from ..core.order import OrderSide, OrderType
@@ -43,8 +43,8 @@ def _decimal(value: Any) -> Decimal:
         number = Decimal(value)
     except InvalidOperation:
         raise RecordingError("invalid decimal number") from None
-    if not number.is_finite():
-        raise RecordingError("expected a finite decimal")
+    if not number.is_finite() or abs(number.adjusted()) > MAX_EMAX:
+        raise RecordingError("invalid decimal number")
     return number
 
 

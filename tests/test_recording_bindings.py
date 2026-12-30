@@ -126,3 +126,14 @@ def test_binding_object_accepts_a_plain_path_without_accepting_expressions():
     ]:
         with pytest.raises(RecordingError):
             bind("quantity", invalid)
+
+
+@pytest.mark.parametrize("sign", ["+", "-"])
+@pytest.mark.parametrize("trap", [True, False])
+def test_excessive_text_exponents_are_rejected_across_decimal_implementations(sign, trap):
+    from decimal import InvalidOperation, localcontext
+
+    with localcontext() as context:
+        context.traps[InvalidOperation] = trap
+        with pytest.raises(RecordingError, match="invalid decimal number"):
+            bind("price", "/p").read({"p": "1e" + sign + "9" * 30})
