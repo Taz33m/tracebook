@@ -55,3 +55,34 @@ def qualification(candidate: Candidate, profile: str) -> dict:
         "covered": coverage["covered_count"],
         "expected": coverage["expected_count"],
     }
+
+
+def boundaries(candidate: Candidate) -> dict:
+    """Record observed disagreements outside the qualification workloads."""
+    from tracebook.conformance import ConformanceConfig, run_conformance
+    from tracebook.events import load_market_events
+
+    from .build import HERE
+
+    results = {}
+    for name, places in (("subminimum", 12), ("fractional-tail", 12), ("coarse-output", 0)):
+        events = load_market_events(HERE / "boundaries" / f"{name}.jsonl")
+        config = ConformanceConfig(quantity_decimal_places=places)
+        report = run_conformance(events, candidate.factory, config=config)
+        if report.operational_failure or report.candidate_engine.version != candidate.version:
+            raise ValueError(f"unreliable {name} comparison: {report.divergence}")
+        diff = report.divergence
+        results[name] = {
+            "quantity_decimal_places": places,
+            "difference": (
+                None
+                if diff is None
+                else {
+                    "event": diff.event_index,
+                    "path": diff.path,
+                    "reference": diff.reference,
+                    "candidate": diff.candidate,
+                }
+            ),
+        }
+    return results

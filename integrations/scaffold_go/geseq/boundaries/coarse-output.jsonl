@@ -1,0 +1,2 @@
+{"op":"new","symbol":"SMALL","order_id":1,"side":"BUY","price":10,"quantity":1.25}
+{"op":"reduce","symbol":"SMALL","order_id":1,"quantity":0.25}

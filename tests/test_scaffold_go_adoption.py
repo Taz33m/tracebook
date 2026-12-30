@@ -102,3 +102,19 @@ def test_qualify_identical_campaigns_and_fixed_inputs(starter, profile, request)
         )
     if os.environ.get("TRACEBOOK_TEST_GESEQ_DRAFT") == "1":
         assert modern == study.qualification(request.getfixturevalue("historical"), profile)
+
+
+@pytest.mark.parametrize("candidate", ["starter", "historical"])
+def test_precision_limits_are_visible_outside_the_profiles(candidate, request):
+    results = study.boundaries(request.getfixturevalue(candidate))
+    assert results["coarse-output"]["quantity_decimal_places"] == 0
+    actual = {name: row["difference"] for name, row in results.items() if row["difference"]}
+    path = "$.observation.outcome.reason"
+    refuses = {"path": path, "reference": None, "candidate": "INVALID_ORDER"}
+    if candidate == "starter":
+        assert actual == {"fractional-tail": dict(refuses, event=1)}
+    else:
+        assert actual == {
+            "subminimum": dict(event=1, path=path, reference="INVALID_ORDER", candidate=None),
+            "coarse-output": dict(refuses, event=2),
+        }
