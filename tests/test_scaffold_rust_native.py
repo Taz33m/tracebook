@@ -476,3 +476,23 @@ def test_second_native_translation_uses_identical_rust_hooks(tmp_path):
         report = run_conformance(events, factory)
         assert report.conformant, report.divergence
         assert report.candidate_engine.version == "0.12.0"
+
+
+def test_cancel_with_native_fills_cannot_silently_continue_replacement(tmp_path):
+    check_broken_hook(
+        tmp_path,
+        "self.owners.remove(&id);",
+        """self.owners.remove(&id);
+        if id > 0 {
+            return Ok(Execution::Applied(vec![Fill {
+                buy_id: id, sell_id: 99, ticks: 100, lots: 1
+            }]));
+        }""",
+        "unexpected fills while cancelling for replacement",
+    )
+    broken = build(tmp_path)
+    events = load_market_events(FIXTURES / "fifo-lifecycle.jsonl")
+    report = run_conformance(events, ExternalProcessAdapterFactory([str(broken)]))
+    assert report.operational_failure
+    assert report.divergence.event_index == 4
+    assert "unexpected fills while cancelling for replacement" in report.divergence.message
