@@ -66,10 +66,23 @@ tbody tr:last-child > * { font-weight: bold; border-top: 1px solid }
     h1 { font-size: clamp(2rem, 10.8vw, 3.4rem) }
     .kicker { margin-bottom: .6rem }
     .intro { font-size: 1rem; margin: .8rem 0 .5rem }
-    fieldset { width: 100% }
+    fieldset { flex: 1 0 15rem }
     label span { padding: .7rem .35rem; font-size: .875rem }
     form { gap: .7rem }
-    .compare > section { grid-row: 1 }
+    #events { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) }
+    #events button {
+        border-bottom: 1px solid var(--rule);
+        grid-template-columns: auto auto;
+        gap: .12rem .3rem;
+        padding: .45rem 0;
+        justify-content: center;
+        text-align: center;
+        font-size: clamp(.74rem, 3.6vw, .9rem);
+    }
+    #events small, #events b { grid-column: 1 / -1; text-align: center }
+    #events span { font-size: .7rem; grid-row: 1 }
+    #events small { font-size: clamp(.68rem, 3vw, .8rem) }
+    #events [aria-pressed="true"] { box-shadow: inset 0 -3px var(--ink) }
     h2 { margin-top: .95rem; margin-bottom: .5rem }
     th, td { padding-block: .48rem }
     #note { font-size: .9rem; margin: .75rem 0 }
