@@ -39,9 +39,9 @@ def recording_files(
 
 
 def annotate(
-    language: str, filename: str, files: dict[str, bytes], input_format: str
+    language: str, filename: str, files: dict[str, bytes], input_format: str, candidate: str
 ) -> dict[str, bytes]:
-    """Only constant hook names and integer indexes enter source or Markdown."""
+    """Keep native labels, data and paths out of executable code and guide commands."""
     draft = json.loads(files["mapping.json"])
     reviewed = "recording-check.json" in files
     groups: dict[str, list[int]] = {}
@@ -106,19 +106,28 @@ codes. Review them before sharing.
 | Index | Events | Suggested hook |
 | ---: | ---: | --- |
 """
-    guide = intro + "\n".join(rows) + """
+    source = (
+        "commands.jsonl"
+        if input_format == "jsonl"
+        else f"commands.csv --input-format {input_format}"
+    )
+    pin = f" --expect-trace {summary['trace_sha256']}" if reviewed else ""
+    guide = intro + "\n".join(rows) + f"""
+
+Replace the input path with your recording. The translation contains order
+data. Keep it local. Choose a new output name for subsequent translations.
 
 ```sh
-tracebook record check /path/to/commands.jsonl --mapping mapping.json
-tracebook record translate /path/to/commands.jsonl --mapping mapping.json --output native.jsonl
+tracebook record check /path/to/{source} --mapping mapping.json
+tracebook record translate /path/to/{source} --mapping mapping.json{pin} --output native.jsonl
 ```
 
-Run `native.jsonl` in place of the example trace after binding the engine.
+After implementing and testing the hooks, run the translated commands.
+
+```sh
+tracebook run native.jsonl --candidate {candidate}
+```
 """
-    if input_format == "csv":
-        guide = guide.replace(
-            "commands.jsonl --mapping", "commands.csv --input-format csv --mapping"
-        )
     return {
         **files,
         filename: code.encode(),
