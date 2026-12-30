@@ -98,3 +98,33 @@ def test_invalid_input_format_fails_even_before_stream_iteration():
     with pytest.raises(RecordingError, match="input_format"):
         translate_recording(stream, reviewed(), input_format="guess")
     assert stream.tell() == 0
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "message"),
+    [
+        (b",10,BUY", b",1.00E+1,BUY", "original digits"),
+        (b",10,BUY", b",0010,BUY", "without padding"),
+        (b",100.0,", b',"1,000.00",', "no grouping"),
+        (b",1.5,", b',"1,5",', "no grouping"),
+        (b",1.5,", b",0.10000000000000001,", "lose precision"),
+        (b",1.5,", b",1e-900,", "lose precision"),
+        (b",1.5,", b",1e900,", "lose precision"),
+    ],
+)
+def test_spreadsheet_conversions_fail_at_the_native_field_without_echoing_values(
+    before, after, message
+):
+    data = NATIVE.replace(before, after)
+    with pytest.raises(RecordingError, match=f"line 2: new.*{message}") as exc:
+        list(translate_recording(BytesIO(data), reviewed(), input_format="csv"))
+    assert after.decode().strip(",") not in str(exc.value)
+
+
+def test_csv_large_integer_ids_and_nanoseconds_remain_exact():
+    data = NATIVE.replace(b",10,", b",9007199254740993,").replace(
+        b",123\n", b",1701000000000000001\n"
+    )
+    first, _, last = translate_recording(BytesIO(data), reviewed(), input_format="csv")
+    assert first.order_id == last.order_id == 9007199254740993
+    assert first.timestamp_ns == 1701000000000000001
