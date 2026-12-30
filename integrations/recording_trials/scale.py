@@ -49,7 +49,11 @@ def _digest(path: Path) -> str:
     return "sha256:" + digest.hexdigest()
 
 
-def _sample(tree: Path, args: list[str], result: Path) -> tuple[dict, str, bytes]:
+def _launch(
+    tree: Path,
+    args: list[str],
+    result: Path,
+) -> tuple[dict, subprocess.CompletedProcess[bytes]]:
     # The operator supplies trusted local code trees. No shell or executable
     # lookup, and each child receives fixed CLI options and staged input paths.
     command = [
@@ -68,12 +72,50 @@ def _sample(tree: Path, args: list[str], result: Path) -> tuple[dict, str, bytes
     start = perf_counter()
     child = subprocess.run(command, capture_output=True, cwd=result.parent)  # nosec B603
     elapsed = perf_counter() - start
+    if not child.stdout.rstrip(b"\n").isdigit():
+        raise ValueError(f"{tree.name} record {args[0]} emitted unexpected stdout")
+    peak = int(child.stdout) * (1 if sys.platform == "darwin" else 1024)
+    return {"wall_seconds": round(elapsed, 6), "peak_rss_bytes": peak}, child
+
+
+def _sample(tree: Path, args: list[str], result: Path) -> tuple[dict, str, bytes]:
+    stats, child = _launch(tree, args, result)
     if child.returncode:
         raise ValueError(f"{tree.name} record {args[0]} failed with status {child.returncode}")
-    peak = int(child.stdout) * (1 if sys.platform == "darwin" else 1024)
     digest = _digest(result)
     result.unlink()
-    return {"wall_seconds": round(elapsed, 6), "peak_rss_bytes": peak}, digest, child.stderr
+    return stats, digest, child.stderr
+
+
+def _late_controls(trees: dict[str, Path], data: Workload, reviewed: list[str]) -> list[str]:
+    # Run these once per tree, separately from the successful samples. Leave
+    # the measured inputs intact even if a control fails.
+    with TemporaryDirectory(dir=data.source.parent) as directory:
+        invalid = Path(directory) / "invalid.jsonl"
+        with data.expected.open("rb") as source, invalid.open("xb") as handle:
+            shutil.copyfileobj(source, handle)
+            handle.write(b'{"op":"private"}\n')
+        controls = {
+            "invalid_expected_tail": (
+                ["check", *reviewed, "--expected", str(invalid)],
+                b"cannot load --expected as a normalized replay fixture",
+            ),
+            "stale_trace": (
+                ["translate", *reviewed, "--expect-trace", "sha256:" + "0" * 64],
+                b"trace differs from checked translation, review the capture and mapping",
+            ),
+        }
+        target = Path(directory) / "result"
+        for label, (args, message) in controls.items():
+            for tree in trees.values():
+                _, child = _launch(tree, args, target)
+                if (
+                    child.returncode != 2
+                    or child.stderr != b"Conformance operation failed: " + message + b"\n"
+                    or list(Path(directory).iterdir()) != [invalid]
+                ):
+                    raise ValueError(f"{tree.name} failed late error control {label}")
+    return list(controls)
 
 
 def measure(trees: dict[str, Path], data: Workload, repeats: int) -> dict:
@@ -102,7 +144,12 @@ def measure(trees: dict[str, Path], data: Workload, repeats: int) -> dict:
         if reference is None:
             raise ValueError("at least one sample is required")
         results[command] = {"output_sha256": reference[0], "samples": samples}
-    return {"events": data.count, "trace_sha256": data.trace_sha256, "commands": results}
+    return {
+        "events": data.count,
+        "trace_sha256": data.trace_sha256,
+        "commands": results,
+        "late_errors_verified": _late_controls(trees, data, reviewed),
+    }
 
 
 def run(baseline: Path, checkout: Path | None, case: str | None, repeats: int) -> dict:
