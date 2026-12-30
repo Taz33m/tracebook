@@ -1,4 +1,4 @@
-"""Create an unapproved field map without copying raw events into a project."""
+"""Bind a draft or reviewed field map without copying raw events into a project."""
 
 from __future__ import annotations
 
@@ -6,13 +6,25 @@ import json
 from pathlib import Path
 from typing import BinaryIO
 
-from ..recording import propose_mapping
-from ..recording._files import MAX_MAPPING
+from ..recording import check_recording, propose_mapping
+from ..recording._files import MAX_MAPPING, mapping_file
 
 
 def recording_files(
-    source: Path | BinaryIO, operation_field: str | None, input_format: str
+    source: Path | BinaryIO,
+    operation_field: str | None,
+    input_format: str,
+    reviewed_map: Path | None = None,
 ) -> dict[str, bytes]:
+    if reviewed_map is not None:
+        if operation_field is not None:
+            raise ValueError("--reviewed-map already specifies the operation field")
+        mapping, data = mapping_file(reviewed_map)
+        report = check_recording(source, mapping, input_format=input_format)
+        return {
+            "mapping.json": data,
+            "recording-check.json": (json.dumps(report, indent=2, sort_keys=True) + "\n").encode(),
+        }
     draft = propose_mapping(source, operation_field=operation_field, input_format=input_format)
     if draft["operation_field"] is None:
         raise ValueError("no unique operation selector, inspect first or set --operation-field")
@@ -27,16 +39,21 @@ def annotate(
 ) -> dict[str, bytes]:
     """Only constant hook names and integer indexes enter source or Markdown."""
     draft = json.loads(files["mapping.json"])
+    reviewed = "recording-check.json" in files
     groups: dict[str, list[int]] = {}
     rows = []
     for index, variant in enumerate(draft["variants"]):
-        hint = variant["observations"].get("suggested_op")
+        hint = variant["op"] if reviewed else variant["observations"].get("suggested_op")
         if hint not in {"new", "reduce", "cancel", "replace", "clear"}:
             rows.append(f"| {index} | {variant['observations']['rows']} | Review required |")
             continue
         hook = "submit" if hint == "new" else hint
         label = hook.title() if language == "go" else hook
-        rows.append(f"| {index} | {variant['observations']['rows']} | Check `{label}` |")
+        if reviewed:
+            mode = variant.get("quantity_mode") or "—"
+            rows.append(f"| {index} | {mode} | `{label}` |")
+        else:
+            rows.append(f"| {index} | {variant['observations']['rows']} | Check `{label}` |")
         groups.setdefault(hook, []).append(index)
     code = files[filename].decode("utf-8")
     for hook, indices in groups.items():
@@ -52,8 +69,22 @@ def annotate(
             f"{prefix} Review mapping.json variant indexes {', '.join(map(str, indices))} here."
         )
         code = code.replace(anchor, comment + "\n" + anchor)
-    guide = (
-        """## Map the recorded operations
+    if reviewed:
+        summary = json.loads(files["recording-check.json"])
+        intro = f"""## Bind the reviewed operations
+
+All {summary['events']} commands translated. [Check the counts and trace
+digest](recording-check.json) before replaying. This checks input coverage
+only. No candidate engine was started.
+
+Each index refers to a variant in [mapping.json](mapping.json), including
+any missing from this recording. Keep the full mapping local.
+
+| Index | Quantity meaning | Hook |
+| ---: | --- | --- |
+"""
+    else:
+        intro = """## Map the recorded operations
 
 Open [mapping.json](mapping.json). Indexes below refer to the zero-based
 `variants` array. Treat each suggestion as a question. Check quantity units,
@@ -65,8 +96,7 @@ codes. Review them before sharing.
 | Index | Events | Suggested hook |
 | ---: | ---: | --- |
 """
-        + "\n".join(rows)
-        + """
+    guide = intro + "\n".join(rows) + """
 
 ```sh
 tracebook record check /path/to/commands.jsonl --mapping mapping.json
@@ -75,7 +105,6 @@ tracebook record translate /path/to/commands.jsonl --mapping mapping.json --outp
 
 Run `native.jsonl` in place of the example trace after binding the engine.
 """
-    )
     if input_format == "csv":
         guide = guide.replace(
             "commands.jsonl --mapping", "commands.csv --input-format csv --mapping"
@@ -83,6 +112,7 @@ Run `native.jsonl` in place of the example trace after binding the engine.
     return {
         **files,
         filename: code.encode(),
-        ".gitignore": files.get(".gitignore", b"") + b"/mapping.json\n/native.jsonl\n",
+        ".gitignore": files.get(".gitignore", b"")
+        + b"/mapping.json\n/native.jsonl\n/recording-check.json\n",
         "GETTING_STARTED.md": files["GETTING_STARTED.md"] + b"\n" + guide.encode(),
     }

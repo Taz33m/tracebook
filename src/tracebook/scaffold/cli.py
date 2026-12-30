@@ -28,6 +28,12 @@ def register(commands) -> None:
         choices=["jsonl", "csv"],
         help="Native recording format (default jsonl).",
     )
+    parser.add_argument(
+        "--reviewed-map",
+        type=Path,
+        metavar="FILE",
+        help="Validate the entire recording with a reviewed mapping and copy that map locally.",
+    )
     parser.add_argument("language", choices=sorted(RENDERERS))
     parser.add_argument("destination", type=Path, help="New project directory.")
     parser.add_argument(
@@ -79,12 +85,18 @@ def run(args: argparse.Namespace) -> int:
     if args.from_recording is not None:
         source = sys.stdin.buffer if args.from_recording == Path("-") else args.from_recording
         kind = args.recording_format or "jsonl"
-        parts = combine(parts, recording_files(source, args.operation_field, kind))
+        parts = combine(
+            parts, recording_files(source, args.operation_field, kind, args.reviewed_map)
+        )
         parts = annotate(language, COMMANDS[language][2], parts, kind)
+    elif args.reviewed_map is not None:
+        raise ValueError("--reviewed-map requires --from-recording")
     elif args.operation_field is not None or args.recording_format is not None:
         raise ValueError("--operation-field and --recording-format require --from-recording")
     target = publish(args.destination, parts)
-    if args.from_recording is not None:
+    if args.reviewed_map is not None:
+        print("Checked input translation. Keep the copied mapping.json local.")
+    elif args.from_recording is not None:
         print("Review mapping.json before translation. Operation labels and field names are local.")
     print(f"Created {language} adapter in {target}")
     print(f"Open {target/'GETTING_STARTED.md'} to run the checks and bind your engine.")
