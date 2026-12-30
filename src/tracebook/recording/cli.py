@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import codecs
 import json
 import os
 import sys
@@ -26,7 +27,7 @@ def _read_mapping(path: Path) -> dict:
         data = handle.read(MAX_MAPPING + 1)
     if len(data) > MAX_MAPPING:
         raise RecordingError(f"mapping exceeds {MAX_MAPPING} bytes")
-    return decode_object(data, "mapping")
+    return decode_object(data.removeprefix(codecs.BOM_UTF8), "mapping")
 
 
 def _paths(parser: argparse.ArgumentParser) -> None:

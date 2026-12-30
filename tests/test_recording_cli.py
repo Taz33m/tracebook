@@ -233,3 +233,33 @@ def test_existing_hard_link_cannot_replace_a_mapping_file(tmp_path):
             "translate", source, "--input-format", "csv", "--mapping", mapping, "--output", alias
         )
     assert mapping.read_bytes() == original
+
+
+def test_reviewed_file_accepts_editor_bom_without_weakening_duplicate_key_checks(tmp_path, capsys):
+    from codecs import BOM_UTF8
+
+    capture = tmp_path / "commands.csv"
+    capture.write_text("op,symbol\nclear,BTC", encoding="utf-8-sig")
+    mapping = tmp_path / "mapping.json"
+    text = json.dumps(
+        {
+            "schema_version": 1,
+            "operation_field": "/op",
+            "reviewed": True,
+            "variants": [{"value": "clear", "op": "clear", "fields": {"symbol": "/symbol"}}],
+        }
+    )
+    mapping.write_text(text, encoding="utf-8-sig")
+    args = ["translate", capture, "--input-format", "csv", "--mapping", mapping]
+    assert record(*args) == 0
+    assert json.loads(capsys.readouterr().out)["symbol"] == "BTC"
+    mapping.write_bytes(BOM_UTF8 + mapping.read_bytes())
+    with pytest.raises(RecordingError, match="mapping: invalid JSON"):
+        record(*args)
+    mapping.write_text(
+        text.replace('"reviewed": true', '"reviewed": false, "reviewed": true'),
+        encoding="utf-8-sig",
+    )
+    with pytest.raises(RecordingError, match="mapping: duplicate"):
+        record(*args)
+    assert not capsys.readouterr().out
