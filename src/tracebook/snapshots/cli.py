@@ -25,6 +25,11 @@ def register(commands) -> None:
         help="Compare exactly aligned indexed JSONL books. Explain the first differing checkpoint.",
     )
     parser.add_argument(
+        "--input-digests",
+        action="store_true",
+        help="With --frames, require matching input_sha256 declarations at every checkpoint.",
+    )
+    parser.add_argument(
         "--expect-last",
         type=int,
         metavar="N",
@@ -203,6 +208,9 @@ def describe_series(report: dict, limit: int | None = None) -> str:
     if "expected_last_index" in report:
         guard = f" (verified --expect-last {report['expected_last_index']})"
     lines.append(f"Last checkpoint {report['last_index']} {result}{guard}")
+    if inputs := report.get("input_digests"):
+        lines.append("Input digests  Matched exporter declarations only. No trace was rehashed.")
+        lines.append(f"Input prefix at event {report['last_index']}  {inputs['last_sha256']}")
     sample = report["sampling"]
     lines.append(
         f"Event states through {report['last_index']}  {sample['sampled_events']} sampled, "
@@ -249,7 +257,13 @@ def _compare_series(args, expected_map: Projection | None, actual_map: Projectio
                 if path == Path("-")
                 else files.enter_context(path.open("rb"))
             )
-            return read_frames(source, source=str(path), mapping=spec, symbol=args.symbol)
+            return read_frames(
+                source,
+                source=str(path),
+                mapping=spec,
+                symbol=args.symbol,
+                input_digests=args.input_digests,
+            )
 
         return compare_frames(
             stream(args.expected, expected_map),
@@ -257,6 +271,7 @@ def _compare_series(args, expected_map: Projection | None, actual_map: Projectio
             depth_only=args.depth_only,
             levels_per_side=args.levels_per_side,
             expect_last=args.expect_last,
+            input_digests=args.input_digests,
         )
 
 
@@ -269,6 +284,8 @@ def run(args: argparse.Namespace) -> int:
         raise ValueError("--levels-per-side must be a positive integer")
     if args.expected == args.actual == Path("-"):
         raise ValueError("only one book can come from stdin")
+    if args.input_digests and not args.frames:
+        raise ValueError("--input-digests requires --frames")
     if args.expect_last is not None and not args.frames:
         raise ValueError("--expect-last requires --frames")
     if args.frames and (args.fills or args.outcomes):
