@@ -42,3 +42,26 @@ def test_missing_order_types_cannot_count_as_native_rejections(engine):
     with pytest.raises(ValueError, match="only FIFO limit"):
         engine.apply(event, 1)
     assert engine.snapshot().books == ()
+
+
+def test_source_ids_beyond_binary64_survive_replacement_and_multi_maker_fills(engine):
+    large = 2**64 - 1
+    engine.apply(new(large, 2), 1)
+    engine.apply(new(large - 1, 2), 2)
+    engine.apply(MarketEvent("replace", "X", large, quantity=3), 3)
+    sweep = engine.apply(new(large - 2, 4, OrderSide.SELL), 4)
+    assert [(t.buy_order_id, t.sell_order_id) for t in sweep.trades] == [
+        (large - 1, large - 2),
+        (large, large - 2),
+    ]
+    (left,) = engine.snapshot().books[0].bids
+    assert (left.order_id, left.owner, left.remaining_quantity) == (large, 88, "1")
+    assert list(engine.native["X"]) == [large] and len(engine.sources["X"]) == 1
+    engine.apply(MarketEvent("reduce", "X", large, quantity=1), 5)
+    assert engine.native["X"] == engine.sources["X"] == {}
+    engine.apply(new(large, 2), 6)
+    engine.apply(MarketEvent("cancel", "X", large), 7)
+    assert engine.native["X"] == engine.sources["X"] == {}
+    engine.apply(new(large, 2), 8)
+    engine.apply(MarketEvent("clear", "X"), 9)
+    assert engine.native["X"] == engine.sources["X"] == {}

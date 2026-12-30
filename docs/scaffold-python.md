@@ -2,7 +2,7 @@
 
 A limit order at 100.004 stays at that price in PythonMatchingEngine.
 Tracebook's default 0.01 tick puts it at 100. The
-[110-line binding](../integrations/scaffold_python/engine.py) exposes this
+[133-line binding](../integrations/scaffold_python/engine.py) exposes this
 difference on the first event of `tick-grid`.
 
 The binding covers FIFO limit orders only. IOC, FOK and market instructions
