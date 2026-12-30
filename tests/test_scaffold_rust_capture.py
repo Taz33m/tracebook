@@ -267,6 +267,7 @@ def test_local_build_pins_detect_translation_dependency_and_binary_drift(tmp_pat
     binary = tmp_path / "build/tracebook-adapter"
     binary.parent.mkdir()
     binary.write_bytes(b"executable")
+    binary.chmod(0o700)
     adapter = tmp_path / "adapter"
     (adapter / "src").mkdir(parents=True)
     (adapter / "Cargo.lock").write_bytes(b"locked")
@@ -284,6 +285,7 @@ def test_read_only_receipt_check_rejects_drift_and_relabeling(tmp_path):
     binary = tmp_path / "build/tracebook-adapter"
     binary.parent.mkdir()
     binary.write_bytes(b"never executed")
+    binary.chmod(0o700)
     adapter = tmp_path / "adapter"
     (adapter / "src").mkdir(parents=True)
     (adapter / "src/engine.rs").write_bytes(b"source")
@@ -295,6 +297,12 @@ def test_read_only_receipt_check_rejects_drift_and_relabeling(tmp_path):
     assert verify_receipt(tmp_path, capture.REVISION, capture.SNAPSHOT) == build
     with pytest.raises(ConformanceError, match="compile-inputs"):
         verify_receipt(tmp_path, "wrong-revision", capture.SNAPSHOT)
+    binary.chmod(0o600)
+    with pytest.raises(ConformanceError, match="not executable"):
+        build.verify()
+    with pytest.raises(ConformanceError, match="not executable"):
+        verify_receipt(tmp_path, capture.REVISION, capture.SNAPSHOT)
+    binary.chmod(0o700)
     binary.write_bytes(b"stale")
     with pytest.raises(ConformanceError, match="compile-inputs"):
         verify_receipt(tmp_path, capture.REVISION, capture.SNAPSHOT)
