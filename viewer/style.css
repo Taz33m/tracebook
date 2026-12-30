@@ -409,3 +409,24 @@ footer {
     margin-top: 3px;
     user-select: all;
 }
+
+.fill-nav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 12px;
+    font: var(--mono);
+}
+.fill-nav span {
+    margin-right: auto;
+}
+.fill-nav button {
+    border: 1px solid var(--rule);
+    padding: 5px 8px;
+    font-size: 12px;
+}
+.first-diff .row {
+    border-color: var(--rust);
+    background: #fff0e7;
+}

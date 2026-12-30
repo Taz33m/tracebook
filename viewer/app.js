@@ -194,6 +194,111 @@ function showState(frame, previous) {
     }
 }
 
+function renderFills(chart, frame) {
+    const { reference: r, candidate: c, event: e } = frame;
+    const a = r.trades,
+        b = c?.trades ?? [],
+        n = Math.max(a.length, b.length);
+    const rows = el("div", null, "fills");
+    chart.append(rows);
+    const { ranks, paired, moved } = alignFills(a, b);
+    const linked = paired && n === 2;
+    const pageSize = 24;
+    const first = difference(frame)?.fill;
+    const controls = el("div", null, "fill-nav");
+    const range = el("span");
+    range.setAttribute("aria-live", "polite");
+    const prev = el("button", "←");
+    prev.setAttribute("aria-label", "Previous fills");
+    const next = el("button", "→");
+    next.setAttribute("aria-label", "Next fills");
+    const jump = el("button", "First difference");
+    if (n > pageSize) {
+        controls.append(range, prev, next);
+        if (first !== undefined) controls.append(jump);
+        rows.before(controls);
+    }
+    function renderPage(target) {
+        const start = Math.floor(target / pageSize) * pageSize;
+        const end = Math.min(n, start + pageSize);
+        range.textContent = "Fills " + (start + 1) + "–" + end + " of " + n;
+        prev.disabled = start === 0;
+        next.disabled = end === n;
+        prev.onclick = () => renderPage(start - 1);
+        next.onclick = () => renderPage(end);
+        jump.onclick = () => renderPage(first);
+        rows.replaceChildren();
+        for (let j = start; j < end; j++) {
+            const row = el("div", null, "pair");
+            if (j === first && !linked) row.classList.add("first-diff");
+            const color = (k) => (linked ? (k ? "orange" : "green") : "");
+            row.append(
+                cell(a[j], e, j + 1, color(j)),
+                el(
+                    "span",
+                    paired && n > 2 ? "→ #" + (ranks[j] + 1) : "",
+                    "rank",
+                ),
+                cell(b[j], e, j + 1, color(linked ? ranks.indexOf(j) : j)),
+            );
+            rows.append(row);
+        }
+        // Keep the document in place when the file opens.
+        rows.scrollTop = rows.children[target - start].offsetTop;
+    }
+    if (n) renderPage(first ?? 0);
+    if (paired && n > 2)
+        chart.append(
+            el(
+                "small",
+                "Arrows give the candidate fill number for each reference fill.",
+            ),
+        );
+    if (linked) {
+        const svg = document.createElementNS(
+            "http://www.w3.org/2000/svg",
+            "svg",
+        );
+        svg.setAttribute("viewBox", "0 0 100 100");
+        svg.setAttribute("preserveAspectRatio", "none");
+        svg.setAttribute("aria-hidden", "true");
+        for (const [y, col] of [
+            [23, "#178267"],
+            [77, "#cc5729"],
+        ]) {
+            const end = moved ? 100 - y : y;
+            const p = document.createElementNS(svg.namespaceURI, "path");
+            p.setAttribute(
+                "d",
+                "M0 " + y + " C45 " + y + " 55 " + end + " 100 " + end,
+            );
+            p.setAttribute("stroke", col);
+            p.setAttribute("stroke-width", "2");
+            p.setAttribute("fill", "none");
+            svg.append(p);
+        }
+        rows.append(svg);
+    }
+    if (!n) {
+        const line = el("div", null, "pair");
+        for (const o of [r, c]) {
+            line.append(
+                el(
+                    "div",
+                    o
+                        ? o.outcome.reason
+                            ? "Rejected · " + o.outcome.reason
+                            : "Applied · no fills"
+                        : "No observation",
+                    "row",
+                ),
+            );
+            if (o === r) line.append(el("span"));
+        }
+        rows.append(line);
+    }
+}
+
 function show(i) {
     index = i;
     const f = data.frames[i],
@@ -252,80 +357,7 @@ function show(i) {
         if (o === r) header.append(el("span"));
     }
     chart.append(header);
-    const a = r.trades,
-        b = c?.trades ?? [],
-        n = Math.max(a.length, b.length);
-    const rows = el("div", null, "fills");
-    chart.append(rows);
-    const { ranks, paired, moved } = alignFills(a, b);
-    const linked = paired && n === 2;
-    for (let j = 0; j < Math.min(100, n); j++) {
-        const row = el("div", null, "pair");
-        const color = (k) => (linked ? (k ? "orange" : "green") : "");
-        row.append(
-            cell(a[j], e, j + 1, color(j)),
-            el("span", paired && n > 2 ? "→ #" + (ranks[j] + 1) : "", "rank"),
-            cell(b[j], e, j + 1, color(linked ? ranks.indexOf(j) : j)),
-        );
-        rows.append(row);
-    }
-    if (paired && n > 2)
-        chart.append(
-            el(
-                "small",
-                "Arrows give the candidate fill number for each reference fill.",
-            ),
-        );
-    if (n > 100)
-        chart.append(
-            el(
-                "small",
-                "Showing the first 100 fills per engine. Inspect JSON for the full event.",
-            ),
-        );
-    if (linked) {
-        const svg = document.createElementNS(
-            "http://www.w3.org/2000/svg",
-            "svg",
-        );
-        svg.setAttribute("viewBox", "0 0 100 100");
-        svg.setAttribute("preserveAspectRatio", "none");
-        svg.setAttribute("aria-hidden", "true");
-        for (const [y, col] of [
-            [23, "#178267"],
-            [77, "#cc5729"],
-        ]) {
-            const end = moved ? 100 - y : y;
-            const p = document.createElementNS(svg.namespaceURI, "path");
-            p.setAttribute(
-                "d",
-                "M0 " + y + " C45 " + y + " 55 " + end + " 100 " + end,
-            );
-            p.setAttribute("stroke", col);
-            p.setAttribute("stroke-width", "2");
-            p.setAttribute("fill", "none");
-            svg.append(p);
-        }
-        rows.append(svg);
-    }
-    if (!n) {
-        const line = el("div", null, "pair");
-        for (const o of [r, c]) {
-            line.append(
-                el(
-                    "div",
-                    o
-                        ? o.outcome.reason
-                            ? "Rejected · " + o.outcome.reason
-                            : "Applied · no fills"
-                        : "No observation",
-                    "row",
-                ),
-            );
-            if (o === r) line.append(el("span"));
-        }
-        rows.append(line);
-    }
+    renderFills(chart, f);
     const diff = data.failure;
     const notes = [
         "Buy #146075 takes the first spot at 33532.",
