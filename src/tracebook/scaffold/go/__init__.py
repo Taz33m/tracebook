@@ -5,6 +5,8 @@ from importlib.resources import files
 _RESOURCES = (
     "README.md",
     "go.mod",
+    "command.go",
+    "command_test.go",
     "config.go",
     "config_test.go",
     "decode.go",
