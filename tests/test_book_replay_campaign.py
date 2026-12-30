@@ -301,3 +301,33 @@ def test_replay_and_generation_ignore_decimal_precision_exponents_and_traps():
             SimulatedFill("10", "99999.99999"),
         )
         assert not any(context.flags.values())
+
+
+@pytest.mark.parametrize(
+    "seed,count,digest",
+    [
+        (0, 200, "bb22afb0145ddac649abb3d7b88196aea62f063418b1750880169ed3fa6cae84"),
+        (2**64 - 1, 200, "4006564d25577ee9c49a31b9ea95efca56d1d075f43a1f124f7c4daf89b32da9"),
+        (20260831, 1000, "34e1acabefed30d850a1fe1bad0d22ab7b11bd16189d62799e6b41637220940e"),
+    ],
+)
+def test_incremental_generation_matches_v1_reference_snapshot_stream(seed, count, digest):
+    assert trace_sha256(generate_book_replay_trace(seed, count)) == digest
+
+
+def test_generated_sampling_population_matches_reference_after_each_event():
+    from tracebook.book_replay import BookReplayConfig
+    from tracebook.book_replay.campaign import _track_order
+
+    reference = ReferenceBookReplayAdapter(BookReplayConfig())
+    active = []
+    for index, event in enumerate(generate_book_replay_trace(0, 150), 1):
+        reference.apply(event, index)
+        _track_order(active, event)
+        expected = sorted(
+            (book.symbol, order.order_id, side, order.price, order.quantity)
+            for book in reference.snapshot().books
+            for side, orders in (("BUY", book.bids), ("SELL", book.asks))
+            for order in orders
+        )
+        assert [(o.symbol, o.order_id, o.side, o.price, o.quantity) for o in active] == expected
