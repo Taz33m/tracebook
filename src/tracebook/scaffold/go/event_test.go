@@ -43,3 +43,16 @@ func TestSupportMalformedEvents(t *testing.T) {
 		}
 	}
 }
+
+func TestSupportSymbolEscapes(t *testing.T) {
+	for _, bad := range []string{`\ud800`, `\uDe00`, `\ud800\u0061`, `\udc00\ud800`} {
+		raw := `{"op":"clear","symbol":"` + bad + `"}`
+		if _, err := parseEvent([]byte(raw)); err == nil {
+			t.Errorf("accepted ambiguous symbol %s", raw)
+		}
+	}
+	raw := `{"op":"clear","symbol":"\ufffd\\ud800\ud83d\ude00"}`
+	if e, err := parseEvent([]byte(raw)); err != nil || e.Symbol != "\ufffd\\ud800😀" {
+		t.Fatal(e, err)
+	}
+}
