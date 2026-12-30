@@ -8,13 +8,24 @@ from pathlib import Path
 
 from ..recording._files import expected_events
 from ..recording._source import INPUT_FORMATS
-from . import cpp, go, rust, python
+from . import cpp, go, java, rust, python
 from .checks import cases, fixtures
 from .recording import annotate, recording_files
 from .project import combine, publish
 
-RENDERERS = {"cpp": cpp.render, "go": go.render, "rust": rust.render, "python": python.render}
+RENDERERS = {
+    "java": java.render,
+    "cpp": cpp.render,
+    "go": go.render,
+    "rust": rust.render,
+    "python": python.render,
+}
 COMMANDS = {
+    "java": (
+        "python -m pip install -r requirements.txt\npython build.py",
+        "python adapter.py",
+        "Engine.java",
+    ),
     "cpp": (
         "python -m pip install -r requirements.txt\npython build.py",
         "python adapter.py",
