@@ -135,6 +135,9 @@ def _build_parser() -> argparse.ArgumentParser:
     register_compare(comparison)
     _add_candidate_arguments(comparison)
     _add_config_arguments(comparison)
+    comparison.set_defaults(
+        algorithm=None, tick_size=None, self_trade_policy=None, quantity_decimal_places=None
+    )
 
     suite = commands.add_parser("suite", help="Run every case in a suite directory.")
     suite.add_argument("suite")
@@ -489,7 +492,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 replay_path.write_text(render_replay(single_report, steps), encoding="utf-8")
             return exit_code_for_artifact(payload)
         if args.command == "compare":
-            return run_compare(args, _candidate_factory(args), _config(args))
+            return run_compare(args, _candidate_factory(args))
         if args.command == "suite":
             suite_path = Path(args.suite)
             suite_manifest = suite_path / "manifest.json" if suite_path.is_dir() else suite_path

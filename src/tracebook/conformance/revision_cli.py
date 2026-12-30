@@ -9,6 +9,15 @@ import sys
 from pathlib import Path
 
 from ..events import load_market_events
+from .campaign import (
+    CAMPAIGN_GENERATOR_VERSION,
+    _trace_seed,
+    _validated_campaign_parameters,
+    campaign_profile_names,
+    generate_campaign_trace,
+    get_campaign_profile,
+)
+from .suite import load_conformance_suite
 from .external import ExternalProcessAdapterFactory
 from .model import ConformanceConfig, ConformanceError
 from .protocol import AdapterFactory
@@ -16,7 +25,18 @@ from .revisions import RevisionCase, compare_revisions
 
 
 def register_compare(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("traces", type=Path, nargs="+", help="Trace files with distinct names.")
+    parser.add_argument(
+        "--suite", type=Path, help="Use every pinned case and its own configuration."
+    )
+    parser.add_argument(
+        "--profile",
+        choices=campaign_profile_names(),
+        help="Generate identical seeded campaign inputs for both builds.",
+    )
+    parser.add_argument("--seed", type=int)
+    parser.add_argument("--count", type=int, help="Number of generated traces.")
+    parser.add_argument("--events-per-trace", type=int)
+    parser.add_argument("traces", type=Path, nargs="*", help="Trace files with distinct names.")
     parser.add_argument(
         "--baseline-cmd", required=True, help="Baseline adapter command and arguments."
     )
@@ -30,16 +50,59 @@ def register_compare(parser: argparse.ArgumentParser) -> None:
     )
 
 
-def run_compare(
-    args: argparse.Namespace, candidate: AdapterFactory, config: ConformanceConfig
-) -> int:
+def workload_from_args(args: argparse.Namespace) -> tuple[list[RevisionCase], dict]:
+    if sum(map(bool, (args.traces, args.suite, args.profile))) != 1:
+        raise ConformanceError("choose exactly one input: trace files, --suite or --profile")
+    matching = {
+        "matching_algorithm": args.algorithm,
+        "self_trade_policy": args.self_trade_policy,
+        "tick_size": args.tick_size,
+        "quantity_decimal_places": args.quantity_decimal_places,
+    }
+    overrides = {k: v for k, v in matching.items() if v is not None}
+    if overrides and not args.traces:
+        raise ConformanceError("matching options apply only to trace files")
+    generation = (args.seed, args.count, args.events_per_trace)
+    if args.profile:
+        if None in generation:
+            raise ConformanceError("--profile requires --seed, --count and --events-per-trace")
+        seed, count, size, _ = _validated_campaign_parameters(*generation, 1)
+        profile = get_campaign_profile(args.profile)
+        cases = [
+            RevisionCase(
+                f"campaign:{profile.name}:{i}",
+                generate_campaign_trace(profile, _trace_seed(seed, i), size),
+                profile.config,
+            )
+            for i in range(1, count + 1)
+        ]
+        return cases, dict(
+            kind="campaign",
+            profile=profile.name,
+            seed=seed,
+            count=count,
+            events_per_trace=size,
+            generator_version=CAMPAIGN_GENERATOR_VERSION,
+        )
+    if any(x is not None for x in generation):
+        raise ConformanceError("generation options require --profile")
+    if args.suite:
+        suite = load_conformance_suite(args.suite)
+        return [RevisionCase(c.name, tuple(c.load_events()), c.config) for c in suite.cases], dict(
+            kind="suite", suite_id=suite.suite_id, suite_hash=suite.suite_hash
+        )
+    config = ConformanceConfig.from_dict(overrides)
+    return [RevisionCase(p.name, tuple(load_market_events(p)), config) for p in args.traces], dict(
+        kind="files"
+    )
+
+
+def run_compare(args: argparse.Namespace, candidate: AdapterFactory) -> int:
     command = shlex.split(args.baseline_cmd)
     if not command:
         raise ConformanceError("--baseline-cmd requires a command")
     baseline = ExternalProcessAdapterFactory(command, timeout_seconds=args.timeout)
-    workload = [
-        RevisionCase(path.name, tuple(load_market_events(path)), config) for path in args.traces
-    ]
+    workload, source = workload_from_args(args)
     report = compare_revisions(
         workload,
         baseline,
@@ -50,6 +113,7 @@ def run_compare(
         candidate_version=args.candidate_version,
     )
     data = report.to_dict()
+    data["source"] = source
     print(json.dumps(data, sort_keys=True, indent=2, allow_nan=False))
     print(
         " · ".join(f"{n} {key.replace('_', ' ')}" for key, n in data["counts"].items() if n),
