@@ -37,9 +37,11 @@
                         /></svg
                     >Tracebook</strong
                 >
-                <a href="https://github.com/Taz33m/tracebook">GitHub ↗</a
+                <a href="https://github.com/Taz33m/tracebook">GitHub ↗</a>
+                <span id="hint">Open one file or compare two</span
                 ><button
                     id="open"
+                    aria-describedby="hint"
                     title="Choose one replay or compare two JSON files, up to 5 MB each"
                 >
                     Open replay ↑</button
@@ -53,9 +55,16 @@
             </p>
             <div class="bar">
                 <span id="case"></span>
-                <div id="modes">
+                <div id="modes" role="group" aria-label="Issue 88 examples">
                     <button id="affected" disabled>Affected</button
                     ><button id="fixed" disabled>Fixed</button>
+                    <button
+                        id="example-pair"
+                        disabled
+                        aria-label="Compare examples"
+                    >
+                        Compare
+                    </button>
                 </div>
             </div>
             <h1 id="title">Matching engine replay</h1>

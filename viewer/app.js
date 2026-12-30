@@ -91,7 +91,7 @@ $("swap").onclick = () => {
 };
 function openOnly(side) {
     ++selection;
-    const { run, name } = comparison.files[side];
+    const { run, name, example } = comparison.files[side];
     // Use the nearest captured event when the other file has a longer tail.
     const current = timeline[index]?.reference.index;
     const target = run.frames.length
@@ -103,8 +103,8 @@ function openOnly(side) {
               ),
           )
         : -1;
-    load(run, null, name, null, target);
-    $("add").focus({ preventScroll: true });
+    load(run, example ?? null, name, null, target);
+    $(example || "add").focus({ preventScroll: true });
 }
 $("only-a").onclick = () => openOnly(0);
 $("only-b").onclick = () => openOnly(1);
@@ -139,7 +139,7 @@ function showMetadata(run, pair) {
 
 function displayRuns(pair) {
     $("runs").replaceChildren();
-    for (const [side, { run, name }] of pair.files.entries()) {
+    for (const [side, { run, name, example }] of pair.files.entries()) {
         const { failure, engine } = run;
         const card = el("div", null, "run");
         const heading = el("div", null, "run-heading");
@@ -159,7 +159,12 @@ function displayRuns(pair) {
         );
         const id = engine.revision || engine.version;
         const version = /^[a-f0-9]{40,64}$/i.test(id) ? id.slice(0, 10) : id;
-        const engineLabel = el("div", engine.name + " · " + version);
+        const engineLabel = el(
+            "div",
+            example
+                ? "orderbook-rs · " + version.split("@")[0]
+                : engine.name + " · " + version,
+        );
         engineLabel.title = engine.name + " · " + id;
         card.append(
             heading,
@@ -186,7 +191,17 @@ function displayRuns(pair) {
                     ? [observed.reference, observed.candidate]
                     : null);
             const diagnosis = el("div", null, "diagnosis");
-            diagnosis.append(el("code", failure.path));
+            diagnosis.append(
+                el(
+                    "code",
+                    example && observed?.fill !== undefined
+                        ? "Fill " +
+                              (observed.fill + 1) +
+                              " · " +
+                              observed.key.replaceAll("_", " ")
+                        : failure.path,
+                ),
+            );
             if (values)
                 diagnosis.append(
                     el(
@@ -224,6 +239,9 @@ function load(d, key, filename, pair = null, target) {
     mode = key;
     $("error").textContent = "";
     $("case").textContent = key ? "Orderbook-rs / #88" : "Local replay";
+    const examplePair = Boolean(pair?.files[0].example);
+    $("example-pair").setAttribute("aria-pressed", String(examplePair));
+    $("modes").classList.toggle("external", !examplePair && !key);
     for (const k of ["fixed", "affected"])
         $(k).setAttribute("aria-pressed", String(key === k));
     $("title").textContent = key
@@ -264,7 +282,9 @@ function load(d, key, filename, pair = null, target) {
           " →"
         : "Last event · " + d.compared + " →";
     if (pair) {
-        $("case").textContent = "Local comparison";
+        $("case").textContent = examplePair
+            ? "Orderbook-rs / #88"
+            : "Local comparison";
         $("both").setAttribute("aria-pressed", String(pair.pane === 2));
         $("title").textContent = pair.first
             ? "Builds differ at event " + pair.first.reference.index
@@ -290,7 +310,7 @@ function load(d, key, filename, pair = null, target) {
             pair.files[0].name +
             " / B · " +
             pair.files[1].name +
-            " · No upload";
+            (examplePair ? " · Flash regression" : " · No upload");
     }
     $("events").replaceChildren();
     timeline.forEach(({ event: e, reference: r }, i) => {
@@ -526,9 +546,11 @@ function renderFills(chart, frame) {
         chart.append(
             el(
                 "small",
-                moved
-                    ? "Arrows show original candidate ranks. Align matching fills to compare each execution side by side."
-                    : "Arrows give the candidate fill number for each reference fill.",
+                comparison?.pane === 2
+                    ? "Arrows show the original fill number in build B for each build A fill."
+                    : moved
+                      ? "Arrows show original candidate ranks. Align matching fills to compare each execution side by side."
+                      : "Arrows give the candidate fill number for each reference fill.",
             ),
         );
     if (linked) {
@@ -886,15 +908,27 @@ document.addEventListener("drop", (e) => {
     $("drop").hidden = true;
     openFile(e.dataTransfer.files);
 });
+const examples = [];
 for (const key of ["affected", "fixed"]) {
     try {
         const response = await fetch(key + ".json");
         if (!response.ok) throw new Error();
         const d = await response.json();
         validate(d);
+        examples.push({
+            run: d,
+            name: key === "affected" ? "Affected" : "Fixed",
+            example: key,
+        });
         $(key).onclick = () => {
             ++selection;
-            load(d, key);
+            load(
+                d,
+                key,
+                undefined,
+                null,
+                comparison?.files[0].example ? index : undefined,
+            );
         };
         $(key).disabled = false;
         if (!data && !selection) load(d, key);
@@ -904,4 +938,16 @@ for (const key of ["affected", "fixed"]) {
             $("error").textContent =
                 "Example unavailable. Open a local replay or reload.";
     }
+}
+
+if (examples.length === 2) {
+    $("example-pair").disabled = false;
+    $("example-pair").onclick = () => {
+        ++selection;
+        try {
+            openPair(examples);
+        } catch (error) {
+            $("error").textContent = error.message;
+        }
+    };
 }

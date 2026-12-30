@@ -645,3 +645,67 @@ footer {
         margin-bottom: 12px;
     }
 }
+#hint {
+    font: var(--mono);
+    color: var(--muted);
+    margin-right: -12px;
+}
+@media (max-width: 800px) {
+    #hint {
+        display: none;
+    }
+    .bar {
+        gap: 6px;
+        flex-wrap: wrap;
+    }
+    #modes {
+        margin-left: auto;
+    }
+    #modes button {
+        padding: 8px;
+        font-size: 12px;
+    }
+}
+
+#modes.external::before {
+    content: "Example";
+    align-self: center;
+    color: var(--muted);
+    font: var(--mono);
+    margin: 0 8px;
+}
+#events b {
+    max-width: 32%;
+    flex-shrink: 0;
+}
+button[aria-pressed="true"]:hover {
+    background: #353732;
+    color: white;
+}
+@media (max-width: 800px) {
+    #modes.external::before {
+        margin: 0 4px;
+        font-size: 11px;
+    }
+    #modes.external button {
+        padding: 8px 5px;
+    }
+    #events button:has(.coverage) {
+        display: grid;
+        grid-template-columns: minmax(24px, auto) minmax(0, 1fr);
+        gap: 3px 5px;
+        padding: 10px;
+    }
+    #events button:has(.coverage) b {
+        max-width: 40px;
+        align-self: end;
+    }
+    #events button:has(.coverage) > span:first-of-type {
+        grid-area: 1 / 2 / 3 / 3;
+    }
+    .coverage {
+        margin: 0;
+        align-self: start;
+        font-size: 10px;
+    }
+}
