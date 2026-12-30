@@ -4,7 +4,9 @@ from tracebook.conformance.cli import main
 from tracebook.scaffold.checks import fixtures
 
 
-@pytest.mark.parametrize("language,path", [("go", "engine.go"), ("rust", "src/engine.rs")])
+@pytest.mark.parametrize(
+    "language,path", [("cpp", "engine.hpp"), ("go", "engine.go"), ("rust", "src/engine.rs")]
+)
 def test_generate_real_project_and_reject_regeneration(language, path, tmp_path, capsys):
     target = tmp_path / f"my {language} engine"
     args = ["scaffold", language, str(target)]
