@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -251,40 +252,20 @@ def coral_root():
 
 @pytest.fixture(scope="module")
 def coralme(tmp_path_factory, coral_root):
-    from integrations.scaffold_java.coral import ENGINE, PINS
-    from tracebook.scaffold.checks import fixtures
+    from integrations.scaffold_java import trial
 
-    root = project(tmp_path_factory.mktemp("Java engine"))
-    (root / "Engine.java").write_bytes(
-        (ROOT / "integrations/scaffold_java/Engine.java").read_bytes()
-    )
-    for name, data in fixtures().items():
-        path = root / name
-        path.parent.mkdir(exist_ok=True)
-        path.write_bytes(data)
-    arguments = [arg for pin in PINS[1:] for arg in ("--sources", pin.verify(coral_root))]
-    build(
-        root,
-        *arguments,
-        "--pin-sources",
-        ENGINE.verify(coral_root),
-        "com.coralblocks.coralme.OrderBook",
-        ENGINE.revision,
-        ENGINE.snapshot,
-    )
-    for pin in PINS:
-        pin.verify(coral_root)
-    return root
+    run = tmp_path_factory.mktemp("Java engine")
+    shutil.copytree(trial.ENGINE.verify(coral_root), run / "candidate")
+    return trial.compile_adapter(run, coral_root)
 
 
 def test_pinned_coralme_passes_native_and_process_checks(coralme):
-    from tracebook.conformance import ExternalProcessAdapterFactory
+    from integrations.scaffold_java import trial
     from tracebook.scaffold.doctor import diagnose
 
     checked = local_checks(coralme)
     assert checked.returncode == 0, checked.stderr
-    factory = ExternalProcessAdapterFactory([sys.executable, str(coralme / "adapter.py")])
-    report = diagnose(coralme, factory)
+    report = diagnose(coralme, trial.factory(coralme))
     assert report["engine"]["name"] == "CoralME (starter)"
     assert report["engine"]["version"] == "1.11.7"
     from integrations.scaffold_java.coral import ENGINE
@@ -386,3 +367,34 @@ def test_existing_library_jars_work_in_both_runners_and_cannot_drift(tmp_path):
     lib.write_bytes(b"other version")
     (error,) = session(root, HELLO)
     assert "inputs changed" in error["message"]
+
+
+def test_java_host_rejects_wrong_build_identity(coralme):
+    from dataclasses import replace
+
+    from integrations.scaffold_java import trial
+    from tracebook.conformance import (
+        AdapterProtocolError,
+        ConformanceConfig,
+        ExternalProcessAdapter,
+    )
+
+    for field in ("name", "revision", "snapshot_id"):
+        wrong = replace(trial.IDENTITY, **{field: "stale"})
+        with pytest.raises(AdapterProtocolError, match=f"candidate {field} does not match"):
+            ExternalProcessAdapter(
+                [sys.executable, "-B", "adapter.py"],
+                ConformanceConfig(),
+                cwd=coralme,
+                expected_identity=wrong,
+            )
+
+
+def test_retained_library_sources_are_also_checked(coralme, tmp_path):
+    from integrations.scaffold_java import trial
+
+    workspace = shutil.copytree(coralme.parent, tmp_path / "retained")
+    trial.check_sources(workspace)
+    (workspace / "build/coralds/changed").touch()
+    with pytest.raises(ValueError, match="captured coralds source changed"):
+        trial.check_sources(workspace)
