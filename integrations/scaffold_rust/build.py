@@ -85,6 +85,8 @@ class Build:
 
     def verify(self) -> None:
         run = self.binary.parents[1]
+        if not os.access(self.binary, os.X_OK):
+            raise ConformanceError(f"{run.name} retained binary is not executable")
         if self.binary.is_symlink() or file_digest(self.binary) != self.binary_digest:
             raise ConformanceError(f"{run.name} binary changed after compilation")
         if candidate_snapshot_id(run / "adapter") != self.adapter_snapshot:
@@ -115,6 +117,7 @@ def verify_receipt(run: Path, revision: str, snapshot: str) -> Build:
         or receipt.read_bytes() != build.receipt(revision, snapshot)
     ):
         raise ConformanceError(f"{run.name} build no longer matches its compile-inputs.json")
+    build.verify()
     return build
 
 
