@@ -10,8 +10,10 @@ from ..recording import propose_mapping
 from ..recording.cli import MAX_MAPPING
 
 
-def recording_files(source: Path | BinaryIO, operation_field: str | None) -> dict[str, bytes]:
-    draft = propose_mapping(source, operation_field=operation_field)
+def recording_files(
+    source: Path | BinaryIO, operation_field: str | None, input_format: str
+) -> dict[str, bytes]:
+    draft = propose_mapping(source, operation_field=operation_field, input_format=input_format)
     if draft["operation_field"] is None:
         raise ValueError("no unique operation selector, inspect first or set --operation-field")
     encoded = (json.dumps(draft, indent=2, ensure_ascii=True) + "\n").encode()
@@ -20,7 +22,9 @@ def recording_files(source: Path | BinaryIO, operation_field: str | None) -> dic
     return {"mapping.json": encoded}
 
 
-def annotate(language: str, filename: str, files: dict[str, bytes]) -> dict[str, bytes]:
+def annotate(
+    language: str, filename: str, files: dict[str, bytes], input_format: str
+) -> dict[str, bytes]:
     """Only constant hook names and integer indexes enter source or Markdown."""
     draft = json.loads(files["mapping.json"])
     groups: dict[str, list[int]] = {}
@@ -72,6 +76,10 @@ tracebook record translate /path/to/commands.jsonl --mapping mapping.json --outp
 Run `native.jsonl` in place of the example trace after binding the engine.
 """
     )
+    if input_format == "csv":
+        guide = guide.replace(
+            "commands.jsonl --mapping", "commands.csv --input-format csv --mapping"
+        )
     return {
         **files,
         filename: code.encode(),
