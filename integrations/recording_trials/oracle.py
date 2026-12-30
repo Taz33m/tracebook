@@ -7,6 +7,7 @@ from typing import Any, Iterator
 
 from tracebook.events import MarketEvent
 
+from .evidence import Fill
 from .sessions import Session
 
 MIDNIGHT = datetime(2019, 5, 23)
@@ -64,10 +65,26 @@ class NativeRun:
         self.book = book_type(ticker=session.ticker, resilience=0)
         self.dispatch = Dispatch(self.book)
         self.gateway.ob = self.dispatch
+        self.fills: list[Fill] = []
+
+    def _record_fills(self, index: int) -> None:
+        trades = self.book.trades
+        for pos in range(len(self.fills), self.book.ntrds):
+            active = int(trades["agg_ord"][pos])
+            passive = int(trades["pas_ord"][pos])
+            buyer, seller = (active, passive) if trades["buy_init"][pos] else (passive, active)
+            self.fills.append(
+                Fill(index, buyer, seller, float(trades["price"][pos]), float(trades["vol"][pos]))
+            )
+
+    @property
+    def open_orders(self) -> int:
+        return sum(bool(order.active) for order in self.book._orders.values())
 
     def events(self) -> Iterator[MarketEvent]:
-        for row in self.gateway.hist_orders:
+        for index, row in enumerate(self.gateway.hist_orders, 1):
             self.gateway._send_to_orderbook(row, is_mine=False)
+            self._record_fills(index)
             # pandas supplies exact nanoseconds. The recording parser uses a
             # separate integer calendar conversion for these same timestamps.
             elapsed = (self.gateway.ob_time - MIDNIGHT).value
