@@ -157,3 +157,12 @@ def test_strict_quote_guard_matches_standard_writer_on_nested_boundary_cases(quo
         assert line == expected_line
         assert tuple(values) == expected
         expected_line += 1 + sum(value.count("\n") for value in expected)
+
+
+@pytest.mark.parametrize("label", ["action;side", "action|side"])
+def test_single_column_punctuation_can_be_quoted_or_selected_explicitly(label):
+    from tracebook.recording._csv import table
+
+    for header, required in [(f'"{label}"', ()), (label, (label,))]:
+        source = BytesIO((header + "\nCANCEL").encode())
+        assert list(table(source, required)) == [(2, {label: "CANCEL"})]

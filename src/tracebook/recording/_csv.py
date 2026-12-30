@@ -21,6 +21,7 @@ class _Lines:
 
     def begin_record(self) -> None:
         self.size = 0
+        self.quoted_first = False
         self.columns = 1
         self.quoted = False
 
@@ -45,6 +46,8 @@ class _Lines:
 
     def __next__(self) -> str:
         self.line, data = next(self.lines)
+        if self.size == 0:
+            self.quoted_first = data.startswith(b'"')
         self.size += len(data)
         if self.size > MAX_LINE:
             raise RecordingError(f"line {self.line}: CSV record exceeds {MAX_LINE} bytes")
@@ -59,6 +62,11 @@ class _Lines:
 
 
 def rows(stream: BinaryIO) -> Iterator[tuple[int, list[str]]]:
+    for line, values, _ in _records(stream):
+        yield line, values
+
+
+def _records(stream: BinaryIO) -> Iterator[tuple[int, list[str], bool]]:
     """Yield nonempty CSV records with the starting physical line number."""
     lines = _Lines(stream)
     reader = csv.reader(lines, strict=True)
@@ -72,11 +80,15 @@ def rows(stream: BinaryIO) -> Iterator[tuple[int, list[str]]]:
         except csv.Error as exc:
             raise RecordingError(f"line {start}: invalid CSV: {exc}") from None
         if row:
-            yield start, row
+            yield start, row, lines.quoted_first
 
 
-def _header(names: list[str], number: int) -> None:
-    if len(names) == 1 and any(delimiter in names[0] for delimiter in (";", "\t", "|")):
+def _header(names: list[str], number: int, explicit: bool) -> None:
+    if (
+        not explicit
+        and len(names) == 1
+        and any(delimiter in names[0] for delimiter in (";", "\t", "|"))
+    ):
         raise RecordingError(
             f"line {number}: expected comma-delimited CSV; export the table with commas"
         )
@@ -100,19 +112,20 @@ def _header(names: list[str], number: int) -> None:
 def table(
     stream: BinaryIO, required_columns: Iterable[str] = ()
 ) -> Iterator[tuple[int, dict[str, str | CSVCell]]]:
-    reader = rows(stream)
+    reader = _records(stream)
     header = next(reader, None)
     if header is None:
         raise RecordingError("expected a CSV header")
-    number, names = header
-    _header(names, number)
+    number, names, quoted = header
+    required_columns = tuple(required_columns)
+    _header(names, number, quoted or names[0] in required_columns)
     for column in required_columns:
         if column not in names:
             raise RecordingError(
                 f"line {number}: CSV header missing mapped column {pointer(column)}"
             )
     seen = False
-    for number, row in reader:
+    for number, row, _ in reader:
         if len(row) != len(names):
             raise RecordingError(
                 f"line {number}: expected {len(names)} CSV columns, found {len(row)}"

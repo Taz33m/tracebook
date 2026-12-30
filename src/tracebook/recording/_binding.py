@@ -35,7 +35,7 @@ def _decimal(value: Any) -> Decimal:
     if isinstance(value, str):
         if len(value) > 128 or not _DECIMAL.fullmatch(value):
             raise RecordingError(
-                "expected a decimal number with a dot and no grouping, currency, or whitespace"
+                "expected a decimal number with no grouping, currency, or whitespace"
             )
     elif type(value) not in (int, Decimal):
         raise RecordingError("expected a decimal number")
