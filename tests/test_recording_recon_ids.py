@@ -59,3 +59,37 @@ def test_no_invented_ids_namespace_substitution_or_numeric_fallback(fields, nati
     with pytest.raises(RecordingError, match=rf"\$\[0\]\.{failed}:") as exc:
         parse_json(_book(*native), _spec(*fields))
     assert "private" not in str(exc.value)
+
+
+def _anonymous(**options):
+    tables = {"owner": IdentifierTable()}
+    tables["owner"].number("-1")
+    return _projection(_Numbering(2, tables), Projection(fields={"owner": "desk"}), **options)
+
+
+def test_missing_json_member_is_an_explicit_choice_and_never_a_present_value():
+    rows = [dict(symbol="X", side="buy", quantity=1, price=5, order_id=i) for i in (1, 2)]
+    rows[0]["desk"] = "-1"
+    spec = _anonymous(anonymous_missing_owner=True)
+    with pytest.raises(RecordingError, match="--anonymous-missing-owner"):
+        parse_json(json.dumps(rows), _anonymous())
+    [queue] = parse_json(json.dumps(rows), spec).levels.values()
+    assert [r.owner for r in queue] == ["1", "-1"]
+    for invalid in (None, "", -1, " ", "unknown"):
+        rows[1]["desk"] = invalid
+        with pytest.raises(RecordingError, match="owner"):
+            parse_json(json.dumps(rows), spec)
+    del rows[1]["desk"]
+    rows[1]["owner"] = "-1"
+    with pytest.raises(RecordingError, match="mapped owner missing"):
+        parse_json(json.dumps(rows), spec)
+
+
+def test_explicitly_anonymous_csv_cells_keep_text_minus_one_as_a_named_participant():
+    from tracebook.snapshots.read import parse_csv
+
+    text = "symbol,side,price,quantity,order_id,desk\nX,bid,5,1,1,\nX,bid,5,1,2,-1\n"
+    with pytest.raises(RecordingError, match="--anonymous-missing-owner"):
+        parse_csv(text, _anonymous(csv=True))
+    [queue] = parse_csv(text, _anonymous(csv=True, anonymous_missing_owner=True)).levels.values()
+    assert [r.owner for r in queue] == ["-1", "1"]
