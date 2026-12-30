@@ -1,0 +1,134 @@
+"""Keep Python responsible for Tracebook framing, canonicalization and hashing."""
+
+from pathlib import Path
+
+from tracebook.conformance.model import BookSnapshot, EngineMetadata
+from tracebook.conformance.protocol import serve_stdio
+from tracebook.scaffold.runtime import Binding, applied, rejected
+
+
+def long(value, field):
+    if not -(2**63) <= value < 2**63:
+        raise RuntimeError(f"{field} exceeds the signed Java long range")
+    return value
+
+
+def start():
+    archive = Path(__file__).resolve().with_name("adapter.jar")
+    if not archive.is_file():
+        raise RuntimeError("missing adapter.jar, run python build.py")
+    try:
+        import jpype
+    except ImportError as error:
+        raise RuntimeError("run python -m pip install -r requirements.txt") from error
+    if not jpype.isJVMStarted():
+        jpype.startJVM(classpath=[str(archive)], convertStrings=True)
+        system = jpype.JClass("java.lang.System")
+        system.setOut(system.err)  # Keep engine logging off the protocol stream.
+    return jpype
+
+
+class Adapter(Binding):
+    def __init__(self, config):
+        super().__init__(config)
+        if config.matching_algorithm != "fifo" or config.self_trade_policy.name != "NONE":
+            raise RuntimeError("fifo-limit-v1 requires FIFO and self_trade_policy=NONE")
+        self.jvm = start()
+        self.types = self.jvm.JClass("starter.Book")
+        self.engine = self.jvm.JClass("starter.Engine")
+        self.grid = self.jvm.JClass("starter.Grid")(str(config.tick_size), self.engine.LOT_PLACES)
+        self.metadata = EngineMetadata(self.engine.NAME, self.engine.VERSION, "Java")
+        self.native = {}
+
+    def apply(self, event, index):
+        try:
+            timestamp = event.timestamp_ns
+            if timestamp is not None:
+                timestamp = self.jvm.JLong(long(timestamp, "timestamp_ns"))
+            self.at = self.types.At(long(index, "index"), timestamp)
+            if event.op != "clear":
+                long(event.order_id, "order_id")
+            fresh = event.symbol not in self.native
+            if fresh:
+                self.native[event.symbol] = self.engine(event.symbol)
+            self.book = self.native[event.symbol]
+            self.lookup = fresh and event.op in {"cancel", "reduce", "replace"}
+            return super().apply(event, index)
+        except Exception as error:
+            raise RuntimeError(f"event {index} {event.op} {event.symbol!r}: {error}") from error
+
+    def result(self, symbol, reply):
+        if reply is None:
+            raise RuntimeError("Engine.java must return a Reply")
+        # A missing-order lookup leaves no canonical book. Inspect the
+        # actual native state so a rejected mutation stays observable.
+        if self.lookup and self.book.snapshot().isEmpty():
+            self.native.pop(symbol).close()
+        if reply.rejection() is not None:
+            return rejected(reply.rejection().name())
+        return applied(
+            *(
+                self.fill(
+                    symbol,
+                    int(fill.buyId()),
+                    int(fill.sellId()),
+                    self.grid.price(fill.ticks()),
+                    self.grid.quantity(fill.lots()),
+                )
+                for fill in reply.fills()
+            )
+        )
+
+    def submit(self, event):
+        if event.order_type.name != "LIMIT":
+            raise RuntimeError(f"unsupported order type {event.order_type.name}")
+        order = self.types.Limit(
+            event.order_id,
+            self.types.Side.valueOf(event.side.name),
+            self.grid.ticks(event.price),
+            self.grid.lots(str(event.quantity)),
+            long(event.owner, "owner"),
+        )
+        return self.result(event.symbol, self.book.submit(order, self.at))
+
+    def cancel(self, event):
+        return self.result(event.symbol, self.book.cancel(event.order_id, self.at))
+
+    def reduce(self, event):
+        by = self.grid.lots(str(event.quantity))
+        return self.result(event.symbol, self.book.reduce(event.order_id, by, self.at))
+
+    def replace(self, event):
+        change = self.types.Change(
+            event.order_id,
+            None if event.price is None else self.grid.ticks(event.price),
+            None if event.quantity is None else self.grid.lots(str(event.quantity)),
+        )
+        return self.result(event.symbol, self.book.replace(change, self.at))
+
+    def clear(self, event):
+        return self.result(event.symbol, self.book.clear(self.at))
+
+    def books(self):
+        for symbol, book in self.native.items():
+            bids, asks = [], []
+            for order in book.snapshot():
+                queue = bids if order.side() == self.types.Side.BUY else asks
+                queue.append(
+                    self.resting(
+                        int(order.id()),
+                        int(order.owner()),
+                        self.grid.price(order.ticks()),
+                        self.grid.quantity(order.lots()),
+                    )
+                )
+            yield BookSnapshot(symbol, tuple(bids), tuple(asks))
+
+    def close(self):
+        for book in self.native.values():
+            book.close()
+        self.native.clear()
+
+
+if __name__ == "__main__":
+    raise SystemExit(serve_stdio(Adapter))
