@@ -29,3 +29,39 @@ def test_report_never_overwrites_the_input_or_competes_for_stdout(tmp_path, caps
         assert main(["diff", str(path), str(path), "--html", name]) == 2
         assert not capsys.readouterr().out
         assert path.read_text() == content
+
+
+def test_report_preserves_the_measured_go_difference_and_rejects_late_truncation(tmp_path, capsys):
+    from pathlib import Path
+
+    root = Path(__file__).parents[1] / "examples/snapshots"
+    trace = root / "series/pro-rata.jsonl"
+    actual = root / "series/fine.jsonl"
+    expected = tmp_path / "reference.jsonl"
+    assert main(["snapshot", str(trace), "--algorithm", "pro_rata", "--emit", "frames"]) == 0
+    expected.write_text(capsys.readouterr().out)
+    result = tmp_path / "difference.html"
+    args = [
+        "diff",
+        "--frames",
+        str(expected),
+        str(actual),
+        "--html",
+        str(result),
+        "--actual-map",
+        str(root / "go/checkpoint-map.json"),
+        "--expect-last",
+    ]
+    assert main([*args, "5"]) == 2
+    assert not result.exists() and not capsys.readouterr().out
+    assert main([*args, "4"]) == 1
+    page = result.read_text()
+    for observation in (
+        "First difference at event 3",
+        "Event 4</strong>Final match",
+        "remaining_qty",
+        "0.666666666667",
+        "-0.000000666667",
+        "+0.000000666667",
+    ):
+        assert observation in page
