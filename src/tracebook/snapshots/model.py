@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Iterable
 
-from .numbers import units
+from .numbers import UNIT, scaled_units
 
 Key = tuple[str, str, int]
 
@@ -29,18 +29,26 @@ class Row:
 
 
 def row(
-    symbol: object, side: object, price: object, quantity: object, location: str, **details: object
+    symbol: object,
+    side: object,
+    price: object,
+    quantity: object,
+    location: str,
+    *,
+    price_unit: int = UNIT,
+    quantity_unit: int = UNIT,
+    **details: object,
 ) -> Row:
     name = label(symbol, f"{location}.symbol")
     direction = {"buy": "bid", "sell": "ask", "bid": "bid", "ask": "ask"}.get(str(side).lower())
     if direction is None:
         raise ValueError(f"{location}.side: expected buy/sell or bid/ask")
-    key = (name, direction, units(price, f"{location}.price"))
+    key = (name, direction, scaled_units(price, f"{location}.price", price_unit))
     oid = identifier(details["order_id"], f"{location}.order_id") if "order_id" in details else None
     owner = identifier(details["owner"], f"{location}.owner") if "owner" in details else None
     if owner is not None and oid is None:
         raise ValueError(f"{location}: owner requires order_id")
-    return Row(key, units(quantity, f"{location}.quantity"), oid, owner)
+    return Row(key, scaled_units(quantity, f"{location}.quantity", quantity_unit), oid, owner)
 
 
 @dataclass(frozen=True)
