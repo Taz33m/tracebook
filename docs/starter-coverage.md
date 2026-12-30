@@ -90,3 +90,105 @@ A difference could arise in translation or engine policy. Check the
 [canonical contract](conformance.md#canonical-semantics) and run a
 [profile qualification](conformance.md#profile-qualification) before
 making a wider compatibility claim.
+
+## What errors did the checks expose?
+
+The [study](../integrations/starter_coverage/study.py) ran the pinned
+Intrepid Go process with one deliberate translation fault at a time. These
+are synthetic controls. None of the injected errors is evidence of a
+defect in Intrepid.
+
+```text
+intrepidkarthi/orderbook v0.26.0  |  One injected fault per run
+default   11 cases  30 events   7/27 binding faults detected  2/2 runtime errors detected
+extended  21 cases  61 events  26/27 binding faults detected  2/2 runtime errors detected
+holdout    6 cases  28 events  27/27 binding faults detected  2/2 runtime errors detected
+Extended misses  three-level-cap
+Excluded  discard-timestamp, rewrite-rejection-message
+These counts apply only to the tested controls. Use --json for every result.
+```
+
+One clear gap remains. An adapter hiding all but the first three price
+levels on each side passes both starter suites. The
+[four-level holdout](../integrations/starter_coverage/holdout/depth.jsonl)
+exposes the missing ask at event 4, before the sweep. Try your own deeper
+workload, including more orders per level than your snapshot API returns.
+
+The table shows the first case exposing each [injected fault](../integrations/starter_coverage/controls.py)
+in manifest order, followed by the holdout cases. Several cases can catch
+the same fault. Each of the ten additional cases also has at least one
+fault that escapes every *other* starter case.
+
+| First witness | Translation faults detected |
+| --- | --- |
+| `limit` | `opposite-side`, `missing-owner` |
+| `reduce` | `reverse-fills`, `reduce-as-replace` |
+| `replace` | `sort-by-source` |
+| `reject` | `cancel-missing-applied` |
+| `cross-buy` | `incoming-price` |
+| `exact-id` | `source-as-owner`, `binary64-id`, `integer-size`, `integer-price`, `fill-id-as-float` |
+| `file-priority` | `sort-by-time`, `reverse-buy-fills` |
+| `level-sweep` | `best-level-only`, `first-price-for-all` |
+| `partial-reduce` | `partial-reduce-as-replace` |
+| `partial-reprice` | `replace-from-submitted` |
+| `smaller-replace` | `downsize-in-place`, `replace-missing-price-zero` |
+| `invalid-replace` | `cancel-before-validation` |
+| `duplicate-reuse` | `duplicate-applied`, `retired-id-blocked` |
+| `absent-cancel` | `unknown-creates-book` |
+| `market-clear` | `global-id`, `clear-all` |
+| `depth` | `three-level-cap` |
+
+### How to interpret the counts
+
+The [Go crossing results](scaffold-go-trials.md) motivated checking
+execution prices. The [C++ reduction result](scaffold-cpp.md#reproduce-a-real-queue-difference)
+motivated distinguishing reduction from replacement before and after a
+fill. The remaining probes use [event semantics](event-replay.md) and
+[observable fields](conformance.md#what-is-compared), including source
+identity, ordered executions and complete queues.
+
+Each input must first pass on the bare process and again through a clean
+Python binding around that process. A new session starts for each input
+and fault. The wrapper changes a request, a result or the projected queue.
+For delegated commands it checks each underlying observation's index,
+count and digest against the live snapshot. It recomputes the reported
+digest and count from the projected rows. A translation fault scores only
+when a semantic comparison finds a difference. Existing disagreements,
+identity changes and unexpected operational failures abort the study.
+The test suite verifies that the Crypton price discrepancy blocks using
+that binding as the clean baseline.
+
+Two malformed results exercise Python binding guards separately. A
+duplicate resting row or a rejected command with a fill must fail with
+the expected runtime error. Two more controls drop timestamps or change
+only rejection message text. They must leave all compared fields intact.
+The study cannot detect lost metadata alone. It can detect a change in
+FIFO order caused by sorting on that metadata.
+
+The ten additions target observed gaps in this deliberately chosen fault
+set. The [six hand-written holdouts](../integrations/starter_coverage/holdout)
+use different symbols, prices and histories. They were fixed before the
+additional starter cases and share the same known fault families.
+These counts cannot estimate detection rates on arbitrary adapters,
+combined failures or untested profiles.
+
+### Repeat the study
+
+From a development checkout with Tracebook installed, use Go 1.24 or
+newer. The study builds with downloads disabled. If needed, populate the
+module cache first using the pinned manifests. The second download is
+only needed for the native Crypton tests.
+
+```sh
+(cd integrations/intrepid_orderbook && GOWORK=off go mod download)
+(cd integrations/scaffold_go/crypton && GOWORK=off go mod download)
+python -m integrations.starter_coverage
+python -m integrations.starter_coverage --json > study.json
+TRACEBOOK_TEST_GO_NATIVE=1 python -m pytest -q tests/test_starter_coverage*.py
+```
+
+The JSON includes engine identity, configuration, canonical trace hashes
+and the detected and escaped faults for each suite. For each detection,
+`evidence[fault][case]` gives the first event, comparison category and
+field path. To develop the controls without Go, `--simulate` uses an
+in-process reference test double and marks the JSON as simulated.
