@@ -41,3 +41,16 @@ def display(value: int) -> str:
     whole, fraction = divmod(abs(value), UNIT)
     sign = "-" if value < 0 else ""
     return f"{sign}{whole}.{fraction:0{SCALE}d}".rstrip("0").rstrip(".")
+
+
+def scaled_units(value: object, location: str, factor: int) -> int:
+    """Convert a native amount using an exact positive, fixed-point unit."""
+    raw = units(value, location)
+    if factor == UNIT:
+        return raw
+    converted, remainder = divmod(raw * factor, UNIT)
+    if remainder:
+        raise ValueError(f"{location}: converted amount needs more than 64 decimal places")
+    if not 0 < converted < UNIT * UNIT:
+        raise ValueError(f"{location}: converted amount outside [1e-64, 1e64)")
+    return converted
