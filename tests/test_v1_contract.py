@@ -55,6 +55,7 @@ def commands(parser, prefix="tracebook"):
     args = []
     for action in parser._actions:
         if isinstance(action, argparse._SubParsersAction):
+            args.append("subcommand required" if action.required else "subcommand optional")
             for name, child in action.choices.items():
                 result.update(commands(child, prefix + " " + name))
         elif action.dest != "help":
@@ -66,7 +67,15 @@ def commands(parser, prefix="tracebook"):
             required = "required" if mandatory else "optional"
             count = 1 if action.nargs is None else action.nargs
             choices = "" if not action.choices else " " + ",".join(map(str, action.choices))
-            args.append(f"{label} {required} {count}{choices}")
+            default = action.default
+            if isinstance(default, Path):
+                default = default.as_posix()
+            encoded = json.dumps(default, sort_keys=True)
+            args.append(f"{label} {required} {count}{choices} default={encoded}")
+    for group in parser._mutually_exclusive_groups:
+        rule = "exactly one" if group.required else "at most one"
+        members = ["|".join(a.option_strings) or a.dest for a in group._group_actions]
+        args.append(f"{rule} of " + ", ".join(members))
     result[prefix] = args
     return result
 
@@ -86,3 +95,18 @@ def test_native_evidence_contract():
     for tag in ("affected", "control"):
         report = check_order_state(ROOT / "integrations/scaffold_go/iceberg" / f"{tag}.jsonl")
         assert report == json.loads((CONTRACTS / f"{tag}-v1.json").read_bytes())
+
+
+def test_contract_distinguishes_optional_groups_and_changed_defaults():
+    parser = argparse.ArgumentParser()
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--a", action="store_true")
+    group.add_argument("--b", type=Path, default=Path("sample"))
+    original = commands(parser)
+    assert "exactly one of --a, --b" in original["tracebook"]
+    assert '--b optional 1 default="sample"' in original["tracebook"]
+    group.required = False
+    assert commands(parser) != original
+    group.required = True
+    parser.set_defaults(a=True)
+    assert commands(parser) != original

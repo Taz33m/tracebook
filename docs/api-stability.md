@@ -2,11 +2,11 @@
 
 Tracebook 1.x maintains compatibility for the public interfaces below.
 The [1.0 baseline](contracts/public-v1.json) records top-level imports, public
-call signatures, enum values and the conformance command tree shared by
+call signatures, enum values, command defaults and mutually exclusive flags shared by
 `tracebook` and `tracebook-conformance`. CI checks it on each supported Python
 minor. Review additions explicitly. Removing a supported name, changing a
 default with observable effects, or making an optional argument mandatory
-requires a new major version.
+requires a new major version, with the urgent security exception below.
 
 ### Native order evidence
 
@@ -79,6 +79,9 @@ currently unsupported and fails closed rather than weakening atomicity.
 
 Deprecations appear in the changelog with a replacement and migration
 instructions at least one minor release before removal in a new major.
-Correctness fixes can change incorrect verdicts. Document the scope and
+An urgent security fix may immediately disable unsafe behavior in a minor
+or patch release. Document the affected versions, changed behavior and
+migration in the advisory and changelog. All other incompatible interface
+changes wait for a major release. Correctness fixes can change incorrect verdicts. Document the scope and
 re-run affected evidence. A recorded qualification belongs to its original
 reference version, even when the candidate stays unchanged.
