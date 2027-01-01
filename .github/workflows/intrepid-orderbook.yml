@@ -19,6 +19,8 @@ on:
       - "integrations/snapshot_exports/**"
       - "examples/snapshots/**"
       - "src/tracebook/snapshots/**"
+      - "src/tracebook/recording/**"
+      - "tests/test_order_state.py"
       - "tests/test_snapshots*.py"
       - "src/tracebook/scaffold/**"
       - "tests/test_scaffold_go*.py"

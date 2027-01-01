@@ -2,7 +2,9 @@
 package iceberg_test
 
 import (
+	"encoding/json"
 	"flag"
+	"os"
 	"testing"
 
 	"github.com/intrepidkarthi/orderbook/pkg/matching"
@@ -10,6 +12,8 @@ import (
 )
 
 var stale = flag.Bool("expect-stale", false, "require the exact discrepancy on the original pins")
+
+var observations = flag.String("observations", "", "write a new JSONL file for tracebook check-state")
 
 func limit(t *testing.T, user string, side types.Side, size int64) *types.Order {
 	t.Helper()
@@ -21,6 +25,19 @@ func limit(t *testing.T, user string, side types.Side, size int64) *types.Order 
 }
 
 func TestIcebergResult(t *testing.T) {
+	var out *json.Encoder
+	if *observations != "" {
+		f, err := os.OpenFile(*observations, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := f.Close(); err != nil {
+				t.Error(err)
+			}
+		})
+		out = json.NewEncoder(f)
+	}
 	for _, tc := range []struct {
 		name                    string
 		offered, total, display int64
@@ -53,6 +70,20 @@ func TestIcebergResult(t *testing.T) {
 				t.Fatalf("unexpected settlement: trades=%d remaining=%d result=%+v", traded, ib.TotalRemaining(), result)
 			}
 			resting := e.RestingOrders()
+			// Capture the native values before the witness mutates the order.
+			if out != nil {
+				var visible *int64
+				if len(resting) == 1 && resting[0].ID == result.Order.ID {
+					visible = &resting[0].RemainingQty
+				}
+				if err := out.Encode(map[string]any{
+					"session": tc.name, "symbol": result.Order.Symbol, "order_id": result.Order.ID,
+					"status": result.Status, "order_status": result.Order.Status,
+					"total": tc.total, "filled": traded, "remaining": ib.TotalRemaining(), "resting": visible,
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
 			t.Logf("reported=%s order=%s traded=%d remaining=%d resting=%d", result.Status, result.Order.Status, traded, open, len(resting))
 			if open == 0 {
 				if result.Status != types.OrderStatusFilled || result.Order.Status != types.OrderStatusFilled || len(resting) != 0 {

@@ -11,8 +11,10 @@ SCALE = 64
 UNIT = 10**SCALE
 
 
-def units(value: object, location: str) -> int:
+def units(value: object, location: str, *, allow_zero: bool = False) -> int:
     if type(value) is int:
+        if allow_zero and value == 0:
+            return 0
         if 0 < value < UNIT:
             return value * UNIT
         raise ValueError(f"{location}: expected a positive number below 1e64")
@@ -21,6 +23,8 @@ def units(value: object, location: str) -> int:
             value = Decimal(value)
         except InvalidOperation:
             pass
+    if allow_zero and isinstance(value, Decimal) and value.is_zero():
+        return 0
     if not isinstance(value, Decimal) or not value.is_finite() or value <= 0:
         raise ValueError(f"{location}: expected a positive decimal")
     if not -SCALE <= value.adjusted() < SCALE:
