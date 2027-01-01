@@ -85,3 +85,6 @@ exclude docs/graphify.md
 exclude AGENTS.md
 exclude CLAUDE.md
 global-exclude AGENTS.md CLAUDE.md skills-lock.json
+include integrations/scaffold_go/iceberg/head.mod
+include integrations/scaffold_go/iceberg/head.sum
+include integrations/scaffold_go/iceberg/verify.sh

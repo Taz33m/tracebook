@@ -1,0 +1,248 @@
+{
+  "engines": {
+    "cryptonstudio/crypton-matching-engine": {
+      "boundaries": {
+        "coarse-output": {
+          "difference": null,
+          "quantity_decimal_places": 0
+        },
+        "fractional-tail": {
+          "difference": {
+            "candidate": "INVALID_ORDER",
+            "event": 1,
+            "path": "$.observation.outcome.reason",
+            "reference": null
+          },
+          "quantity_decimal_places": 12
+        },
+        "subminimum": {
+          "difference": null,
+          "quantity_decimal_places": 12
+        }
+      },
+      "checks": {
+        "absent-cancel": "pass",
+        "cancel": "pass",
+        "clear": "pass",
+        "cross-buy": "different",
+        "cross-replace": "different",
+        "cross-sell": "pass",
+        "duplicate-reuse": "pass",
+        "exact-id": "pass",
+        "fifo": "pass",
+        "file-priority": "pass",
+        "invalid-replace": "pass",
+        "level-sweep": "pass",
+        "limit": "pass",
+        "market-clear": "pass",
+        "partial-reduce": "pass",
+        "partial-reprice": "pass",
+        "reduce": "pass",
+        "reject": "pass",
+        "replace": "pass",
+        "smaller-replace": "pass",
+        "tick-grid": "pass"
+      },
+      "profiles": {
+        "fifo-decimal-v1": {
+          "compared_events": 531,
+          "first_difference": {
+            "candidate": "100.01",
+            "event": 80,
+            "path": "$.observation.trades[0].price",
+            "reference": "99.98",
+            "seed": 42
+          },
+          "matched_traces": 0
+        },
+        "fifo-limit-v1": {
+          "compared_events": 393,
+          "first_difference": {
+            "candidate": "100",
+            "event": 21,
+            "path": "$.observation.trades[0].price",
+            "reference": "99.98",
+            "seed": 42
+          },
+          "matched_traces": 0
+        },
+        "fifo-partial-fill-v1": {
+          "compared_events": 393,
+          "first_difference": {
+            "candidate": "100",
+            "event": 21,
+            "path": "$.observation.trades[0].price",
+            "reference": "99.98",
+            "seed": 42
+          },
+          "matched_traces": 0
+        }
+      },
+      "runtime_lines": 1186,
+      "translation_lines": 170,
+      "version": "v0.3.11"
+    },
+    "geseq/orderbook": {
+      "boundaries": {
+        "coarse-output": {
+          "difference": null,
+          "quantity_decimal_places": 0
+        },
+        "fractional-tail": {
+          "difference": {
+            "candidate": "INVALID_ORDER",
+            "event": 1,
+            "path": "$.observation.outcome.reason",
+            "reference": null
+          },
+          "quantity_decimal_places": 12
+        },
+        "subminimum": {
+          "difference": null,
+          "quantity_decimal_places": 12
+        }
+      },
+      "checks": {
+        "absent-cancel": "pass",
+        "cancel": "pass",
+        "clear": "pass",
+        "cross-buy": "pass",
+        "cross-replace": "pass",
+        "cross-sell": "pass",
+        "duplicate-reuse": "pass",
+        "exact-id": "pass",
+        "fifo": "pass",
+        "file-priority": "pass",
+        "invalid-replace": "pass",
+        "level-sweep": "pass",
+        "limit": "pass",
+        "market-clear": "pass",
+        "partial-reduce": "pass",
+        "partial-reprice": "pass",
+        "reduce": "pass",
+        "reject": "pass",
+        "replace": "pass",
+        "smaller-replace": "pass",
+        "tick-grid": "pass"
+      },
+      "profiles": {
+        "fifo-decimal-v1": {
+          "compared_events": 5000,
+          "first_difference": null,
+          "matched_traces": 25
+        },
+        "fifo-limit-v1": {
+          "compared_events": 5000,
+          "first_difference": null,
+          "matched_traces": 25
+        },
+        "fifo-partial-fill-v1": {
+          "compared_events": 5000,
+          "first_difference": null,
+          "matched_traces": 25
+        }
+      },
+      "runtime_lines": 1186,
+      "translation_lines": 174,
+      "version": "v0.0.0-20260725040736-088c6cfe3e28"
+    },
+    "intrepidkarthi/orderbook": {
+      "boundaries": {
+        "coarse-output": {
+          "difference": null,
+          "quantity_decimal_places": 0
+        },
+        "fractional-tail": {
+          "difference": {
+            "candidate": "INVALID_ORDER",
+            "event": 1,
+            "path": "$.observation.outcome.reason",
+            "reference": null
+          },
+          "quantity_decimal_places": 12
+        },
+        "subminimum": {
+          "difference": null,
+          "quantity_decimal_places": 12
+        }
+      },
+      "checks": {
+        "absent-cancel": "pass",
+        "cancel": "pass",
+        "clear": "pass",
+        "cross-buy": "pass",
+        "cross-replace": "pass",
+        "cross-sell": "pass",
+        "duplicate-reuse": "pass",
+        "exact-id": "pass",
+        "fifo": "pass",
+        "file-priority": "pass",
+        "invalid-replace": "pass",
+        "level-sweep": "pass",
+        "limit": "pass",
+        "market-clear": "pass",
+        "partial-reduce": "pass",
+        "partial-reprice": "pass",
+        "reduce": "pass",
+        "reject": "pass",
+        "replace": "pass",
+        "smaller-replace": "pass",
+        "tick-grid": "pass"
+      },
+      "profiles": {
+        "fifo-decimal-v1": {
+          "compared_events": 5000,
+          "first_difference": null,
+          "matched_traces": 25
+        },
+        "fifo-limit-v1": {
+          "compared_events": 5000,
+          "first_difference": null,
+          "matched_traces": 25
+        },
+        "fifo-partial-fill-v1": {
+          "compared_events": 5000,
+          "first_difference": null,
+          "matched_traces": 25
+        }
+      },
+      "runtime_lines": 1186,
+      "translation_lines": 112,
+      "version": "v0.26.0"
+    }
+  },
+  "events_per_trace": 200,
+  "seeds": [
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51,
+    52,
+    53,
+    54,
+    55,
+    56,
+    57,
+    58,
+    59,
+    60,
+    61,
+    62,
+    63,
+    64,
+    65,
+    66
+  ],
+  "trace_set_sha256": {
+    "fifo-decimal-v1": "573c63ac34f52d8a40b2dd2954724a36910f35b2b4bbdbe71f3b4e64d17beaea",
+    "fifo-limit-v1": "002805773d4e0e8df617045e95e7361468073469dfc849ed7dd41cb64b61bed3",
+    "fifo-partial-fill-v1": "3cd63e2161f5db0f00d7310862aea10cc30bc352442ac010d967bdb7f66735d9"
+  },
+  "tracebook": "0.9.0"
+}

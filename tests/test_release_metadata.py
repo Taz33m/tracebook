@@ -30,7 +30,7 @@ def test_runtime_version_has_single_source_of_truth():
     metadata = _pyproject()
 
     assert tracebook.__version__ == __version__
-    assert __version__ == "0.8.0"
+    assert __version__ == "0.9.0"
     assert metadata["project"]["dynamic"] == ["version"]
     assert metadata["tool"]["setuptools"]["dynamic"]["version"] == {
         "attr": "tracebook._version.__version__"
@@ -52,6 +52,20 @@ def test_release_command_gates_match_the_prepared_package_version():
         assert set(versions) == {__version__}, relative_path
     notes = ROOT / "docs" / "releases" / f"{__version__}.md"
     assert f"# Tracebook {__version__}" in notes.read_text(encoding="utf-8")
+
+
+def test_rebuilt_native_comparisons_use_the_release_reference():
+    integrations = ROOT / "integrations"
+    comparison = json.loads((integrations / "scaffold_go/comparison.json").read_bytes())
+    assert comparison["tracebook"] == __version__
+
+    proof = json.loads((integrations / "regression_pairs/proof.json").read_bytes())
+    for report in (
+        proof["conformance_report"],
+        proof["control"]["original"],
+        proof["control"]["reduced"],
+    ):
+        assert report["reference_engine"]["version"] == __version__
 
 
 def test_distribution_name_cli_and_typing_metadata_are_release_ready():
@@ -263,6 +277,9 @@ def test_public_install_surfaces_warn_before_the_legacy_ownership_handoff():
         ROOT / "docs" / "releases" / "0.7.2.md",
         ROOT / "docs" / "releases" / "0.7.3.md",
         ROOT / "docs" / "releases" / "0.7.4.md",
+        ROOT / "docs" / "releases" / "0.8.0.md",
+        ROOT / "docs" / "engine-comparison.md",
+        ROOT / "docs" / "adapters.md",
         ROOT / "docs" / "releases" / f"{__version__}.md",
         ROOT / "packaging" / "lightweight-conformance.md",
         ROOT / "packaging" / "tracebook-sim" / "README.md",
@@ -292,12 +309,12 @@ def test_citation_metadata_tracks_the_public_release():
     manifest = (ROOT / "MANIFEST.in").read_text(encoding="utf-8")
 
     assert "cff-version: 1.2.0" in citation
-    assert 'version: "0.8.0"' in citation
-    assert "date-released: 2026-12-22" in citation
+    assert 'version: "0.9.0"' in citation
+    assert "date-released: 2027-01-01" in citation
     assert '- name: "Taz33m"' in citation
     assert "family-names:" not in citation
     assert 'repository-code: "https://github.com/Taz33m/tracebook"' in citation
-    assert 'url: "https://pypi.org/project/tracebook-conformance/0.8.0/"' in citation
+    assert 'url: "https://pypi.org/project/tracebook-conformance/0.9.0/"' in citation
     assert "| `0.8.x` | Yes |" in security
     assert "| `0.7.x` | Yes |" in security
     assert "| `0.6.x` | Yes |" in security

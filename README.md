@@ -41,15 +41,29 @@ at event 4 to compare the recorded Rust runs.
 [Profiles](#portable-semantic-profiles) · [Qualification](#profile-qualification) · [Adapters](#engine-adapters) ·
 [CI](#continuous-integration) · [Architecture](#architecture) · [Research](#research-and-citation)
 
+## What did three Go engines agree on?
+
+All three bindings passed four queue checks. Intrepid and Geseq matched
+all 75 generated traces. Crypton passed 19 of 21 starter checks, yet
+every generated trace encountered a difference under the maker-price rule.
+[Compare the engines and reproduce the results](docs/engine-comparison.md).
+
+A separate [two-order native test](docs/case-studies/iceberg-status.md)
+found an iceberg buy reported as `FILLED` with a lot still on the book.
+A third seller traded that lot. The test runs on two pinned Intrepid
+revisions and checks a local correction to both.
+
 ## Compare two exports without an adapter
+
+If upgrading an environment with `tracebook-sim` 0.5.x, first run
+`python -m pip uninstall -y tracebook-sim` to remove the legacy package.
 
 Order 3 should have been removed. The Go engine left four extra units
 on the ask at 100. Try the two files from this repository in a clean
-Python 3.10–3.13 environment. These commands are available on `main`
-ahead of the next package release.
+Python 3.10–3.13 environment.
 
 ```sh
-python -m pip install .
+python -m pip install "tracebook-conformance==0.9.0"
 d=examples/snapshots
 tracebook diff "$d/expected.json" "$d/native.csv" --actual-map "$d/columns.json"
 ```
@@ -137,7 +151,7 @@ differences. [Inspect the inputs and benchmark](integrations/regression_pairs/RE
 ## Replay your own run
 
 From a checkout, create a fresh environment with Python 3.10–3.13. The viewer export
-is available on `main` ahead of the next PyPI release.
+is included in the conformance wheel.
 
 ```sh
 python3 -m venv .venv
@@ -162,15 +176,8 @@ open [localhost](http://127.0.0.1:8000/).
 Tracebook requires Python 3.10-3.13. Install the dependency-light conformance
 distribution and materialize the current hash-verified adversarial suite:
 
-If this environment already contains `tracebook-sim` 0.5.x, remove that
-legacy package owner **before installing either 0.8.0 distribution**:
-
 ```bash
-python -m pip uninstall -y tracebook-sim
-```
-
-```bash
-python -m pip install "tracebook-conformance==0.8.0"
+python -m pip install "tracebook-conformance==0.9.0"
 tracebook-conformance sample ./tracebook-suite-v2 --suite-version v2
 tracebook-conformance --help
 ```
@@ -178,12 +185,12 @@ tracebook-conformance --help
 Suite v2 is the current default; the explicit option makes the copied contract
 unambiguous if a later release adds another suite. These commands do not
 require a source checkout, NumPy, or psutil. Install
-`tracebook-sim==0.8.0` instead when you need the simulator, benchmark,
+`tracebook-sim==0.9.0` instead when you need the simulator, benchmark,
 profiling, visualization, replay, or corpus commands. Users migrating that
 distribution from 0.5.x must use the uninstall-first handoff above:
 
 ```bash
-python -m pip install "tracebook-sim==0.8.0"
+python -m pip install "tracebook-sim==0.9.0"
 ```
 
 The
@@ -249,7 +256,7 @@ reduces to four events while preserving the same maker-priority defect.
   <img src="https://raw.githubusercontent.com/Taz33m/tracebook/main/docs/assets/failure-proof.png" alt="Tracebook finds queue-priority drift at event 173 and reduces it to four events" width="860" />
 </p>
 
-With the 0.8.0 wheel installed, rustup with Rust 1.88.0, a native linker, and
+With the 0.9.0 wheel installed, rustup with Rust 1.88.0, a native linker, and
 access to the pinned Cargo dependencies, run this in an empty directory:
 
 ```bash
@@ -288,7 +295,7 @@ tracebook-conformance minimize events.jsonl --self-trade-policy CANCEL_RESTING \
   --output proof.json --candidate ./affected-adapter
 ```
 
-To export a review directory in one step, use a checkout of `main` with
+To export a review directory in one step, use a checkout of `v0.9.0` with
 both adapter commands locally available.
 
 ```sh
@@ -369,11 +376,11 @@ these are separate version boundaries. `fifo-limit-v1` qualification does not
 run STP or pro-rata cases, so unsupported features stay explicit without
 becoming false failures.
 
-With the 0.8.0 conformance wheel installed, `tracebook-conformance qualify-pair` takes the
+With the 0.9.0 conformance wheel installed, `tracebook-conformance qualify-pair` takes the
 adapter and a pinned Git commit, builds two independent captures, and verifies
 the resulting FIFO evidence. [Run the Go example or bring your adapter](https://github.com/Taz33m/tracebook/blob/main/docs/conformance.md#captured-two-run-evidence).
 
-The 0.8.0 wheel includes the captured evidence commands. Record the wheel
+The 0.9.0 wheel includes the captured evidence commands. Record the wheel
 hash and candidate revision with the two qualification reports.
 
 For release evidence, do not rely on one successful workspace. Start a captured
@@ -479,7 +486,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - run: python -m pip install "tracebook-conformance==0.8.0"
+      - run: python -m pip install "tracebook-conformance==0.9.0"
       - run: make build
       - run: |
           tracebook-conformance qualify \

@@ -9,12 +9,14 @@ For a pull-request gate, copy
 
 ## Try the adapters in this checkout
 
-Use a fresh Python 3.10–3.13 environment at the repository root. The new
-`tracebook` commands come from the checkout. The published 0.8.0 install
-below predates them.
+If upgrading an environment with `tracebook-sim` 0.5.x, first run
+`python -m pip uninstall -y tracebook-sim` to remove the legacy package.
+
+Use Python 3.10–3.13. Only the example adapter below
+requires files from the repository.
 
 ```sh
-python -m pip install .
+python -m pip install "tracebook-conformance==0.9.0"
 tracebook scaffold python my-engine
 tracebook doctor my-engine --only limit --candidate python my-engine/engine.py
 ```
@@ -36,31 +38,24 @@ or [start with two book exports](docs/snapshots.md) if that is easier.
 
 Use Python 3.10 through 3.13.
 
-If this environment already contains `tracebook-sim` 0.5.x, remove that
-legacy package owner before installing either 0.8.0 distribution:
-
-```bash
-python -m pip uninstall -y tracebook-sim
-```
-
 Install matching-engine qualification and the core Python API:
 
 ```bash
-python -m pip install "tracebook-conformance==0.8.0"
+python -m pip install "tracebook-conformance==0.9.0"
 ```
 
 Install the simulator/workbench facade when you also need its commands and
 NumPy/psutil-backed surfaces:
 
 ```bash
-python -m pip install "tracebook-sim==0.8.0"
+python -m pip install "tracebook-sim==0.9.0"
 ```
 
 The uninstall-first step prevents the legacy wheel from later removing files
 now owned by `tracebook-conformance`. Complete the full-surface migration with:
 
 ```bash
-python -m pip install "tracebook-sim==0.8.0"
+python -m pip install "tracebook-sim==0.9.0"
 ```
 
 For a contributor checkout:
@@ -149,7 +144,7 @@ Use `--algorithm PRO_RATA` to compare the pro-rata path.
 Install the optional dashboard dependencies before starting the interactive UI:
 
 ```bash
-python -m pip install "tracebook-sim[dashboard]==0.8.0"
+python -m pip install "tracebook-sim[dashboard]==0.9.0"
 tracebook-dashboard --port 8050 --demo-simulation
 ```
 

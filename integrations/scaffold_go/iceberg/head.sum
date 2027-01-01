@@ -1,0 +1,4 @@
+github.com/intrepidkarthi/orderbook v0.32.1-0.20270101172700-ec6b2c5b90cf h1:4F6P8HBbMWdpu/qsKgFbA7RQQCnx0kXfIwUvqI49TZI=
+github.com/intrepidkarthi/orderbook v0.32.1-0.20270101172700-ec6b2c5b90cf/go.mod h1:5HkWKqoS3UmnPaL5y3WIL8X/CynK3fIcY/T/ZdVq35s=
+github.com/shopspring/decimal v1.4.0 h1:bxl37RwXBklmTi0C79JfXCEBD1cqqHt0bbgBAGFp81k=
+github.com/shopspring/decimal v1.4.0/go.mod h1:gawqmDU56v4yIKSwfBSFip1HdCCXN8/+DMd9qYNcwME=

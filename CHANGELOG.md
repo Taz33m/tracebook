@@ -4,7 +4,11 @@ All notable changes to `tracebook` will be documented here.
 
 The project follows [Keep a Changelog](https://keepachangelog.com/) conventions.
 
-## Unreleased
+## 0.9.0 — 2027-01-01
+
+- Compared three pinned Go bindings on common FIFO inputs, queue checks and
+  precision probes. Added a separate native regression for an iceberg order
+  reported as filled while its next slice still rests.
 
 - Added `tracebook diff` for book exports, ordered fills, outcomes and
   sampled checkpoints, plus `tracebook snapshot` for reference observations.

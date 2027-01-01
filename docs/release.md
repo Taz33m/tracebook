@@ -2,7 +2,7 @@
 
 `tracebook` is still alpha software. Use this checklist before cutting any public release or tagged benchmark claim.
 
-See the [0.8.0 notes](releases/0.8.0.md) for this release and the
+See the [0.9.0 notes](releases/0.9.0.md) for this release and the
 [project release gate](../PROJECT_PLAN.md#next-release-gate) for its evidence criteria.
 
 ## Version And Changelog
@@ -50,7 +50,7 @@ python -m pip download \
   --dest dist/legacy \
   "tracebook-sim==0.5.0"
 python tools/verify_distribution_split.py \
-  --expected-version 0.8.0 \
+  --expected-version 0.9.0 \
   --conformance-wheel dist/conformance/*.whl \
   --sim-wheel dist/simulator/*.whl \
   --legacy-wheel dist/legacy/tracebook_sim-0.5.0-py3-none-any.whl \
@@ -61,7 +61,7 @@ python tools/verify_sdist_wheel_agreement.py \
   --conformance-sdist dist/conformance/*.tar.gz \
   --sim-wheel dist/simulator/*.whl \
   --sim-sdist dist/simulator/*.tar.gz \
-  --expected-version 0.8.0
+  --expected-version 0.9.0
 python tools/smoke_conformance_wheel.py dist/conformance/*.whl
 python -m pip check
 (
@@ -70,6 +70,48 @@ python -m pip check
   cargo clippy --locked --all-targets -- -D warnings
   cargo test --locked
 )
+```
+
+### Review regenerated native evidence
+
+Run `just go-comparison` with Go 1.24 or newer. If the saved comparison
+differs, generate a fresh report and inspect every change, including
+the reference version. Use a Bash shell from the repository root for
+these commands. Run each block separately. Each `diff` exits 1 when
+the files differ. Stop on build, generation or validation errors.
+
+```bash
+report=integrations/scaffold_go/comparison.json
+fresh=$(mktemp)
+python -m integrations.scaffold_go.compare > "$fresh" && diff -u "$report" "$fresh"
+```
+
+After successful generation and review, use `cp "$fresh" "$report"` to
+accept the new observations. Repeat `just go-comparison` and run it
+from the conformance source archive against the installed wheel as well.
+
+The historical replay check compares the entire paired proof. When the
+reference version changes, rebuild the eight adapters with Go and Rust
+1.100.0. Generate the proof in a review directory that persists after
+the command exits. Quote each executable for the CLI command parser.
+
+```bash
+d=integrations/regression_pairs
+work=$(mktemp -d)
+"$d/build.sh" "$work/engines" &&
+candidate=$(python -c 'import shlex,sys; print(shlex.quote(sys.argv[1]))' "$work/engines/111def110fde5eee5c756463f7546e3e22fb4f8f") &&
+control=$(python -c 'import shlex,sys; print(shlex.quote(sys.argv[1]))' "$work/engines/25a2ce7fbcd44bebeae6a503b23221b018422438") &&
+just investigate "$d/masked.jsonl" "$candidate" "$control" "$work/review" --self-trade-policy CANCEL_RESTING &&
+cmp "$d/reduced.jsonl" "$work/review/reduced.jsonl" &&
+diff -u "$d/proof.json" "$work/review/proof.json"
+```
+
+Verify that the reduction is unchanged and review the candidate and both
+control reports. If the only change is the expected reference version,
+accept the new proof and run the full historical comparison.
+
+```bash
+cp "$work/review/proof.json" "$d/proof.json" && just regressions-check "$work/engines"
 ```
 
 ## Remote Verification
@@ -126,12 +168,12 @@ and only then publishes `tracebook-sim`.
 After publishing, verify the lightweight path from a clean environment:
 
 ```bash
-python -m pip install --no-cache-dir "tracebook-conformance==0.8.0"
+python -m pip install --no-cache-dir "tracebook-conformance==0.9.0"
 python -c "import tracebook; print(tracebook.__version__)"
 tracebook-conformance --help
 tracebook-conformance fifo-proof
 python -m pip check
-python -m pip download --no-deps --no-binary=:all: "tracebook-conformance==0.8.0"
+python -m pip download --no-deps --no-binary=:all: "tracebook-conformance==0.9.0"
 ```
 
 Extract the downloaded sdist in a blank repository, build
@@ -144,8 +186,8 @@ binary on the reduced regression case.
 Verify the full facade independently in a second clean environment:
 
 ```bash
-python -m pip install --no-cache-dir "tracebook-sim==0.8.0"
-python -c "import importlib.metadata as m; assert m.version('tracebook-conformance') == m.version('tracebook-sim') == '0.8.0'"
+python -m pip install --no-cache-dir "tracebook-sim==0.9.0"
+python -c "import importlib.metadata as m; assert m.version('tracebook-conformance') == m.version('tracebook-sim') == '0.9.0'"
 tracebook-sim --version
 tracebook-benchmark --version
 tracebook-dashboard --version
@@ -163,7 +205,7 @@ that move to `tracebook-conformance`:
 ```bash
 python -m pip install "tracebook-sim==0.5.0"
 python -m pip uninstall -y tracebook-sim
-python -m pip install "tracebook-sim==0.8.0"
+python -m pip install "tracebook-sim==0.9.0"
 python -m pip check
 ```
 
@@ -178,6 +220,7 @@ Release notes should include:
 - compatibility notes
 - known limitations
 
+The [0.9.0 notes](releases/0.9.0.md) cover adapter checks, replay comparisons and the native Go study.
 The [0.8.0 notes](releases/0.8.0.md) cover decimal quantities and the exact reference check.
 The [0.7.4 notes](releases/0.7.4.md) cover paired qualification and Markdown replays.
 The [0.7.3 notes](releases/0.7.3.md) cover qualification evidence, replay integrity, and benchmark verification.
