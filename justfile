@@ -188,3 +188,14 @@ node-check:
     (cd "$trial" && npm ci --ignore-scripts --no-audit --no-fund)
     export TRACEBOOK_TEST_SCAFFOLD_NODE=1 TRACEBOOK_NODE_TRIAL_MODULES="$trial/node_modules"
     python -m pytest tests/test_scaffold_node*.py
+
+# Replay identical FIFO workloads and verify a separate native iceberg regression.
+go-comparison:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    export GOWORK=off GOTOOLCHAIN=local
+    for dir in integrations/intrepid_orderbook integrations/scaffold_go/{geseq,crypton}; do
+        (cd "$dir" && go mod download)
+    done
+    python -m integrations.scaffold_go.compare --check
+    sh integrations/scaffold_go/iceberg/verify.sh

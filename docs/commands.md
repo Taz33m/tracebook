@@ -8,16 +8,19 @@ A generic GitHub Actions gate is documented in [`docs/ci.md`](ci.md).
 
 This guide collects the commands a reviewer, contributor, or benchmark author is expected to use.
 
-## From a current checkout
+## Compare books and connect an engine
 
-Install with `python -m pip install .` in a fresh environment. Run
+If upgrading an environment with `tracebook-sim` 0.5.x, first run
+`python -m pip uninstall -y tracebook-sim` to remove the legacy package.
+
+Install with `python -m pip install "tracebook-conformance==0.9.0"` in a fresh environment. Run
 `tracebook diff before.json after.csv` to compare two books, or
 `tracebook snapshot trace.jsonl` to export a reference.
 [See a complete example with native field mapping](snapshots.md).
 
 [Generate a native adapter and diagnose its hooks](adapters.md) or
 [translate a recorded stream of incoming orders](recording.md).
-Both paths require the current checkout.
+The CLI ships in the wheel. Example files live in the source distribution.
 
 | Task | Command |
 | --- | --- |
@@ -31,17 +34,10 @@ options before `--candidate`. The remaining arguments go to the adapter.
 
 ## Setup
 
-If this environment already contains `tracebook-sim` 0.5.x, remove that
-legacy package owner before installing either 0.8.0 distribution:
-
-```bash
-python -m pip uninstall -y tracebook-sim
-```
-
 Conformance and core-library install:
 
 ```bash
-python -m pip install "tracebook-conformance==0.8.0"
+python -m pip install "tracebook-conformance==0.9.0"
 ```
 
 This ordinary install has no mandatory runtime dependencies and does not
@@ -49,14 +45,14 @@ resolve NumPy or psutil. Install the compatibility facade for simulator and
 workbench commands:
 
 ```bash
-python -m pip install "tracebook-sim==0.8.0"
+python -m pip install "tracebook-sim==0.9.0"
 ```
 
 For the one-time full-surface migration from `tracebook-sim` 0.5.x, continue
 after the uninstall above with:
 
 ```bash
-python -m pip install "tracebook-sim==0.8.0"
+python -m pip install "tracebook-sim==0.9.0"
 ```
 
 See the [package-boundary decision](../packaging/lightweight-conformance.md)
@@ -161,7 +157,7 @@ fixed semantic surface.
 
 Prepare and verify a release-grade two-run evidence pair:
 
-The 0.8.0 wheel includes both evidence commands. Record the wheel hash with the reports.
+The 0.9.0 wheel includes both evidence commands. Record the wheel hash with the reports.
 
 ```bash
 tracebook-conformance evidence-init /path/to/candidate \
@@ -287,7 +283,7 @@ Options:
 Install the optional dashboard dependencies before starting the interactive UI:
 
 ```bash
-python -m pip install "tracebook-sim[dashboard]==0.8.0"
+python -m pip install "tracebook-sim[dashboard]==0.9.0"
 tracebook-dashboard --port 8050 --demo-simulation --demo-throughput 200 --seed 1337
 ```
 
