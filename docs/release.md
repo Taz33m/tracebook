@@ -72,25 +72,47 @@ python -m pip check
 )
 ```
 
-Run `just go-comparison` with Go 1.24 or newer. If the reference version
-changed, generate a candidate report in a separate file and inspect the
-diff. A difference makes `diff` exit 1.
+### Review regenerated native evidence
 
-```sh
+Run `just go-comparison` with Go 1.24 or newer. If the saved comparison
+differs, generate a fresh report and inspect every change, including
+the reference version. Use a Bash shell from the repository root for
+these commands. Run each block separately. Each `diff` exits 1 when
+the files differ. Stop on build, generation or validation errors.
+
+```bash
 report=integrations/scaffold_go/comparison.json
 fresh=$(mktemp)
 python -m integrations.scaffold_go.compare > "$fresh" && diff -u "$report" "$fresh"
 ```
 
-After a successful run and review, use `cp "$fresh" "$report"` to accept
-the new observations and repeat `just go-comparison`. Run the same check
-from the conformance source archive against the installed wheel.
+After successful generation and review, use `cp "$fresh" "$report"` to
+accept the new observations. Repeat `just go-comparison` and run it
+from the conformance source archive against the installed wheel as well.
 
-Regenerate the paired reduction in `integrations/regression_pairs/proof.json`
-with the pinned builds and the `just investigate` command from
-`just regressions-check`. Check both the original and reduced control
-reports for the new reference version. Run `just regressions` to compare
-the full results.
+The historical replay check compares the entire paired proof. When the
+reference version changes, rebuild the eight adapters with Go and Rust
+1.100.0. Generate the proof in a review directory that persists after
+the command exits. Quote each executable for the CLI command parser.
+
+```bash
+d=integrations/regression_pairs
+work=$(mktemp -d)
+"$d/build.sh" "$work/engines" &&
+candidate=$(python -c 'import shlex,sys; print(shlex.quote(sys.argv[1]))' "$work/engines/111def110fde5eee5c756463f7546e3e22fb4f8f") &&
+control=$(python -c 'import shlex,sys; print(shlex.quote(sys.argv[1]))' "$work/engines/25a2ce7fbcd44bebeae6a503b23221b018422438") &&
+just investigate "$d/masked.jsonl" "$candidate" "$control" "$work/review" --self-trade-policy CANCEL_RESTING &&
+cmp "$d/reduced.jsonl" "$work/review/reduced.jsonl" &&
+diff -u "$d/proof.json" "$work/review/proof.json"
+```
+
+Verify that the reduction is unchanged and review the candidate and both
+control reports. If the only change is the expected reference version,
+accept the new proof and run the full historical comparison.
+
+```bash
+cp "$work/review/proof.json" "$d/proof.json" && just regressions-check "$work/engines"
+```
 
 ## Remote Verification
 
