@@ -188,3 +188,29 @@ def test_pipe_and_capped_examples(monkeypatch, capsys):
     output = capsys.readouterr().out
     assert "12/12" in output and "2 more inconsistent" in output
     assert "line 1  X order 0" in output and "terminal_resting" in output
+
+
+@pytest.mark.parametrize("engine", ["geseq", "node"])
+def test_live_maker_capture_and_faults(engine):
+    samples = Path(__file__).parents[1] / "src/tracebook/recording/samples"
+    path = samples / f"{engine}.jsonl"
+    rows = [json.loads(row) for row in path.read_bytes().splitlines()]
+    clean = check_order_state(path)
+    assert clean["observations"] == 6 and clean["orders"] == 2 and clean["consistent"]
+    assert [r["status"] for r in rows] == [
+        "NEW",
+        "PARTIALLY_FILLED",
+        "FILLED",
+        "NEW",
+        "PARTIALLY_FILLED",
+        "CANCELLED",
+    ]
+    assert [int(r["filled"]) for r in rows] == [0, 2, 5, 0, 2, 2]
+    assert [int(r["withdrawn"]) for r in rows] == [0, 0, 0, 0, 0, 3]
+    # Inject faults only in memory. No upstream issue is inferred.
+    first = audit(rows[0], dict(rows[1], status="FILLED"), rows[2])
+    assert first["violations"]["fill_after_terminal"] == 1
+    assert first["violations"]["terminal_resting"] == 1
+    assert first["examples"][1]["previous_line"] == 2
+    second = audit(*rows[:5], dict(rows[5], resting=3))
+    assert second["violations"] == {"terminal_resting": 1, "invalid_visible_quantity": 1}

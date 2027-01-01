@@ -98,3 +98,24 @@ invalid. An invalid later line prevents a partial verdict. A clean result
 only covers the supplied observations. This contract excludes fully
 hidden, pending and in-flight orders. It cannot prove completeness,
 matching priority or venue support for icebergs.
+
+## Native maker lifecycles
+
+Run `just native-state` from the checkout with Go 1.24+, Node 24, npm and
+Tracebook installed. This regenerates each recording, compares it byte for
+byte and checks it. The Intrepid test also runs on its two original and
+locally corrected revisions.
+
+| Engine | Source of execution status | Live state and visible size |
+| --- | --- | --- |
+| [Geseq at 088c6cfe](../integrations/scaffold_go/geseq/state/main.go) | Maker trade and cancellation callbacks | Order lookup and a separate native snapshot |
+| [nodejs-order-book 11.0.0](../integrations/scaffold_node/state.mjs) | Partial maker, completed maker and cancellation replies | Order lookup and bid rows in the native snapshot |
+
+Both programs submit a five-lot bid and trade two lots. In independent
+sessions they fill or cancel the last three lots. Each produces six clean
+observations. Neither library keeps an explicit status on a deleted order.
+We infer live status from the amount left and distinguish cancellation
+from completion using the removal path. These cases check the lifecycle,
+arithmetic and visibility. Intrepid separately provides both status fields.
+Tests also inject a premature fill and a stale cancelled row into copies
+of the clean captures. Those faults are synthetic.

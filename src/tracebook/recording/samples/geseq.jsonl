@@ -1,0 +1,6 @@
+{"filled":"0","order_id":"1","order_status":"NEW","remaining":"5","resting":"5","session":"geseq-fill","status":"NEW","symbol":"X","total":"5","withdrawn":"0"}
+{"filled":"2","order_id":"1","order_status":"PARTIALLY_FILLED","remaining":"3","resting":"3","session":"geseq-fill","status":"PARTIALLY_FILLED","symbol":"X","total":"5","withdrawn":"0"}
+{"filled":"5","order_id":"1","order_status":"FILLED","remaining":"0","resting":null,"session":"geseq-fill","status":"FILLED","symbol":"X","total":"5","withdrawn":"0"}
+{"filled":"0","order_id":"1","order_status":"NEW","remaining":"5","resting":"5","session":"geseq-cancel","status":"NEW","symbol":"X","total":"5","withdrawn":"0"}
+{"filled":"2","order_id":"1","order_status":"PARTIALLY_FILLED","remaining":"3","resting":"3","session":"geseq-cancel","status":"PARTIALLY_FILLED","symbol":"X","total":"5","withdrawn":"0"}
+{"filled":"2","order_id":"1","order_status":"CANCELLED","remaining":"0","resting":null,"session":"geseq-cancel","status":"CANCELLED","symbol":"X","total":"5","withdrawn":"3"}

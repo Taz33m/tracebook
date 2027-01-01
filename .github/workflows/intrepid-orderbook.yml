@@ -83,6 +83,7 @@ jobs:
 
       - name: Check the three-engine comparison and native iceberg control
         run: just go-comparison
+      - run: just geseq-state
 
       - name: Reproduce the three-level limit missed by the extended fixtures
         run: |

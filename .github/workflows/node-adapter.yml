@@ -43,3 +43,4 @@ jobs:
           just-version: "1.59.0"
       - run: python -m pip install -e . pytest
       - run: just node-check
+      - run: just node-state
