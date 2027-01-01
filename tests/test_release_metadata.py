@@ -54,6 +54,20 @@ def test_release_command_gates_match_the_prepared_package_version():
     assert f"# Tracebook {__version__}" in notes.read_text(encoding="utf-8")
 
 
+def test_rebuilt_native_comparisons_use_the_release_reference():
+    integrations = ROOT / "integrations"
+    comparison = json.loads((integrations / "scaffold_go/comparison.json").read_bytes())
+    assert comparison["tracebook"] == __version__
+
+    proof = json.loads((integrations / "regression_pairs/proof.json").read_bytes())
+    for report in (
+        proof["conformance_report"],
+        proof["control"]["original"],
+        proof["control"]["reduced"],
+    ):
+        assert report["reference_engine"]["version"] == __version__
+
+
 def test_distribution_name_cli_and_typing_metadata_are_release_ready():
     metadata = _pyproject()
     project = metadata["project"]

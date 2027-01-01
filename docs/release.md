@@ -72,12 +72,25 @@ python -m pip check
 )
 ```
 
-Run `just go-comparison` with Go 1.24 or newer. Review any changes to
-the saved observations, including the reference version. Regenerate
-`integrations/scaffold_go/comparison.json` using
-`python -m integrations.scaffold_go.compare` only after inspecting the diff.
-Verify the same command from the conformance source archive against the
-installed wheel.
+Run `just go-comparison` with Go 1.24 or newer. If the reference version
+changed, generate a candidate report in a separate file and inspect the
+diff. A difference makes `diff` exit 1.
+
+```sh
+report=integrations/scaffold_go/comparison.json
+fresh=$(mktemp)
+python -m integrations.scaffold_go.compare > "$fresh" && diff -u "$report" "$fresh"
+```
+
+After a successful run and review, use `cp "$fresh" "$report"` to accept
+the new observations and repeat `just go-comparison`. Run the same check
+from the conformance source archive against the installed wheel.
+
+Regenerate the paired reduction in `integrations/regression_pairs/proof.json`
+with the pinned builds and the `just investigate` command from
+`just regressions-check`. Check both the original and reduced control
+reports for the new reference version. Run `just regressions` to compare
+the full results.
 
 ## Remote Verification
 

@@ -34,7 +34,7 @@ The script verifies the pinned modules for [v0.32.0](https://github.com/intrepid
 and [ec6b2c5b](https://github.com/intrepidkarthi/orderbook/blob/ec6b2c5b90cf87f6475cfcd37962f23d02d4de3f/pkg/matching/engine.go#L1500-L1552).
 For each pin it first requires the discrepancy, then runs the same
 cases and the upstream matching package tests against a temporary copy.
-The module cache and upstream sources stay unchanged.
+Go populates its module cache. The script edits only the temporary copy.
 
 | Sell size | Buy total / display | Traded | Open | Reported | Local control |
 | ---: | ---: | ---: | ---: | --- | --- |
