@@ -1,8 +1,6 @@
 name: Release
 
 on:
-  # One recovery dispatch from the workflow-only tag. The public tag stays put.
-  workflow_dispatch:
   release:
     types: [published]
 
@@ -11,7 +9,7 @@ permissions:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-  RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && 'v0.9.0' || github.event.release.tag_name }}
+  RELEASE_TAG: ${{ github.event.release.tag_name }}
 
 jobs:
   ci:
@@ -32,26 +30,15 @@ jobs:
   nautilus-trader-book-replay:
     uses: ./.github/workflows/nautilus-trader-book-replay.yml
 
+  node-adapter:
+    uses: ./.github/workflows/node-adapter.yml
+
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: ${{ github.event_name == 'workflow_dispatch' && '0' || '1' }}
           persist-credentials: false
-
-      - name: Verify recovery tag and build the original 0.9.0 commit
-        if: github.event_name == 'workflow_dispatch'
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$GITHUB_REF" = refs/tags/v0.9.0-publish.1
-          original=6065c044d2af72850d467ab3c3b5fd953be0971d
-          test "$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")" = "$original"
-          git diff --exit-code "$original" "$GITHUB_SHA" -- . ':(exclude).github/workflows/**'
-          git checkout --detach "$original"
-          test "$(git rev-parse HEAD)" = "$original"
-          echo "Verified release source \`$original\` from \`$RELEASE_TAG\`" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Pin reproducible build timestamp to the release commit
         run: |
@@ -157,7 +144,7 @@ jobs:
             --conformance-sdist dist/conformance/*.tar.gz \
             --sim-wheel dist/simulator/*.whl \
             --sim-sdist dist/simulator/*.tar.gz \
-            --expected-version 0.9.0
+            --expected-version 1.0.0
 
       - name: Verify distribution ownership and clean-install contracts
         run: |
@@ -170,7 +157,7 @@ jobs:
             --dest dist/legacy \
             "tracebook-sim==0.5.0"
           python tools/verify_distribution_split.py \
-            --expected-version 0.9.0 \
+            --expected-version 1.0.0 \
             --conformance-wheel dist/conformance/*.whl \
             --sim-wheel dist/simulator/*.whl \
             --legacy-wheel dist/legacy/tracebook_sim-0.5.0-py3-none-any.whl \
@@ -205,14 +192,12 @@ jobs:
           if-no-files-found: error
 
   publish-conformance:
-    if: >-
-      github.event_name == 'release' ||
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/tags/v0.9.0-publish.1')
     needs:
       - build
       - ci
       - orderbook-rs
       - intrepid-orderbook
+      - node-adapter
       - gocronx-matcher
       - python-matching-engine
       - nautilus-trader-book-replay

@@ -106,7 +106,7 @@ jobs:
               (Path(os.environ["REPORT_ROOT"]) / "qualification" / "qualification.json").read_text()
           )
           assert report["qualified"] is True
-          assert report["qualification_id"] == "sha256:b3c04c4cd90a7d293261c605c50c7d6fb161d11200297c14c1a975f3ccd69447"
+          assert report["qualification_id"] == "sha256:1505bfc1656ef6ba4c12196797d141f4a8ef91d07b6bda9fd0cef3b223fc33b2"
           assert report["candidate_runs"] == 28
           assert report["campaign"]["generated_events"] == 5000
           assert report["campaign"]["semantic_coverage"]["coverage_ratio"] == 1.0
@@ -136,7 +136,7 @@ jobs:
               (Path(os.environ["REPORT_ROOT"]) / "fifo-decimal" / "qualification.json").read_text()
           )
           assert report["qualified"] is True
-          assert report["qualification_id"] == "sha256:f35e6e2dc2990b3cad1665dce1a154dc818f81dee1821cacf9d44e1923fc92ab"
+          assert report["qualification_id"] == "sha256:ba49a046e6437722fa085b4ea4ba7a7357beb92e8d09de0b52119e4ccd096b9a"
           assert report["campaign"]["campaign_id"] == "sha256:65451ec20feefb54f74f2f7e194170ab6b77ff0e5f2a7370ba91d1219827dbf6"
           assert report["candidate_runs"] == 28
           assert report["suite"]["report"]["conformant_cases"] == 3

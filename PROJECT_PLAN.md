@@ -110,7 +110,7 @@ path from workload to first difference, reduced trace, and passing control.
 
 ## Next Milestones
 
-1. Confirm the published 0.9.0 distributions install, qualify an engine with
+1. Confirm the published 1.0.0 distributions install, qualify an engine with
    `fifo-decimal-v1`, and migrate from 0.5.x in clean environments.
 2. Keep the four-event proof runnable from an empty directory with one command.
    Measure the installed path on each candidate release.

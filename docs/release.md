@@ -1,8 +1,8 @@
 # Release Checklist
 
-`tracebook` is still alpha software. Use this checklist before cutting any public release or tagged benchmark claim.
+Use this checklist before cutting any public release or tagged benchmark claim.
 
-See the [0.9.0 notes](releases/0.9.0.md) for this release and the
+See the [1.0.0 notes](releases/1.0.0.md) for this release and the
 [project release gate](../PROJECT_PLAN.md#next-release-gate) for its evidence criteria.
 
 ## Version And Changelog
@@ -50,7 +50,7 @@ python -m pip download \
   --dest dist/legacy \
   "tracebook-sim==0.5.0"
 python tools/verify_distribution_split.py \
-  --expected-version 0.9.0 \
+  --expected-version 1.0.0 \
   --conformance-wheel dist/conformance/*.whl \
   --sim-wheel dist/simulator/*.whl \
   --legacy-wheel dist/legacy/tracebook_sim-0.5.0-py3-none-any.whl \
@@ -61,7 +61,7 @@ python tools/verify_sdist_wheel_agreement.py \
   --conformance-sdist dist/conformance/*.tar.gz \
   --sim-wheel dist/simulator/*.whl \
   --sim-sdist dist/simulator/*.tar.gz \
-  --expected-version 0.9.0
+  --expected-version 1.0.0
 python tools/smoke_conformance_wheel.py dist/conformance/*.whl
 python -m pip check
 (
@@ -132,8 +132,8 @@ cp "$work/review/proof.json" "$d/proof.json" && just regressions-check "$work/en
 
 ## Coordinated PyPI Publishing
 
-At the release tag the publishing workflow calls the Python matrix and each
-native integration workflow. The conformance upload depends on every result
+At the release tag the publishing workflow calls the Python matrix and the
+Rust, Go, Node, PythonMatchingEngine and Nautilus integration workflows. The conformance upload depends on every result
 and on checks against the exact wheel to be uploaded. The same run retains
 the Rust scorecard and both captured Go manifests.
 
@@ -168,12 +168,14 @@ and only then publishes `tracebook-sim`.
 After publishing, verify the lightweight path from a clean environment:
 
 ```bash
-python -m pip install --no-cache-dir "tracebook-conformance==0.9.0"
+python -m pip install --no-cache-dir "tracebook-conformance==1.0.0"
 python -c "import tracebook; print(tracebook.__version__)"
 tracebook-conformance --help
+tracebook demo
+tracebook demo --json
 tracebook-conformance fifo-proof
 python -m pip check
-python -m pip download --no-deps --no-binary=:all: "tracebook-conformance==0.9.0"
+python -m pip download --no-deps --no-binary=:all: "tracebook-conformance==1.0.0"
 ```
 
 Extract the downloaded sdist in a blank repository, build
@@ -186,8 +188,8 @@ binary on the reduced regression case.
 Verify the full facade independently in a second clean environment:
 
 ```bash
-python -m pip install --no-cache-dir "tracebook-sim==0.9.0"
-python -c "import importlib.metadata as m; assert m.version('tracebook-conformance') == m.version('tracebook-sim') == '0.9.0'"
+python -m pip install --no-cache-dir "tracebook-sim==1.0.0"
+python -c "import importlib.metadata as m; assert m.version('tracebook-conformance') == m.version('tracebook-sim') == '1.0.0'"
 tracebook-sim --version
 tracebook-benchmark --version
 tracebook-dashboard --version
@@ -205,7 +207,7 @@ that move to `tracebook-conformance`:
 ```bash
 python -m pip install "tracebook-sim==0.5.0"
 python -m pip uninstall -y tracebook-sim
-python -m pip install "tracebook-sim==0.9.0"
+python -m pip install "tracebook-sim==1.0.0"
 python -m pip check
 ```
 
@@ -220,6 +222,7 @@ Release notes should include:
 - compatibility notes
 - known limitations
 
+The [1.0.0 notes](releases/1.0.0.md) cover native state and API compatibility.
 The [0.9.0 notes](releases/0.9.0.md) cover adapter checks, replay comparisons and the native Go study.
 The [0.8.0 notes](releases/0.8.0.md) cover decimal quantities and the exact reference check.
 The [0.7.4 notes](releases/0.7.4.md) cover paired qualification and Markdown replays.

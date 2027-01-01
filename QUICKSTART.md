@@ -11,6 +11,9 @@ For a pull-request gate, copy
 
 Use a fresh Python 3.10–3.13 environment.
 
+If upgrading an environment with `tracebook-sim` 0.5.x, first run
+`python -m pip uninstall -y tracebook-sim` to remove the legacy package.
+
 ```sh
 python -m pip install "tracebook-conformance==1.0.0"
 tracebook demo
@@ -22,14 +25,11 @@ the captured order and book fields, run `tracebook demo --sample affected`.
 
 ## Try the adapters in this checkout
 
-If upgrading an environment with `tracebook-sim` 0.5.x, first run
-`python -m pip uninstall -y tracebook-sim` to remove the legacy package.
-
 Use Python 3.10–3.13. Only the example adapter below
 requires files from the repository.
 
 ```sh
-python -m pip install "tracebook-conformance==0.9.0"
+python -m pip install "tracebook-conformance==1.0.0"
 tracebook scaffold python my-engine
 tracebook doctor my-engine --only limit --candidate python my-engine/engine.py
 ```
@@ -54,21 +54,21 @@ Use Python 3.10 through 3.13.
 Install matching-engine qualification and the core Python API:
 
 ```bash
-python -m pip install "tracebook-conformance==0.9.0"
+python -m pip install "tracebook-conformance==1.0.0"
 ```
 
 Install the simulator/workbench facade when you also need its commands and
 NumPy/psutil-backed surfaces:
 
 ```bash
-python -m pip install "tracebook-sim==0.9.0"
+python -m pip install "tracebook-sim==1.0.0"
 ```
 
 The uninstall-first step prevents the legacy wheel from later removing files
 now owned by `tracebook-conformance`. Complete the full-surface migration with:
 
 ```bash
-python -m pip install "tracebook-sim==0.9.0"
+python -m pip install "tracebook-sim==1.0.0"
 ```
 
 For a contributor checkout:
@@ -157,7 +157,7 @@ Use `--algorithm PRO_RATA` to compare the pro-rata path.
 Install the optional dashboard dependencies before starting the interactive UI:
 
 ```bash
-python -m pip install "tracebook-sim[dashboard]==0.9.0"
+python -m pip install "tracebook-sim[dashboard]==1.0.0"
 tracebook-dashboard --port 8050 --demo-simulation
 ```
 
