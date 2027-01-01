@@ -1,6 +1,25 @@
 # API Stability
 
-`0.x` remains an alpha series, but public behavior is now divided deliberately.
+Tracebook 1.x maintains compatibility for the public interfaces below.
+The [1.0 baseline](contracts/public-v1.json) records top-level imports, public
+call signatures, enum values and the conformance command tree shared by
+`tracebook` and `tracebook-conformance`. CI checks it on each supported Python
+minor. Review additions explicitly. Removing a supported name, changing a
+default with observable effects, or making an optional argument mandatory
+requires a new major version.
+
+### Native order evidence
+
+`tracebook.recording.check_order_state` and `tracebook check-state` accept
+[order observations](order-state.md). Version 1 examples cover both
+[a clean capture](contracts/control-v1.json) and
+[contradictions](contracts/affected-v1.json). Both run as exact fixtures in CI,
+including the original-byte digest, quantities as decimal strings, line
+numbers, counts and violation codes. Exit 0 means consistent, 1 means
+contradictory, and 2 indicates an input or I/O error. Consumers must check
+`artifact_type` and `schema_version`, tolerate additional fields, and reject
+unsupported versions. Existing fields retain their meaning and type.
+Console prose, progress and visual layout may change.
 
 ## Compatibility Intent
 
@@ -44,8 +63,8 @@
   order. Same-price list order is observable public behavior.
 
 Private methods, internal matching data structures, dashboard layout internals,
-and non-campaign synthetic generator implementation details may change during
-the alpha.
+and non-campaign synthetic generator implementation details may change within
+1.x.
 Adapters under `integrations/` are maintained source examples, not installed
 package APIs. Their upstream revision, native compatibility trace, and expected
 profile are pinned, but private APIs used to inspect an external engine can
@@ -58,6 +77,8 @@ currently unsupported and fails closed rather than weakening atomicity.
 
 ## Deprecation Policy
 
-Before 1.0, avoidable breaking changes receive a changelog entry and at least one
-minor release of migration guidance when practical. Security and correctness
-fixes may change previously unsafe behavior immediately.
+Deprecations appear in the changelog with a replacement and migration
+instructions at least one minor release before removal in a new major.
+Correctness fixes can change incorrect verdicts. Document the scope and
+re-run affected evidence. A recorded qualification belongs to its original
+reference version, even when the candidate stays unchanged.

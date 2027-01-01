@@ -1,0 +1,79 @@
+{
+  "artifact_type": "tracebook.order_state",
+  "consistent": false,
+  "examples": [
+    {
+      "filled": "1",
+      "line": 2,
+      "order_id": "2",
+      "order_status": "NEW",
+      "previous_filled": null,
+      "previous_line": null,
+      "previous_status": null,
+      "remaining": "1",
+      "resting": "1",
+      "session": "first_peak",
+      "status": "FILLED",
+      "symbol": "X",
+      "total": "2",
+      "violations": [
+        "status_disagreement",
+        "terminal_resting",
+        "terminal_remaining"
+      ],
+      "withdrawn": "0"
+    },
+    {
+      "filled": "2",
+      "line": 3,
+      "order_id": "2",
+      "order_status": "NEW",
+      "previous_filled": null,
+      "previous_line": null,
+      "previous_status": null,
+      "remaining": "1",
+      "resting": "1",
+      "session": "two_peaks",
+      "status": "FILLED",
+      "symbol": "X",
+      "total": "3",
+      "violations": [
+        "status_disagreement",
+        "terminal_resting",
+        "terminal_remaining"
+      ],
+      "withdrawn": "0"
+    },
+    {
+      "filled": "3",
+      "line": 4,
+      "order_id": "2",
+      "order_status": "PARTIALLY_FILLED",
+      "previous_filled": null,
+      "previous_line": null,
+      "previous_status": null,
+      "remaining": "1",
+      "resting": "1",
+      "session": "partial_reload",
+      "status": "FILLED",
+      "symbol": "X",
+      "total": "4",
+      "violations": [
+        "status_disagreement",
+        "terminal_resting",
+        "terminal_remaining"
+      ],
+      "withdrawn": "0"
+    }
+  ],
+  "inconsistent_observations": 3,
+  "observations": 5,
+  "orders": 5,
+  "schema_version": 1,
+  "source_sha256": "sha256:f88ff2b1bc8aee1f950bb5b9145089c02a1f7545fb3eee8127ec9cae87ac203d",
+  "violations": {
+    "status_disagreement": 3,
+    "terminal_remaining": 3,
+    "terminal_resting": 3
+  }
+}

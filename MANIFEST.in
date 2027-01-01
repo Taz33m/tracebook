@@ -13,6 +13,7 @@ include SECURITY.md
 include SUPPORT.md
 
 recursive-include docs *.md *.png *.svg
+include docs/contracts/*.json
 recursive-include examples *.py *.json *.jsonl *.yml
 include examples/snapshots/native.csv
 include examples/recording/commands.csv
