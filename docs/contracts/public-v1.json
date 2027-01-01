@@ -51,6 +51,10 @@
       "--self-trade-policy optional 1 NONE,CANCEL_RESTING,CANCEL_INCOMING",
       "--quantity-decimal-places optional 1"
     ],
+    "tracebook demo": [
+      "--json optional 0",
+      "--sample optional 1 affected,control,geseq,node"
+    ],
     "tracebook diff": [
       "--frames optional 0",
       "--input-digests optional 0",

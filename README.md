@@ -20,6 +20,22 @@ reference engine and your Rust, C++, Java, Python, or other candidate. It stops
 at the first semantic difference, explains what drifted, and reduces the
 failure to a deterministic JSONL reproducer.
 
+### A filled order that still trades
+
+Run a real regression from a fresh Python 3.10–3.13 environment. The wheel
+contains the recordings. The demo runs offline with no compiler or checkout.
+
+```sh
+python -m pip install "tracebook-conformance==1.0.0"
+tracebook demo
+```
+
+An iceberg buy returned `FILLED`, but one lot still rested. A second seller
+traded against the same ID. The demo checks this [native evidence](docs/order-state.md),
+compares it with a local patch and checks maker histories from Go and Node.
+Use `tracebook demo --json` for machine-readable reports. Exit 0 means the
+expected findings reproduced, including the original failure.
+
 ### Same fills. Wrong order.
 
 Both engines traded 69 units at the same price and ended with empty books.
@@ -53,15 +69,12 @@ found an iceberg buy reported as `FILLED` with a lot still on the book.
 A third seller traded that lot. The test runs on two pinned Intrepid
 revisions and checks a local correction to both.
 
-From a fresh environment with this checkout installed, [check the native
-order state](docs/order-state.md) without building Go. The first recording
-exits 1 with three inconsistent results. The control passes all five cases.
-This command is newer than the 0.9.0 wheel.
+Check each recording separately. The original exits 1 with three inconsistent
+results. The local control exits 0 for the same five cases.
 
 ```sh
-python -m pip install .
-tracebook check-state integrations/scaffold_go/iceberg/affected.jsonl
-tracebook check-state integrations/scaffold_go/iceberg/control.jsonl
+tracebook demo --sample affected | tracebook check-state -
+tracebook demo --sample control | tracebook check-state -
 ```
 
 ## Compare two exports without an adapter

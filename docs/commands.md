@@ -10,9 +10,9 @@ This guide collects the commands a reviewer, contributor, or benchmark author is
 
 ## Check the result of one engine
 
-With the current source installed, run `tracebook check-state observations.jsonl`
+Use `tracebook demo` to replay the bundled captures offline. For your own data, run `tracebook check-state observations.jsonl`
 to [check native statuses, fills and resting quantities](order-state.md).
-Use `--json` for a structured report. This command postdates the 0.9.0 wheel.
+Use `--json` for a structured report.
 
 ## Compare books and connect an engine
 

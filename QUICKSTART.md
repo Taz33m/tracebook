@@ -7,6 +7,19 @@ The narrower PythonMatchingEngine comparison remains in
 For a pull-request gate, copy
 [`examples/github-actions/conformance.yml`](examples/github-actions/conformance.yml).
 
+## Run the native regression offline
+
+Use a fresh Python 3.10–3.13 environment.
+
+```sh
+python -m pip install "tracebook-conformance==1.0.0"
+tracebook demo
+```
+
+Expect three inconsistent observations in the original, none on the local
+patch and none in the two [maker histories](docs/order-state.md). To see
+the captured order and book fields, run `tracebook demo --sample affected`.
+
 ## Try the adapters in this checkout
 
 If upgrading an environment with `tracebook-sim` 0.5.x, first run

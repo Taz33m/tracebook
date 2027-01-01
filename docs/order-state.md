@@ -11,14 +11,20 @@ how to collect these values from the Go API.
 
 ## Try the two recordings
 
-Use a fresh Python 3.10–3.13 environment in this checkout. The published
-0.9.0 wheel predates the command.
+Use a fresh Python 3.10–3.13 environment. The installed wheel includes all
+four recordings, so the demo needs no working tree or network.
 
 ```sh
-python -m pip install .
-d=integrations/scaffold_go/iceberg
-tracebook check-state "$d/affected.jsonl"
+python -m pip install "tracebook-conformance==1.0.0"
+tracebook demo
+tracebook demo --sample affected | tracebook check-state -
 ```
+
+`tracebook demo --json` returns `tracebook.native_demo` schema 1. It binds the
+tool version to four named capture reports, their digests, engine pins and
+variants. Exit 0 means all expected outcomes reproduced, including the known
+failure. An unexpected verdict exits 1. Missing or altered recordings exit 2.
+The demo checks saved data. Use the native commands below to rerun engines.
 
 The [original capture](../integrations/scaffold_go/iceberg/affected.jsonl)
 exits **1**. The first of three inconsistent observations reads
@@ -35,8 +41,8 @@ The [control](../integrations/scaffold_go/iceberg/control.jsonl) exits
 in both recordings. Only three reported statuses change.
 
 ```sh
-tracebook check-state "$d/control.jsonl" --json
-tracebook check-state - --output report.json < "$d/affected.jsonl"
+tracebook demo --sample control | tracebook check-state - --json
+tracebook demo --sample affected | tracebook check-state - --output report.json
 ```
 
 The second command writes a **new** file before returning 1. Existing

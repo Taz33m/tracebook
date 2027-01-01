@@ -204,6 +204,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         _assert_lightweight_environment(python)
         _assert_script_ownership(environment)
         short = _environment_script(environment, "tracebook")
+        _run([str(short), "demo"])
+        _run([str(conformance), "demo", "--json"])
         recordings = Path(__file__).resolve().parents[1] / "examples/recording"
         _recording_round_trip(root, short, "python", recordings / "reviewed-csv.json")
         _recording_round_trip(root, short, "node", recordings / "ids/reviewed.json")
