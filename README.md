@@ -53,6 +53,17 @@ found an iceberg buy reported as `FILLED` with a lot still on the book.
 A third seller traded that lot. The test runs on two pinned Intrepid
 revisions and checks a local correction to both.
 
+From a fresh environment with this checkout installed, [check the native
+order state](docs/order-state.md) without building Go. The first recording
+exits 1 with three inconsistent results. The control passes all five cases.
+This command is newer than the 0.9.0 wheel.
+
+```sh
+python -m pip install .
+tracebook check-state integrations/scaffold_go/iceberg/affected.jsonl
+tracebook check-state integrations/scaffold_go/iceberg/control.jsonl
+```
+
 ## Compare two exports without an adapter
 
 If upgrading an environment with `tracebook-sim` 0.5.x, first run

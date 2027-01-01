@@ -4,6 +4,12 @@ All notable changes to `tracebook` will be documented here.
 
 The project follows [Keep a Changelog](https://keepachangelog.com/) conventions.
 
+## Unreleased
+
+- Added `tracebook check-state` for native status, quantity and lifecycle
+  contradictions in per-order JSONL. The pinned iceberg regression now
+  records and checks both original and corrected results on two revisions.
+
 ## 0.9.0 — 2027-01-01
 
 - Compared three pinned Go bindings on common FIFO inputs, queue checks and

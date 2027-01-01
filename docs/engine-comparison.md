@@ -34,7 +34,9 @@ python -m pip install "tracebook-conformance==0.9.0"
 just go-comparison
 ```
 
-For a source build use `python -m pip install .`. After downloading the
+For the current checkout use `python -m pip install .` in a fresh
+environment. Its iceberg regression now calls [`check-state`](order-state.md),
+which the 0.9.0 wheel predates. After downloading the
 modules, run `python -m integrations.scaffold_go.compare` to print fresh
 JSON alone. The [driver](../integrations/scaffold_go/compare.py) uses
 each integer seed from 42 through 66 directly for each profile, with 200

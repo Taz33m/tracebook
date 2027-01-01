@@ -11,7 +11,7 @@ from contextlib import ExitStack
 from pathlib import Path
 from typing import List, Optional
 
-from ..recording import cli as recording_cli
+from ..recording import cli as recording_cli, state_cli
 from ..scaffold import depth, doctor, cli as scaffold_cli
 from ..snapshots import reference as snapshot_reference
 from ..snapshots import cli as snapshot_cli
@@ -128,6 +128,7 @@ def _build_parser(prog: str = "tracebook-conformance") -> argparse.ArgumentParse
     _add_candidate_arguments(depth.register(commands))
     scaffold_cli.register(commands)
     recording_cli.add_commands(commands)
+    state_cli.register(commands)
     snapshot_cli.register(commands)
     _add_config_arguments(snapshot_reference.register(commands))
     proof = commands.add_parser(
@@ -442,6 +443,8 @@ def main(argv: Optional[List[str]] = None, *, prog: str = "tracebook-conformance
     try:
         if args.command == "scaffold":
             return scaffold_cli.run(args)
+        if args.command == "check-state":
+            return state_cli.run(args)
         if args.command == "record":
             return recording_cli.run(args)
         if args.command == "probe-depth":

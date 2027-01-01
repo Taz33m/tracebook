@@ -8,6 +8,12 @@ A generic GitHub Actions gate is documented in [`docs/ci.md`](ci.md).
 
 This guide collects the commands a reviewer, contributor, or benchmark author is expected to use.
 
+## Check the result of one engine
+
+With the current source installed, run `tracebook check-state observations.jsonl`
+to [check native statuses, fills and resting quantities](order-state.md).
+Use `--json` for a structured report. This command postdates the 0.9.0 wheel.
+
 ## Compare books and connect an engine
 
 If upgrading an environment with `tracebook-sim` 0.5.x, first run

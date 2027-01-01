@@ -207,6 +207,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         recordings = Path(__file__).resolve().parents[1] / "examples/recording"
         _recording_round_trip(root, short, "python", recordings / "reviewed-csv.json")
         _recording_round_trip(root, short, "node", recordings / "ids/reviewed.json")
+        iceberg = Path(__file__).resolve().parents[1] / "integrations/scaffold_go/iceberg"
+        _run([str(short), "check-state", str(iceberg / "control.jsonl"), "--json"])
         baseline = root / "before.csv"
         actual = root / "after.json"
         baseline.write_text("symbol,side,price,quantity\nX,bid,2,0.1\nX,bid,2,0.2\n")
