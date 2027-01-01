@@ -4,7 +4,7 @@ If upgrading an environment with `tracebook-sim` 0.5.x, first run
 `python -m pip uninstall -y tracebook-sim` to remove the legacy package.
 
 Pick the smallest check that answers your question. Use a clean Python
-3.10–3.13 environment with `python -m pip install "tracebook-conformance==0.9.0"`.
+3.10–3.13 environment with `python -m pip install "tracebook-conformance==1.0.0"`.
 
 | What you have | First useful result |
 | --- | --- |

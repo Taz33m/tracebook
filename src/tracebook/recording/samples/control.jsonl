@@ -1,0 +1,5 @@
+{"filled":0,"order_id":1,"order_status":"NEW","remaining":2,"resting":1,"session":"no_cross","status":"NEW","symbol":"X","total":2}
+{"filled":1,"order_id":2,"order_status":"NEW","remaining":1,"resting":1,"session":"first_peak","status":"NEW","symbol":"X","total":2}
+{"filled":2,"order_id":2,"order_status":"NEW","remaining":1,"resting":1,"session":"two_peaks","status":"NEW","symbol":"X","total":3}
+{"filled":3,"order_id":2,"order_status":"PARTIALLY_FILLED","remaining":1,"resting":1,"session":"partial_reload","status":"PARTIALLY_FILLED","symbol":"X","total":4}
+{"filled":2,"order_id":2,"order_status":"FILLED","remaining":0,"resting":null,"session":"full_cross","status":"FILLED","symbol":"X","total":2}

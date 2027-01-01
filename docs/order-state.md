@@ -11,14 +11,20 @@ how to collect these values from the Go API.
 
 ## Try the two recordings
 
-Use a fresh Python 3.10–3.13 environment in this checkout. The published
-0.9.0 wheel predates the command.
+Use a fresh Python 3.10–3.13 environment. The installed wheel includes all
+four recordings, so the demo needs no working tree or network.
 
 ```sh
-python -m pip install .
-d=integrations/scaffold_go/iceberg
-tracebook check-state "$d/affected.jsonl"
+python -m pip install "tracebook-conformance==1.0.0"
+tracebook demo
+tracebook demo --sample affected | tracebook check-state -
 ```
+
+`tracebook demo --json` returns `tracebook.native_demo` schema 1. It binds the
+tool version to four named capture reports, their digests, engine pins and
+variants. Exit 0 means all expected outcomes reproduced, including the known
+failure. An unexpected verdict exits 1. Missing or altered recordings exit 2.
+The demo checks saved data. Use the native commands below to rerun engines.
 
 The [original capture](../integrations/scaffold_go/iceberg/affected.jsonl)
 exits **1**. The first of three inconsistent observations reads
@@ -35,8 +41,8 @@ The [control](../integrations/scaffold_go/iceberg/control.jsonl) exits
 in both recordings. Only three reported statuses change.
 
 ```sh
-tracebook check-state "$d/control.jsonl" --json
-tracebook check-state - --output report.json < "$d/affected.jsonl"
+tracebook demo --sample control | tracebook check-state - --json
+tracebook demo --sample affected | tracebook check-state - --output report.json
 ```
 
 The second command writes a **new** file before returning 1. Existing
@@ -98,3 +104,24 @@ invalid. An invalid later line prevents a partial verdict. A clean result
 only covers the supplied observations. This contract excludes fully
 hidden, pending and in-flight orders. It cannot prove completeness,
 matching priority or venue support for icebergs.
+
+## Native maker lifecycles
+
+Run `just native-state` from the checkout with Go 1.24+, Node 24, npm and
+Tracebook installed. This regenerates each recording, compares it byte for
+byte and checks it. The Intrepid test also runs on its two original and
+locally corrected revisions.
+
+| Engine | Source of execution status | Live state and visible size |
+| --- | --- | --- |
+| [Geseq at 088c6cfe](../integrations/scaffold_go/geseq/state/main.go) | Maker trade and cancellation callbacks | Order lookup and a separate native snapshot |
+| [nodejs-order-book 11.0.0](../integrations/scaffold_node/state.mjs) | Partial maker, completed maker and cancellation replies | Order lookup and bid rows in the native snapshot |
+
+Both programs submit a five-lot bid and trade two lots. In independent
+sessions they fill or cancel the last three lots. Each produces six clean
+observations. Neither library keeps an explicit status on a deleted order.
+We infer live status from the amount left and distinguish cancellation
+from completion using the removal path. These cases check the lifecycle,
+arithmetic and visibility. Intrepid separately provides both status fields.
+Tests also inject a premature fill and a stale cancelled row into copies
+of the clean captures. Those faults are synthetic.

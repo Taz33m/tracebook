@@ -4,7 +4,15 @@ All notable changes to `tracebook` will be documented here.
 
 The project follows [Keep a Changelog](https://keepachangelog.com/) conventions.
 
-## Unreleased
+## 1.0.0 - 2027-01-01
+
+- Published a compatibility baseline for the Python and command interfaces,
+  plus versioned native evidence fixtures.
+- Added `tracebook demo` for offline replay of the original and locally
+  corrected iceberg captures and the Geseq and Node maker histories.
+- Checked native partial fills, completions and cancellations in two more
+  engines. Separate injected faults exercise the checker without attributing
+  those faults to upstream code.
 
 - Added `tracebook check-state` for native status, quantity and lifecycle
   contradictions in per-order JSONL. The pinned iceberg regression now

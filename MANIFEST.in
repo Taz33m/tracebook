@@ -13,6 +13,7 @@ include SECURITY.md
 include SUPPORT.md
 
 recursive-include docs *.md *.png *.svg
+include docs/contracts/*.json
 recursive-include examples *.py *.json *.jsonl *.yml
 include examples/snapshots/native.csv
 include examples/recording/commands.csv
@@ -43,6 +44,7 @@ recursive-include integrations/scaffold_go *.go go.mod go.sum
 recursive-include integrations/snapshot_exports *.go
 recursive-include integrations/scaffold_rust *.rs
 recursive-include src/tracebook/scaffold/go *.go go.mod README.md
+include src/tracebook/recording/samples/*.jsonl
 recursive-include src/tracebook/scaffold/rust/project *.rs Cargo.toml Cargo.lock README.md
 recursive-include integrations/intrepid_orderbook *.go
 include integrations/intrepid_orderbook/build

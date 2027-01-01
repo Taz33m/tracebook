@@ -83,6 +83,7 @@ jobs:
 
       - name: Check the three-engine comparison and native iceberg control
         run: just go-comparison
+      - run: just geseq-state
 
       - name: Reproduce the three-level limit missed by the extended fixtures
         run: |
@@ -153,7 +154,7 @@ jobs:
               (Path(os.environ["REPORT_ROOT"]) / "fifo-limit" / "qualification.json").read_text()
           )
           assert report["qualified"] is True
-          assert report["qualification_id"] == "sha256:ad0d2f440189c92164beea8c046113d146d5bd3a77e49a2303d349d7fc000783"
+          assert report["qualification_id"] == "sha256:93e6c91bdb8707bc00e45810fe38af8d5bdfa9c8215cfc51ba0adbc4f5cbcc11"
           assert report["campaign"]["campaign_id"] == "sha256:59d70645ff13f12fa4af23af69631714df22ef5f25cd1104b0c1124f98f71f6a"
           assert report["candidate_runs"] == 28
           assert report["suite"]["report"]["conformant_cases"] == 3
@@ -182,7 +183,7 @@ jobs:
               (Path(os.environ["REPORT_ROOT"]) / "fifo-partial" / "qualification.json").read_text()
           )
           assert report["qualified"] is True
-          assert report["qualification_id"] == "sha256:7091bbc7f18266bc74c95fc88f69e5de2e3d4ad9fc603b593fb954addb50c7e9"
+          assert report["qualification_id"] == "sha256:c75b7b7136ae59f6c87d48762b4c3bbea9546d44cc0673e3d8136c5ad53e6341"
           assert report["campaign"]["campaign_id"] == "sha256:297f895b99ac26f92287ababd1dcc25b68b0be98787e9b9d814d5cd241769cf9"
           assert report["candidate_runs"] == 28
           assert report["suite"]["report"]["conformant_cases"] == 3
@@ -211,7 +212,7 @@ jobs:
               (Path(os.environ["REPORT_ROOT"]) / "fifo-decimal" / "qualification.json").read_text()
           )
           assert report["qualified"] is True
-          assert report["qualification_id"] == "sha256:e6046f165970df6ace5bf09d4123d9e0b98927f7c03d075e65461f8e1444ef44"
+          assert report["qualification_id"] == "sha256:f5ba8265a1902cb0d3a8af650c20a5a576994d55248aedd08b3ef450a2afc2b3"
           assert report["campaign"]["campaign_id"] == "sha256:65451ec20feefb54f74f2f7e194170ab6b77ff0e5f2a7370ba91d1219827dbf6"
           assert report["candidate_runs"] == 28
           assert report["suite"]["report"]["conformant_cases"] == 3
@@ -253,7 +254,7 @@ jobs:
               (Path(os.environ["REPORT_ROOT"]) / "fifo-full" / "failure.json").read_text()
           )
           assert report["qualified"] is False
-          assert report["qualification_id"] == "sha256:34a555a06d5cf91b59b48706beec92fd91b9c327c710d24c1a7d2a3a57962451"
+          assert report["qualification_id"] == "sha256:5fe840b5674c009df60f5ab2786c3760042431521acb387fcfd0906801d7fd69"
           assert report["campaign"]["campaign_id"] == "sha256:61464afc70170352bc6eecb6ccb22f120d05166d6f5cb7926ce5d43adf8a6b41"
           assert failure["failure_id"] == "failure-1ce2954857800b3a068d"
           assert failure["original_event_count"] == 7

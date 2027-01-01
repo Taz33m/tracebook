@@ -1,0 +1,6 @@
+{"session":"node-fill","symbol":"X","order_id":"1","status":"NEW","order_status":"NEW","total":5,"filled":0,"withdrawn":0,"remaining":5,"resting":5}
+{"session":"node-fill","symbol":"X","order_id":"1","status":"PARTIALLY_FILLED","order_status":"PARTIALLY_FILLED","total":5,"filled":2,"withdrawn":0,"remaining":3,"resting":3}
+{"session":"node-fill","symbol":"X","order_id":"1","status":"FILLED","order_status":"FILLED","total":5,"filled":5,"withdrawn":0,"remaining":0,"resting":null}
+{"session":"node-cancel","symbol":"X","order_id":"1","status":"NEW","order_status":"NEW","total":5,"filled":0,"withdrawn":0,"remaining":5,"resting":5}
+{"session":"node-cancel","symbol":"X","order_id":"1","status":"PARTIALLY_FILLED","order_status":"PARTIALLY_FILLED","total":5,"filled":2,"withdrawn":0,"remaining":3,"resting":3}
+{"session":"node-cancel","symbol":"X","order_id":"1","status":"CANCELLED","order_status":"CANCELLED","total":5,"filled":2,"withdrawn":3,"remaining":0,"resting":null}

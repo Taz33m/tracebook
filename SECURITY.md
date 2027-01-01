@@ -1,6 +1,6 @@
 # Security Policy
 
-`tracebook` is an alpha matching-engine conformance, qualification, and
+`tracebook` is a matching-engine conformance, qualification, and
 failure-forensics toolkit that also ships simulation and replay utilities. It
 executes configured candidate adapter commands with the caller's permissions;
 timeouts do not sandbox those processes. It does not provide exchange
@@ -10,6 +10,7 @@ connectivity, custody, account management, or trading advice.
 
 | Version | Supported |
 | --- | --- |
+| `1.0.x` | Yes |
 | `0.9.x` | Yes |
 | `0.8.x` | Yes |
 | `0.7.x` | Yes |

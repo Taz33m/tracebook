@@ -199,3 +199,27 @@ go-comparison:
     done
     python -m integrations.scaffold_go.compare --check
     sh integrations/scaffold_go/iceberg/verify.sh
+
+# Regenerate the two independent maker lifecycles without an adapter.
+geseq-state:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT
+    (cd integrations/scaffold_go/geseq && GOWORK=off go run -mod=readonly ./state) > "$tmp/live"
+    cmp src/tracebook/recording/samples/geseq.jsonl "$tmp/live"
+    tracebook check-state "$tmp/live"
+
+node-state:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT
+    cp integrations/scaffold_node/{package.json,package-lock.json,pin.mjs,state.mjs} "$tmp"
+    (cd "$tmp" && npm ci --ignore-scripts --no-audit --no-fund && node state.mjs > live)
+    cmp src/tracebook/recording/samples/node.jsonl "$tmp/live"
+    tracebook check-state "$tmp/live"
+
+# Go 1.24+ and Node 24. Compare native captures before running the checker.
+native-state: geseq-state node-state
+    sh integrations/scaffold_go/iceberg/verify.sh

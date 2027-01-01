@@ -20,6 +20,25 @@ reference engine and your Rust, C++, Java, Python, or other candidate. It stops
 at the first semantic difference, explains what drifted, and reduces the
 failure to a deterministic JSONL reproducer.
 
+### A filled order that still trades
+
+Run a real regression from a fresh Python 3.10–3.13 environment. The wheel
+contains the recordings. The demo runs offline with no compiler or checkout.
+
+If upgrading an environment with `tracebook-sim` 0.5.x, first run
+`python -m pip uninstall -y tracebook-sim` to remove the legacy package.
+
+```sh
+python -m pip install "tracebook-conformance==1.0.0"
+tracebook demo
+```
+
+An iceberg buy returned `FILLED`, but one lot still rested. A second seller
+traded against the same ID. The demo checks this [native evidence](docs/order-state.md),
+compares it with a local patch and checks maker histories from Go and Node.
+Use `tracebook demo --json` for machine-readable reports. Exit 0 means the
+expected findings reproduced, including the original failure.
+
 ### Same fills. Wrong order.
 
 Both engines traded 69 units at the same price and ended with empty books.
@@ -53,28 +72,22 @@ found an iceberg buy reported as `FILLED` with a lot still on the book.
 A third seller traded that lot. The test runs on two pinned Intrepid
 revisions and checks a local correction to both.
 
-From a fresh environment with this checkout installed, [check the native
-order state](docs/order-state.md) without building Go. The first recording
-exits 1 with three inconsistent results. The control passes all five cases.
-This command is newer than the 0.9.0 wheel.
+Check each recording separately. The original exits 1 with three inconsistent
+results. The local control exits 0 for the same five cases.
 
 ```sh
-python -m pip install .
-tracebook check-state integrations/scaffold_go/iceberg/affected.jsonl
-tracebook check-state integrations/scaffold_go/iceberg/control.jsonl
+tracebook demo --sample affected | tracebook check-state -
+tracebook demo --sample control | tracebook check-state -
 ```
 
 ## Compare two exports without an adapter
-
-If upgrading an environment with `tracebook-sim` 0.5.x, first run
-`python -m pip uninstall -y tracebook-sim` to remove the legacy package.
 
 Order 3 should have been removed. The Go engine left four extra units
 on the ask at 100. Try the two files from this repository in a clean
 Python 3.10–3.13 environment.
 
 ```sh
-python -m pip install "tracebook-conformance==0.9.0"
+python -m pip install "tracebook-conformance==1.0.0"
 d=examples/snapshots
 tracebook diff "$d/expected.json" "$d/native.csv" --actual-map "$d/columns.json"
 ```
@@ -188,7 +201,7 @@ Tracebook requires Python 3.10-3.13. Install the dependency-light conformance
 distribution and materialize the current hash-verified adversarial suite:
 
 ```bash
-python -m pip install "tracebook-conformance==0.9.0"
+python -m pip install "tracebook-conformance==1.0.0"
 tracebook-conformance sample ./tracebook-suite-v2 --suite-version v2
 tracebook-conformance --help
 ```
@@ -196,12 +209,12 @@ tracebook-conformance --help
 Suite v2 is the current default; the explicit option makes the copied contract
 unambiguous if a later release adds another suite. These commands do not
 require a source checkout, NumPy, or psutil. Install
-`tracebook-sim==0.9.0` instead when you need the simulator, benchmark,
+`tracebook-sim==1.0.0` instead when you need the simulator, benchmark,
 profiling, visualization, replay, or corpus commands. Users migrating that
 distribution from 0.5.x must use the uninstall-first handoff above:
 
 ```bash
-python -m pip install "tracebook-sim==0.9.0"
+python -m pip install "tracebook-sim==1.0.0"
 ```
 
 The
@@ -267,7 +280,7 @@ reduces to four events while preserving the same maker-priority defect.
   <img src="https://raw.githubusercontent.com/Taz33m/tracebook/main/docs/assets/failure-proof.png" alt="Tracebook finds queue-priority drift at event 173 and reduces it to four events" width="860" />
 </p>
 
-With the 0.9.0 wheel installed, rustup with Rust 1.88.0, a native linker, and
+With the 1.0.0 wheel installed, rustup with Rust 1.88.0, a native linker, and
 access to the pinned Cargo dependencies, run this in an empty directory:
 
 ```bash
@@ -306,7 +319,7 @@ tracebook-conformance minimize events.jsonl --self-trade-policy CANCEL_RESTING \
   --output proof.json --candidate ./affected-adapter
 ```
 
-To export a review directory in one step, use a checkout of `v0.9.0` with
+To export a review directory in one step, use a checkout of `v1.0.0` with
 both adapter commands locally available.
 
 ```sh
@@ -387,11 +400,11 @@ these are separate version boundaries. `fifo-limit-v1` qualification does not
 run STP or pro-rata cases, so unsupported features stay explicit without
 becoming false failures.
 
-With the 0.9.0 conformance wheel installed, `tracebook-conformance qualify-pair` takes the
+With the 1.0.0 conformance wheel installed, `tracebook-conformance qualify-pair` takes the
 adapter and a pinned Git commit, builds two independent captures, and verifies
 the resulting FIFO evidence. [Run the Go example or bring your adapter](https://github.com/Taz33m/tracebook/blob/main/docs/conformance.md#captured-two-run-evidence).
 
-The 0.9.0 wheel includes the captured evidence commands. Record the wheel
+The 1.0.0 wheel includes the captured evidence commands. Record the wheel
 hash and candidate revision with the two qualification reports.
 
 For release evidence, do not rely on one successful workspace. Start a captured
@@ -497,7 +510,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - run: python -m pip install "tracebook-conformance==0.9.0"
+      - run: python -m pip install "tracebook-conformance==1.0.0"
       - run: make build
       - run: |
           tracebook-conformance qualify \
@@ -599,7 +612,7 @@ cross-platform support claim.
 ## Contributing
 
 Tracebook supports Python 3.10 through 3.13 on the platform boundary above and
-is alpha software. The packaged FIFO proof requires Rust 1.88.0 and a native linker.
+maintains [1.x compatibility](docs/api-stability.md). The packaged FIFO proof requires Rust 1.88.0 and a native linker.
 
 ```bash
 git clone https://github.com/Taz33m/tracebook.git

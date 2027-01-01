@@ -1,0 +1,11 @@
+{
+  "artifact_type": "tracebook.order_state",
+  "consistent": true,
+  "examples": [],
+  "inconsistent_observations": 0,
+  "observations": 5,
+  "orders": 5,
+  "schema_version": 1,
+  "source_sha256": "sha256:11e5f5049671e3bec52c6cde7efebef8b0c5ad6bfcae45b1e5eeb5aadbb1cd05",
+  "violations": {}
+}

@@ -1,6 +1,7 @@
 name: Node order book integration
 
 on:
+  workflow_call:
   workflow_dispatch:
   pull_request:
     paths:
@@ -43,3 +44,4 @@ jobs:
           just-version: "1.59.0"
       - run: python -m pip install -e . pytest
       - run: just node-check
+      - run: just node-state

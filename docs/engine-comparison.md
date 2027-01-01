@@ -20,7 +20,7 @@ pricing rule.
 
 ## Reproduce the table
 
-From the 0.9.0 source tree with a fresh Python 3.10–3.13 environment,
+From the 1.0.0 source tree with a fresh Python 3.10–3.13 environment,
 Go 1.24 or newer, Bash and Just, run the following. The command downloads
 locked Go modules, builds and executes native code and compares the entire
 result with the [saved JSON](../integrations/scaffold_go/comparison.json).
@@ -30,13 +30,12 @@ If upgrading an environment with `tracebook-sim` 0.5.x, first run
 `python -m pip uninstall -y tracebook-sim` to remove the legacy package.
 
 ```sh
-python -m pip install "tracebook-conformance==0.9.0"
+python -m pip install "tracebook-conformance==1.0.0"
 just go-comparison
 ```
 
-For the current checkout use `python -m pip install .` in a fresh
-environment. Its iceberg regression now calls [`check-state`](order-state.md),
-which the 0.9.0 wheel predates. After downloading the
+The iceberg regression also runs [`check-state`](order-state.md).
+After downloading the
 modules, run `python -m integrations.scaffold_go.compare` to print fresh
 JSON alone. The [driver](../integrations/scaffold_go/compare.py) uses
 each integer seed from 42 through 66 directly for each profile, with 200

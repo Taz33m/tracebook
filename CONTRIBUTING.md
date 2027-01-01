@@ -1,8 +1,7 @@
 # Contributing
 
-Thanks for helping make `tracebook` better. This matching-engine conformance,
-qualification, and failure-forensics toolkit is early alpha, so the best
-contributions are focused, tested, and honest about behavior.
+Keep contributions focused and tested. Describe the observed behavior and
+check changes against the [1.x compatibility policy](docs/api-stability.md).
 
 ## Development Setup
 
@@ -62,7 +61,7 @@ python -m build --sdist --wheel --outdir dist/simulator packaging/tracebook-sim
 python tools/verify_distribution_privacy.py dist/conformance/* dist/simulator/*
 python -m twine check dist/conformance/* dist/simulator/*
 python tools/verify_distribution_split.py \
-  --expected-version 0.9.0 \
+  --expected-version 1.0.0 \
   --conformance-wheel dist/conformance/*.whl \
   --sim-wheel dist/simulator/*.whl \
   --resolver-runtime-checks
@@ -71,7 +70,7 @@ python tools/verify_sdist_wheel_agreement.py \
   --conformance-sdist dist/conformance/*.tar.gz \
   --sim-wheel dist/simulator/*.whl \
   --sim-sdist dist/simulator/*.tar.gz \
-  --expected-version 0.9.0
+  --expected-version 1.0.0
 python tools/smoke_conformance_wheel.py dist/conformance/*.whl
 ```
 

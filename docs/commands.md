@@ -10,16 +10,16 @@ This guide collects the commands a reviewer, contributor, or benchmark author is
 
 ## Check the result of one engine
 
-With the current source installed, run `tracebook check-state observations.jsonl`
+Use `tracebook demo` to replay the bundled captures offline. For your own data, run `tracebook check-state observations.jsonl`
 to [check native statuses, fills and resting quantities](order-state.md).
-Use `--json` for a structured report. This command postdates the 0.9.0 wheel.
+Use `--json` for a structured report.
 
 ## Compare books and connect an engine
 
 If upgrading an environment with `tracebook-sim` 0.5.x, first run
 `python -m pip uninstall -y tracebook-sim` to remove the legacy package.
 
-Install with `python -m pip install "tracebook-conformance==0.9.0"` in a fresh environment. Run
+Install with `python -m pip install "tracebook-conformance==1.0.0"` in a fresh environment. Run
 `tracebook diff before.json after.csv` to compare two books, or
 `tracebook snapshot trace.jsonl` to export a reference.
 [See a complete example with native field mapping](snapshots.md).
@@ -43,7 +43,7 @@ options before `--candidate`. The remaining arguments go to the adapter.
 Conformance and core-library install:
 
 ```bash
-python -m pip install "tracebook-conformance==0.9.0"
+python -m pip install "tracebook-conformance==1.0.0"
 ```
 
 This ordinary install has no mandatory runtime dependencies and does not
@@ -51,14 +51,14 @@ resolve NumPy or psutil. Install the compatibility facade for simulator and
 workbench commands:
 
 ```bash
-python -m pip install "tracebook-sim==0.9.0"
+python -m pip install "tracebook-sim==1.0.0"
 ```
 
 For the one-time full-surface migration from `tracebook-sim` 0.5.x, continue
 after the uninstall above with:
 
 ```bash
-python -m pip install "tracebook-sim==0.9.0"
+python -m pip install "tracebook-sim==1.0.0"
 ```
 
 See the [package-boundary decision](../packaging/lightweight-conformance.md)
@@ -163,7 +163,7 @@ fixed semantic surface.
 
 Prepare and verify a release-grade two-run evidence pair:
 
-The 0.9.0 wheel includes both evidence commands. Record the wheel hash with the reports.
+The 1.0.0 wheel includes both evidence commands. Record the wheel hash with the reports.
 
 ```bash
 tracebook-conformance evidence-init /path/to/candidate \
@@ -289,7 +289,7 @@ Options:
 Install the optional dashboard dependencies before starting the interactive UI:
 
 ```bash
-python -m pip install "tracebook-sim[dashboard]==0.9.0"
+python -m pip install "tracebook-sim[dashboard]==1.0.0"
 tracebook-dashboard --port 8050 --demo-simulation --demo-throughput 200 --seed 1337
 ```
 

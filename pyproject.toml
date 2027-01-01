@@ -25,7 +25,7 @@ keywords = [
   "simulation",
 ]
 classifiers = [
-  "Development Status :: 3 - Alpha",
+  "Development Status :: 5 - Production/Stable",
   "Intended Audience :: Developers",
   "Intended Audience :: Financial and Insurance Industry",
   "Operating System :: POSIX :: Linux",
@@ -102,6 +102,7 @@ tracebook = ["py.typed"]
 "tracebook.conformance.fixtures.v1" = ["*.json", "*.jsonl"]
 "tracebook.conformance.fixtures.v2" = ["*.json", "*.jsonl"]
 "tracebook.book_replay.fixtures" = ["*.jsonl"]
+"tracebook.recording" = ["samples/*.jsonl"]
 "tracebook.visualization.web" = ["*.html", "*.css", "*.js"]
 
 [tool.pytest.ini_options]
