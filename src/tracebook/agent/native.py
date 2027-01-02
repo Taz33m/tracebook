@@ -23,7 +23,11 @@ _CASES = ("no_cross", "first_peak", "two_peaks", "partial_reload", "full_cross",
 
 
 def _source() -> Path:
-    for entry in metadata.files("tracebook-conformance") or ():
+    try:
+        installed = metadata.files("tracebook-conformance")
+    except metadata.PackageNotFoundError:
+        installed = None
+    for entry in installed or ():
         if entry.match("share/tracebook/agent/iceberg/status_test.go"):
             return Path(entry.locate()).parent
     return Path(__file__).resolve().parents[3] / "integrations/scaffold_go/iceberg"

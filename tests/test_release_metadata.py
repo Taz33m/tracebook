@@ -306,6 +306,12 @@ def test_public_install_surfaces_warn_before_the_legacy_ownership_handoff():
         assert text.index(uninstall) < first_install
 
 
+def test_conformance_guide_extracts_the_downloaded_version():
+    text = (ROOT / "docs/conformance.md").read_text(encoding="utf-8")
+    assert f"tar -xzf tracebook_conformance-{__version__}.tar.gz" in text
+    assert f"cd tracebook_conformance-{__version__}" in text
+
+
 def test_citation_metadata_tracks_the_public_release():
     citation = (ROOT / "CITATION.cff").read_text(encoding="utf-8")
     security = (ROOT / "SECURITY.md").read_text(encoding="utf-8")

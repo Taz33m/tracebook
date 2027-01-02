@@ -38,7 +38,7 @@ def answer(case):
     return reply
 
 
-def test_scoped_case_custom_control_and_refresh(tmp_path, capsys):
+def test_scoped_case_custom_control_and_refresh(tmp_path, capsys, monkeypatch):
     path = tmp_path / "private name"
     path.write_bytes(b"\n" + demo._read("affected"))
     control = tmp_path / "control"
@@ -75,7 +75,20 @@ def test_scoped_case_custom_control_and_refresh(tmp_path, capsys):
     assert run("verify", reply, *flags, "--task", "explain") == 2
     control.write_bytes(control.read_bytes() + b"\n")
     assert run("verify", reply, *flags) == 2
+    monkeypatch.setattr(
+        "tracebook.agent.server.serve", lambda _: pytest.fail("started MCP with a stale case")
+    )
     assert run("serve", *flags, "--expect", case["case_id"]) == 2
+    assert "case changed since connection setup" in capsys.readouterr().err
+
+
+def test_source_checkout_without_distribution_metadata(monkeypatch):
+    def missing(name):
+        raise native.metadata.PackageNotFoundError(name)
+
+    monkeypatch.setattr(native.metadata, "files", missing)
+    assert build()["origin"]["recipe_sha256"] == native.recipe()
+    assert b"agent_refill" in native.render(4)
 
 
 def test_no_fabricated_control_or_origin(tmp_path):

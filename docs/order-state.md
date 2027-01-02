@@ -15,7 +15,7 @@ Use a fresh Python 3.10–3.13 environment. The installed wheel includes all
 four recordings, so the demo needs no working tree or network.
 
 ```sh
-python -m pip install "tracebook-conformance==1.0.0"
+python -m pip install "tracebook-conformance==1.1.0"
 tracebook demo
 tracebook demo --sample affected | tracebook check-state -
 ```

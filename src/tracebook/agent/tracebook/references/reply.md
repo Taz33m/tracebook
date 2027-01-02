@@ -19,7 +19,7 @@ For the public regression, preview the generated test with
 tracebook agent verify reply.json --test-out status_test.go
 ```
 
-When native execution is requested, run
+Only the bundled regression supports native execution. For that task, when requested, run
 
 ```sh
 tracebook agent verify reply.json --run-native --output receipt.json

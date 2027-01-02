@@ -239,7 +239,7 @@ distribution for its example adapter and enter the extracted directory:
 
 ```bash
 python -m pip download --no-deps --no-binary=:all: "tracebook-conformance==1.1.0"
-tar -xzf tracebook_conformance-1.0.0.tar.gz
+tar -xzf tracebook_conformance-1.1.0.tar.gz
 cd tracebook_conformance-1.1.0
 ```
 

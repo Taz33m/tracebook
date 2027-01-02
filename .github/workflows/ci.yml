@@ -66,6 +66,12 @@ jobs:
       - name: Verify a clean install of both distributions outside the checkout
         run: just wheel-smoke
 
+      - uses: actions/setup-go@v7
+        if: matrix.python-version == '3.13'
+        with:
+          go-version: "1.24.x"
+          cache-dependency-path: integrations/scaffold_go/iceberg/*.sum
+
       - name: Check installed skill, MCP client and native agent regression
         if: matrix.python-version == '3.13'
         run: |
