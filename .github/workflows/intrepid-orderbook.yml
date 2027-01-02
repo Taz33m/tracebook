@@ -282,6 +282,10 @@ jobs:
             revision: "51d480cdb68b9989febb0b075d291cf891f425b3"
           - tag: v0.29.0
             revision: "6d2018ad59c1a4f925ab654a1229d387cacf9b2f"
+          - tag: v0.30.1
+            revision: "8aceda703222a10741d5894d334ee1650be6775a"
+          - tag: v0.32.0
+            revision: "893831039a396fab292fceb8ebf648582632d2ec"
     env:
       CANDIDATE_TAG: ${{ matrix.tag }}
       CANDIDATE_REVISION: ${{ matrix.revision }}
