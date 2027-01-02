@@ -5,6 +5,7 @@ import {
     alignFills,
     difference,
     filledQuantity,
+    scaled,
 } from "./replay.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -15,7 +16,7 @@ const el = (tag, text, cls) => {
     return n;
 };
 
-let data, mode, index, comparison, timeline, single;
+let data, mode, index, comparison, timeline, single, identity, drawn;
 const fmt = (n) => String(n).padStart(2, "0");
 // Lifecycle messages also carry a default LIMIT type. Only a new order
 // uses that type, and a market order's zero price is a placeholder.
@@ -223,6 +224,36 @@ function displayRuns(pair) {
     }
 }
 
+// Set the second half of an example headline in the color of its outcome.
+function emphasize(heading, cls) {
+    const [, start, end] = heading.textContent.match(/^(.*?[.,] )(.*)$/);
+    heading.replaceChildren(start, el("em", end, cls));
+}
+
+// Give each resting order one color for the whole replay. The reference
+// decides who was first, so a color never changes sides with the builds.
+function identify(rows) {
+    const colors = new Map();
+    const other = { green: "orange", orange: "green" };
+    for (const { event, reference } of rows) {
+        const trades = reference?.trades ?? [];
+        if (trades.length !== 2) continue;
+        const ids = trades.map((t) => maker(event, t));
+        if (ids.includes(null) || ids[0] === ids[1]) continue;
+        const [a, b] = ids.map((id) => colors.get(id));
+        colors.set(ids[0], a ?? other[b] ?? "green");
+        if (!b) colors.set(ids[1], other[colors.get(ids[0])]);
+    }
+    return colors;
+}
+function maker(e, t) {
+    if (e.side === "SELL" && e.order_id === t.sell_order_id)
+        return t.buy_order_id;
+    if (e.side === "BUY" && e.order_id === t.buy_order_id)
+        return t.sell_order_id;
+    return null;
+}
+
 function load(d, key, filename, pair = null, target) {
     comparison = pair;
     single = !pair && !key ? { run: d, name: filename } : null;
@@ -262,6 +293,8 @@ function load(d, key, filename, pair = null, target) {
           d.engine.version +
           " · " +
           (d.failure?.path ?? "Conformant");
+    if (key) emphasize($("title"), d.failure ? "differs" : "agrees");
+    $("reduced").hidden = !key;
     const attempted = d.frames.at(-1)?.candidate === null;
     $("count").textContent =
         d.compared + " / " + d.total + (attempted ? " attempted" : " checked");
@@ -312,12 +345,24 @@ function load(d, key, filename, pair = null, target) {
             pair.files[1].name +
             (examplePair ? " · Flash regression" : " · No upload");
     }
+    identity = identify(timeline);
     $("events").replaceChildren();
     timeline.forEach(({ event: e, reference: r }, i) => {
         const b = el("button");
         const [action, parameters] = describe(e);
-        const label = el("span", action);
+        const label = el("span");
+        if (e.op === "new") {
+            label.className = "order";
+            label.append(
+                el("span", e.side, "side"),
+                " ",
+                el("span", String(e.quantity), "size"),
+                " ",
+                el("span", e.symbol, "symbol"),
+            );
+        } else label.append(action);
         label.append(el("small", parameters));
+        if (identity.has(e.order_id)) b.classList.add(identity.get(e.order_id));
         b.append(el("b", fmt(r.index)), label);
         if (pair && timeline[i].sides.includes(null)) {
             const side = timeline[i].sides[0] ? "A" : "B";
@@ -333,11 +378,15 @@ function load(d, key, filename, pair = null, target) {
     );
 }
 
-function cell(t, e, rank, cls) {
-    if (!t) return el("div", "—", "row");
+function cell(t, e, rank, cls, colors) {
+    if (!t) return el("div", "—", "row empty");
     const incomingSell = e.side === "SELL" && e.order_id === t.sell_order_id;
     const incomingBuy = e.side === "BUY" && e.order_id === t.buy_order_id;
-    const box = el("div", null, "row " + cls);
+    const box = el(
+        "div",
+        null,
+        "row " + (colors.get(maker(e, t)) ?? cls),
+    );
     const label = el("div");
     label.append(
         el(
@@ -357,7 +406,9 @@ function cell(t, e, rank, cls) {
         ),
     );
     if (t.symbol !== e.symbol) label.append(el("small", t.symbol));
-    box.append(label, el("span", t.quantity + " @ " + t.price));
+    const amount = el("span", null, "amount");
+    amount.append(el("b", t.quantity), " @ " + t.price);
+    box.append(label, amount);
     return box;
 }
 function failureNote(failure, frame) {
@@ -467,6 +518,154 @@ function showState(frame) {
     }
 }
 
+// One strand for each unit traded, up to 80. Larger or fractional fills keep
+// their proportions. The eye can then weigh both fills before reading them.
+function strands(e, a, moved, colors) {
+    const { places, units } = scaled(a.map((t) => t.quantity));
+    const total = units[0] + units[1];
+    const exact = !places && total <= 80n;
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 100 100");
+    svg.setAttribute("preserveAspectRatio", "none");
+    svg.setAttribute("aria-hidden", "true");
+    units.forEach((quantity, k) => {
+        const n = exact
+            ? Number(quantity)
+            : Math.max(1, Number((quantity * 160n + total) / (total * 2n)));
+        const color = colors.get(maker(e, a[k]));
+        for (let i = 0; i < n; i++) {
+            const y = (slot) => slot * 53.5 + 3.5 + ((i + 0.5) / n) * 39.5;
+            const from = y(k);
+            const to = y(moved ? 1 - k : k);
+            const p = document.createElementNS(svg.namespaceURI, "path");
+            p.setAttribute("class", color ?? (k ? "orange" : "green"));
+            p.setAttribute("d", curve(from, to));
+            p.dataset.other = curve(from, y(moved ? k : 1 - k));
+            svg.append(p);
+        }
+    });
+    return svg;
+}
+const curve = (from, to) =>
+    "M0 " + from + "C48 " + from + " 52 " + to + " 100 " + to;
+
+// Opening a fill draws its strands. Switching builds at the same event moves
+// the candidate's fills to their new places. The DOM is already final.
+function animateFills(rows, moved) {
+    const key = timeline[index].reference.index + "/" + comparison?.pane;
+    const previous = drawn;
+    drawn = { key, moved };
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const svg = rows.querySelector("svg");
+    if (previous?.key !== key) {
+        svg.animate(
+            { clipPath: ["inset(0 100% 0 0)", "inset(0 0 0 0)"] },
+            { duration: 700, easing: "cubic-bezier(.6,0,.2,1)" },
+        );
+        return;
+    }
+    if (previous.moved === moved) return;
+    const timing = {
+        duration: 760,
+        easing: "cubic-bezier(.7,0,.2,1)",
+        fill: "backwards",
+    };
+    const paths = [...svg.children];
+    paths.forEach((p, i) =>
+        p.animate(
+            {
+                d: [p.dataset.other, p.getAttribute("d")].map(
+                    (d) => 'path("' + d + '")',
+                ),
+            },
+            { ...timing, delay: (i / paths.length) * 160 },
+        ),
+    );
+    const cells = [...rows.querySelectorAll(".pair > .row:last-child")];
+    cells.forEach((box, i) => {
+        const distance = cells[1 - i].offsetTop - box.offsetTop;
+        box.animate(
+            {
+                transform: [
+                    "translateY(" + distance + "px)",
+                    "translateY(0)",
+                ],
+            },
+            { ...timing, delay: 80 },
+        );
+    });
+}
+
+// The summary an engine usually reports, then the evidence it leaves out.
+function showChecks(frame) {
+    const list = $("checks");
+    list.replaceChildren();
+    const r = frame?.reference,
+        c = frame?.candidate;
+    list.hidden = !r || !c;
+    if (list.hidden) return;
+    const check = (name, same, value, verdict) => {
+        const item = el("div", null, same ? "agrees" : "differs");
+        if (same === null) item.className = "unknown";
+        item.append(
+            el("dt", name),
+            el("dd", verdict ?? (same ? "Match" : "Differs")),
+            el("dd", value, "value"),
+        );
+        list.append(item);
+    };
+    const pair = (a, b) => (a === b ? a : a + " ≠ " + b);
+    const diff = difference(frame);
+    if (r.outcome.reason || c.outcome.reason)
+        check(
+            "Outcome",
+            r.outcome.reason === c.outcome.reason,
+            pair(
+                ...[r, c].map((o) => o.outcome.reason ?? "Applied"),
+            ),
+        );
+    const units = [r, c].map((o) => filledQuantity(o.trades, frame.event.symbol));
+    // Fills in several symbols have no single total, so there is no verdict.
+    const totals = !units.includes(null);
+    check(
+        "Units traded",
+        totals ? units[0] === units[1] : null,
+        pair(...units.map((u) => u ?? "mixed symbols")),
+        totals ? null : "Not compared",
+    );
+    check(
+        "Resting orders",
+        r.resting_order_count === c.resting_order_count,
+        pair(String(r.resting_order_count), String(c.resting_order_count)),
+    );
+    check(
+        "Book state",
+        r.state_hash === c.state_hash,
+        pair(r.state_hash.slice(0, 8), c.state_hash.slice(0, 8)),
+    );
+    const { paired, moved } = alignFills(r.trades, c.trades);
+    const same = paired && !moved;
+    const first = diff?.fill;
+    check(
+        "Fill order",
+        same,
+        !r.trades.length && !c.trades.length
+            ? "No fills"
+            : same
+              ? r.trades.length + (r.trades.length === 1 ? " fill" : " fills")
+              : paired
+                ? "Same fills, moved"
+                : "Different fills",
+        same
+            ? null
+            : "Differs" +
+                  (first === undefined ? "" : " at fill " + (first + 1)),
+    );
+    // A final snapshot can expose a difference that no frame recorded.
+    if (!comparison && !diff && data.failure?.index === r.index)
+        check("Final check", false, data.failure.path);
+}
+
 function renderFills(chart, frame) {
     const { reference: r, candidate: c, event: e } = frame;
     const a = r?.trades ?? [],
@@ -476,6 +675,9 @@ function renderFills(chart, frame) {
     chart.append(rows);
     const { ranks, paired, moved } = alignFills(a, b);
     const linked = paired && n === 2;
+    // Orders that first met other partners can share a color. Rank decides here.
+    const met = a.map((t) => identity.get(maker(e, t)));
+    const colors = linked && met[0] === met[1] ? new Map() : identity;
     const pageSize = 24;
     const first = r ? difference(frame)?.fill : undefined;
     const controls = el("div", null, "fill-nav");
@@ -527,13 +729,14 @@ function renderFills(chart, frame) {
             );
             if (paired && n > 2 && ranks[j] !== j) rank.classList.add("moved");
             row.append(
-                cell(a[j], e, j + 1, color(j)),
+                cell(a[j], e, j + 1, color(j), colors),
                 rank,
                 cell(
                     b[destination],
                     e,
                     destination + 1,
                     color(linked ? ranks.indexOf(j) : j),
+                    colors,
                 ),
             );
             rows.append(row);
@@ -554,30 +757,10 @@ function renderFills(chart, frame) {
             ),
         );
     if (linked) {
-        const svg = document.createElementNS(
-            "http://www.w3.org/2000/svg",
-            "svg",
-        );
-        svg.setAttribute("viewBox", "0 0 100 100");
-        svg.setAttribute("preserveAspectRatio", "none");
-        svg.setAttribute("aria-hidden", "true");
-        for (const [y, col] of [
-            [23, "#178267"],
-            [77, "#cc5729"],
-        ]) {
-            const end = moved ? 100 - y : y;
-            const p = document.createElementNS(svg.namespaceURI, "path");
-            p.setAttribute(
-                "d",
-                "M0 " + y + " C45 " + y + " 55 " + end + " 100 " + end,
-            );
-            p.setAttribute("stroke", col);
-            p.setAttribute("stroke-width", "2");
-            p.setAttribute("fill", "none");
-            svg.append(p);
-        }
-        rows.append(svg);
-    }
+        rows.classList.add("linked");
+        rows.append(strands(e, a, moved, colors));
+        animateFills(rows, moved);
+    } else drawn = null;
     if (!n) {
         const line = el("div", null, "pair");
         for (const [side, o] of [r, c].entries()) {
@@ -634,6 +817,7 @@ function show(i) {
     const f = frameAt(i),
         chart = $("chart");
     chart.replaceChildren();
+    showChecks(f);
     showState(timeline[i]);
     $("prev").disabled = i <= 0;
     $("next").disabled = i >= timeline.length - 1;
@@ -646,11 +830,11 @@ function show(i) {
         b.setAttribute("aria-current", String(i === j));
         if (i === j) {
             const box = $("events"),
-                y =
-                    b.getBoundingClientRect().top -
-                    box.getBoundingClientRect().top;
-            if (y < 0 || y + b.offsetHeight > box.clientHeight)
-                box.scrollTop += y;
+                x =
+                    b.getBoundingClientRect().left -
+                    box.getBoundingClientRect().left;
+            if (x < 0 || x + b.offsetWidth > box.clientWidth)
+                box.scrollLeft += x - (box.clientWidth - b.offsetWidth) / 2;
         }
     });
     $("raw").textContent = JSON.stringify(

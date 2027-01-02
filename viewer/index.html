@@ -8,6 +8,23 @@
             content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
         />
         <title>Tracebook — Matching engine replay</title>
+        <meta name="color-scheme" content="dark" />
+        <meta name="theme-color" content="#06090c" />
+        <link rel="icon" href="logo.svg" type="image/svg+xml" />
+        <link
+            rel="preload"
+            href="inter.woff2"
+            as="font"
+            type="font/woff2"
+            crossorigin
+        />
+        <link
+            rel="preload"
+            href="plex-mono.woff2"
+            as="font"
+            type="font/woff2"
+            crossorigin
+        />
         <link rel="stylesheet" href="style.css" />
         <script type="module" src="app.js"></script>
     </head>
@@ -16,25 +33,38 @@
             <div>
                 <strong
                     ><svg
-                        viewBox="0 0 32 32"
-                        width="32"
-                        height="32"
+                        viewBox="9 15 240 180"
+                        width="44"
+                        height="33"
                         aria-hidden="true"
                     >
-                        <path
-                            d="M1 5h11l4 3 4-3h11v22H20l-4 3-4-3H1Z"
-                            fill="currentColor"
-                        />
-                        <path
-                            d="M5 11h7m-7 5h7m-7 5h7m8-10h7m-7 10h7"
-                            stroke="white"
-                            stroke-width="2"
-                        />
-                        <path
-                            d="M18 16h11"
-                            stroke="#ff7644"
-                            stroke-width="3"
-                        /></svg
+                        <g
+                            fill="#00a3d3"
+                            stroke="#00a3d3"
+                            stroke-width="5"
+                            stroke-linejoin="round"
+                        >
+                            <path
+                                d="M18 38C54.1 29 90.2 33 113 54V84C90.2 63 54.1 59 18 68Z"
+                            />
+                            <path
+                                d="M18 85C54.1 76 90.2 80 113 101V131C90.2 110 54.1 106 18 115Z"
+                            />
+                            <path
+                                d="M18 132C54.1 123 90.2 127 113 148V178C90.2 157 54.1 153 18 162Z"
+                            />
+                            <path
+                                d="M222 38C185.9 29 149.8 33 127 54V84C149.8 63 185.9 59 222 68Z"
+                            />
+                            <path
+                                d="M222 132C185.9 123 149.8 127 127 148V178C149.8 157 185.9 153 222 162Z"
+                            />
+                            <path
+                                d="M240 85C196.7 76 149.8 80 127 101V131C149.8 110 196.7 106 240 115Z"
+                                fill="#ff435a"
+                                stroke="#ff435a"
+                            />
+                        </g></svg
                     >Tracebook</strong
                 >
                 <a href="checkpoints.html">Checkpoints</a>
@@ -68,8 +98,10 @@
                     </button>
                 </div>
             </div>
-            <h1 id="title">Matching engine replay</h1>
-            <p id="intro"></p>
+            <div class="hero">
+                <h1 id="title">Matching engine replay</h1>
+                <p id="intro"></p>
+            </div>
             <button id="add" hidden>+ Compare with another replay</button>
             <input hidden id="second" type="file" accept=".json" />
             <div id="comparison" hidden>
@@ -100,6 +132,9 @@
                 <aside>
                     <div class="cap">
                         <span id="window">Input events</span>
+                        <span id="reduced" hidden
+                            >Reduced from 15,739 events</span
+                        >
                         <span id="count"></span>
                     </div>
                     <label id="filter" hidden
@@ -137,6 +172,7 @@
                         </div>
                     </div>
                     <div id="chart"></div>
+                    <dl id="checks" hidden></dl>
                     <p id="note" aria-live="polite"></p>
                 </article>
             </section>

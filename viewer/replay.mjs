@@ -274,20 +274,24 @@ export function validate(d) {
     });
 }
 
-// Sum only comparable executions. Protocol decimals can contain hundreds
-// of digits, so use integers at a common decimal scale for this event.
+// Protocol decimals can contain hundreds of digits, so compare and add them
+// as integers at a common decimal scale.
+export function scaled(quantities) {
+    const parts = quantities.map((q) => q.split("."));
+    const places = Math.max(0, ...parts.map(([, f = ""]) => f.length));
+    return {
+        places,
+        units: parts.map(([whole, f = ""]) =>
+            BigInt(whole + f.padEnd(places, "0")),
+        ),
+    };
+}
+
+// Sum only comparable executions.
 export function filledQuantity(trades, symbol) {
-    let units = 0n,
-        places = 0;
-    for (const trade of trades) {
-        if (trade.symbol !== symbol) return null;
-        const [whole, fraction = ""] = trade.quantity.split(".");
-        if (places < fraction.length) {
-            units *= 10n ** BigInt(fraction.length - places);
-            places = fraction.length;
-        }
-        units += BigInt(whole + fraction.padEnd(places, "0"));
-    }
+    if (trades.some((trade) => trade.symbol !== symbol)) return null;
+    const { places, units: all } = scaled(trades.map((t) => t.quantity));
+    const units = all.reduce((sum, n) => sum + n, 0n);
     if (!places) return units.toString();
     const digits = units.toString().padStart(places + 1, "0");
     const fraction = digits.slice(-places).replace(/0+$/, "");

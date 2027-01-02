@@ -36,7 +36,7 @@ async function surface(t, width, file, ready, options = {}) {
             return route.fulfill({ json: options.capture });
         if (
             url.origin === origin &&
-            /^\/[\w.-]+\.(js|mjs|css|html|json)$/.test(url.pathname)
+            /^\/[\w.-]+\.(js|mjs|css|html|json|svg|woff2)$/.test(url.pathname)
         )
             return route.fulfill({ path: join(directory, url.pathname) });
         errors.push(url.href);
@@ -101,6 +101,137 @@ for (const width of [375, 1200]) {
         }
     });
 }
+
+test("the checks isolate the fill order while every total still matches", async (t) => {
+    const page = await viewer(t);
+    const verdicts = () =>
+        page.locator("#checks dd:not(.value)").allTextContents();
+    assert.deepEqual(await verdicts(), [
+        "Match",
+        "Match",
+        "Match",
+        "Differs at fill 1",
+    ]);
+    assert.equal(await page.locator("#checks .differs").count(), 1);
+    await page.click("#fixed");
+    assert.deepEqual(await verdicts(), ["Match", "Match", "Match", "Match"]);
+    const data = affected();
+    data.frames.at(-1).candidate.outcome = {
+        status: "rejected",
+        reason: "INVALID_ORDER",
+        message: null,
+    };
+    data.failure.category = "outcome";
+    data.failure.path = "$.observation.outcome.reason";
+    await upload(page, data);
+    await page.waitForSelector("#source:text('capture.json')");
+    assert.equal((await verdicts())[0], "Differs");
+    assert.match(
+        await page.innerText("#checks .value >> nth=0"),
+        /Applied ≠ INVALID_ORDER/,
+    );
+});
+
+test("each unit draws one strand and an order keeps its color on either side", async (t) => {
+    const page = await viewer(t);
+    const strands = async () => [
+        await page.locator(".fills path.green").count(),
+        await page.locator(".fills path.orange").count(),
+    ];
+    const first = page.locator(".pair").first().locator(".row").first();
+    assert.deepEqual(await strands(), [55, 14]);
+    assert.match(await first.getAttribute("class"), /green/);
+    assert.match(
+        await page.locator("#events button").first().getAttribute("class"),
+        /green/,
+    );
+    // Build A filled the second order first. Its color must not change.
+    await page.click("#example-pair");
+    assert.match(await first.innerText(), /#185199/);
+    assert.match(await first.getAttribute("class"), /orange/);
+    assert.deepEqual(await strands(), [55, 14]);
+});
+
+// A partial fill of each waiting order, then the sweep that removes both.
+function twoSweeps() {
+    const d = fixed();
+    const partial = d.frames[2];
+    partial.event.quantity = 20;
+    partial.reference.trades = ["185199", "146075"].map((id, i) => ({
+        ...partial.reference.trades[0],
+        buy_order_id: id,
+        quantity: i ? "13" : "7",
+    }));
+    partial.candidate.trades = structuredClone(partial.reference.trades);
+    return d;
+}
+
+test("an order keeps its color through every fill in the replay", async (t) => {
+    const page = await viewer(t);
+    await upload(page, twoSweeps());
+    await page.waitForSelector("#source:text('capture.json')");
+    const colors = () =>
+        page.$$eval(".pair .row:first-child", (rows) =>
+            Object.fromEntries(
+                rows.map((row) => [
+                    row.querySelector("strong").textContent,
+                    row.classList.contains("green") ? "green" : "orange",
+                ]),
+            ),
+        );
+    const last = await colors();
+    assert.deepEqual(last, { "#185199": "green", "#146075": "orange" });
+    await page.locator("#events button").nth(2).click();
+    assert.deepEqual(await colors(), last);
+    assert.equal(await page.locator(".fills path.green").count(), 7);
+    assert.equal(await page.locator(".fills path.orange").count(), 13);
+});
+
+test("strands keep their proportions beyond floating-point range", async (t) => {
+    const page = await viewer(t);
+    for (const [name, sizes] of [
+        ["huge.json", ["3" + "0".repeat(320), "1" + "0".repeat(320)]],
+        ["tiny.json", ["0." + "0".repeat(330) + "3", "0." + "0".repeat(330) + "1"]],
+    ]) {
+        const d = fixed(),
+            f = d.frames.at(-1);
+        for (const side of [f.reference, f.candidate])
+            side.trades.forEach((trade, i) => (trade.quantity = sizes[i]));
+        await upload(page, d, name);
+        await page.waitForSelector(`#source:text('${name}')`);
+        assert.equal(await page.locator(".fills path.green").count(), 60);
+        assert.equal(await page.locator(".fills path.orange").count(), 20);
+    }
+});
+
+test("fills in several symbols never claim that their totals match", async (t) => {
+    const page = await viewer(t);
+    const d = fixed(),
+        f = d.frames.at(-1);
+    for (const side of [f.reference, f.candidate]) side.trades[1].symbol = "OTHER";
+    await upload(page, d);
+    await page.waitForSelector("#source:text('capture.json')");
+    const units = page.locator("#checks > div", { hasText: "Units traded" });
+    assert.match(await units.innerText(), /Not compared\s+mixed symbols/);
+    assert.equal(await units.getAttribute("class"), "unknown");
+});
+
+test("changing builds animates the strands unless motion is reduced", async (t) => {
+    const page = await viewer(t);
+    const running = () =>
+        page.evaluate(
+            () =>
+                document
+                    .getAnimations()
+                    .filter((a) => a.effect.target.closest(".fills")).length,
+        );
+    await page.click("#fixed");
+    assert.ok((await running()) > 69);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.click("#affected");
+    assert.equal(await running(), 0);
+    assert.equal(await page.locator(".fills path").count(), 69);
+});
 
 test("an invalid upload keeps the last good replay and permits recovery", async (t) => {
     const page = await viewer(t);
@@ -956,6 +1087,11 @@ for (const width of [320, 375, 820, 1280]) {
         const verdict = page.locator("#verdict");
         const detail = page.locator("#evidence");
         assert.match(await selected.innerText(), /Buy 1/);
+        const background = () =>
+            selected.evaluate((b) => getComputedStyle(b).backgroundColor);
+        const resting = await background();
+        await selected.hover();
+        assert.equal(await background(), resting);
         assert.match(await verdict.innerText(), /1 of 4/);
         const rows = page.locator("#evidence tbody tr");
         assert.deepEqual(await rows.first().locator("td").allTextContents(), [
