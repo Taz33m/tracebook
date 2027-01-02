@@ -101,7 +101,7 @@ def main(engines: Path) -> None:
             for verdict, events in pair["proposals"].items():
                 reply = dict(
                     artifact_type="tracebook.agent_reply",
-                    schema_version=1,
+                    schema_version=2,
                     case_id=case["case_id"],
                     task="regression",
                     findings=case["captures"],

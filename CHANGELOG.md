@@ -7,9 +7,11 @@ The project follows [Keep a Changelog](https://keepachangelog.com/) conventions.
 ## Unreleased
 
 - `tracebook agent` now accepts any engine with an original and a corrected
-  build. Supply `--trace`, `--original-cmd` and `--corrected-cmd`. The agent
-  proposes new orders and `verify --run-native` runs them on both builds. It
-  exits 1 with a receipt if the proposal does not show the same failure.
+  build. Supply `--trace`, `--original-cmd`, `--corrected-cmd` and
+  `--include-rows`, which shares the trace with the agent. The agent proposes
+  new orders and `verify --run-native` runs them on both builds. It exits 1
+  with a receipt if the proposal does not show the same failure. These cases,
+  replies and receipts use schema 2. Existing ones are unchanged.
 - Credited the earlier upstream record of the iceberg status defect in its
   case study.
 

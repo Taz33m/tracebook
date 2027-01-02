@@ -2,8 +2,15 @@
 """Test-only builds. Each named defect breaks one rule, and "corrected" breaks none."""
 
 import sys
+from dataclasses import replace
 
-from tracebook.conformance import Observation, Outcome, ReferenceEngineAdapter, serve_stdio
+from tracebook.conformance import (
+    BookState,
+    Observation,
+    Outcome,
+    ReferenceEngineAdapter,
+    serve_stdio,
+)
 from tracebook.events import MarketEvent
 
 
@@ -34,7 +41,31 @@ class Build(ReferenceEngineAdapter):
             elif event.op == "replace" and event.price is None and event.quantity < left:
                 # Shrink in place, so the order wrongly keeps its position.
                 event = MarketEvent("reduce", quantity=left - event.quantity, **change)
-        return super().apply(event, index)
+        seen = super().apply(event, index)
+        trades = tuple(self._report(trade) for trade in seen.trades)
+        return replace(seen, trades=trades, state_hash=self.snapshot().digest())
+
+    def _report(self, trade):
+        if "price" in self.defects and trade.symbol == "X":
+            return replace(trade, price=str(int(trade.price) - 1))
+        if "symbol" in self.defects and trade.symbol == "Y":
+            return replace(trade, symbol="Z")
+        return trade
+
+    def snapshot(self):
+        state = super().snapshot()
+        if "rename" not in self.defects:
+            return state
+        return BookState(
+            tuple(
+                (
+                    replace(book, bids=tuple(replace(order, order_id=555) for order in book.bids))
+                    if book.symbol == "Y"
+                    else book
+                )
+                for book in state.books
+            )
+        )
 
 
 if __name__ == "__main__":

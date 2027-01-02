@@ -13,6 +13,7 @@ from importlib.util import find_spec
 from pathlib import Path
 
 from .._file_output import publish_new
+from .._paths import paths_overlap
 from .._version import __version__
 from ..conformance.model import ConformanceConfig
 from ..core.order import SelfTradePolicy
@@ -82,6 +83,9 @@ def _add_pair_arguments(parser: argparse.ArgumentParser) -> None:
     )
     group.add_argument("--original-cmd", help="Adapter command for the original build.")
     group.add_argument("--corrected-cmd", help="Adapter command for the corrected build.")
+    group.add_argument(
+        "--workdir", type=Path, help="Directory both commands run in. Defaults to this one."
+    )
     group.add_argument("--timeout", type=float, help="Seconds to wait for each adapter reply.")
     group.add_argument("--algorithm", choices=("fifo", "pro_rata"))
     group.add_argument("--self-trade-policy", choices=[p.name for p in SelfTradePolicy])
@@ -100,10 +104,10 @@ _MATCHING = {
 def _engine_pair(args: argparse.Namespace) -> pair.EnginePair | None:
     """Return the selected builds, or None for a recording. Mixing the two is an error."""
     commands = (args.trace, args.original_cmd, args.corrected_cmd)
-    options = {k: getattr(args, k) for k in (*_MATCHING, "timeout")}
+    options = {k: getattr(args, k) for k in (*_MATCHING, "timeout", "workdir")}
     if not any(commands):
         if any(value is not None for value in options.values()):
-            raise ValueError("matching options and --timeout require --trace")
+            raise ValueError("matching options, --timeout and --workdir require --trace")
         return None
     if not all(commands):
         raise ValueError("supply --trace, --original-cmd and --corrected-cmd together")
@@ -120,6 +124,7 @@ def _engine_pair(args: argparse.Namespace) -> pair.EnginePair | None:
         args.corrected_cmd,
         ConformanceConfig.from_dict(config),
         5.0 if args.timeout is None else args.timeout,
+        args.workdir or Path.cwd(),
     )
 
 
@@ -143,7 +148,7 @@ def _selection(args: argparse.Namespace) -> list[str]:
             )
     engines = _engine_pair(args)
     if engines:
-        flags += ["--trace", str(engines.trace.absolute())]
+        flags += ["--trace", str(engines.trace), "--workdir", str(engines.workdir)]
         flags += ["--original-cmd", shlex.join(engines.original)]
         flags += ["--corrected-cmd", shlex.join(engines.corrected)]
         for key in (*_MATCHING, "timeout"):
@@ -288,8 +293,20 @@ def _verify_pair(
     """Keep a receipt for every completed run, but save a test only if it proves something."""
     if args.test_out and not args.run_native:
         raise ValueError("--test-out needs --run-native, so that only a verified test is saved")
+    outputs = [path for path in (args.test_out, args.output) if path]
+    if paths_overlap([*outputs, args.reply, args.trace]):
+        raise ValueError("choose different files for the reply, trace, test and receipt")
+    for path in outputs:
+        if os.path.lexists(path):
+            raise FileExistsError(f"output already exists: {path}")
     test = pair.render(response)
-    result.update(proposal=response["proposal"], test_sha256=digest(test))
+    del result["native_runs"]
+    result.update(
+        schema_version=pair.SCHEMA_VERSION,
+        proposal=response["proposal"],
+        test_sha256=digest(test),
+        paired_run=None,
+    )
     verdict = None
     if args.run_native:
         verdict, record = pair.run(engines, case, response)

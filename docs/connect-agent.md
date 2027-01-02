@@ -105,6 +105,9 @@ The agent proposes a new order sequence. Tracebook runs it on both builds
 and accepts it only if the original fails the same way and the correction
 passes.
 
+This is available on `main` ahead of the next package release. From a
+checkout, run `python -m pip install -e ".[agent]"`.
+
 Start from a trace of at most 64 events that fails only on the original. If
 yours is longer, shrink it with `tracebook minimize --control-cmd`. Then use
 the same options throughout.
@@ -119,26 +122,40 @@ tracebook agent verify reply.json "$@" --run-native \
 
 Each command, including `connect`, runs both adapters to rebuild the case.
 `--include-rows` is required because the agent receives every order in the
-trace. Add `--self-trade-policy`, `--algorithm`, `--tick-size` or
+trace, both builds' results and the engine name, version and revision that
+your adapters report. Check that those contain nothing private. The case
+omits your commands and file paths, but the printed MCP settings include
+them. Commands run in the current directory unless you pass `--workdir`. Add `--self-trade-policy`, `--algorithm`, `--tick-size` or
 `--quantity-decimal-places` if your engine needs them.
 
 | Verdict | Meaning | Exit |
 | --- | --- | ---: |
 | `verified` | The original fails with the same symptom. The corrected build passes. | 0 |
+| `repeats_supplied_failure` | Without its unneeded orders, the proposal is the supplied failure. | 1 |
 | `not_reproduced` | The original passes the proposal. | 1 |
 | `different_symptom` | The original fails another way, which may be another defect. | 1 |
 | `both_builds_fail` | The corrected build fails too. | 1 |
 | `corrected_build_fails` | Only the corrected build fails. | 1 |
 
-`--test-out` writes a file only for a verified proposal. Replay that file with
-`tracebook compare` in CI. Every completed run leaves a receipt with the
-verdict, both engine identities, both results and a SHA-256 digest of each
-file named on the two command lines. Libraries those files load are not
-covered.
+`--test-out` writes a file only for a verified proposal. To keep checking it,
+run the command below with the same matching options and require the case's
+`status` to be `fixed`. Exit 0 alone is weaker, because `compare` also
+succeeds when both builds pass.
 
-The symptom says what happened, such as `different queue order`
-or `same quantity, allocated differently`. A match does not prove that two failures share a
-root cause. Resending the supplied orders with new IDs is refused. Each
+```sh
+tracebook compare regression.jsonl \
+  --baseline-cmd "./adapter-before" --candidate-cmd "./adapter-after"
+```
+
+Every completed run leaves a receipt with the verdict, both engine
+identities, both results, the number of orders the failure needs, whether
+those differ from the supplied failure only in prices or sizes, and a
+SHA-256 digest of the executable and script paths on the two command lines.
+Libraries those files load are not covered.
+
+The symptom says what happened, such as `different queue order` or
+`same quantity, allocated differently`. A match does not prove that two
+failures share a root cause. Each
 build stops at its first difference from the
 [reference rules](conformance.md), so a known rule difference can hide a
 later defect. For example, an engine that rejects an unfillable fill-or-kill
@@ -161,17 +178,25 @@ with your user permissions. This is not an OS sandbox.
 
 ## Contracts
 
-All three JSON types carry integer `schema_version` 1. An engine-pair case
-adds `trace`, `matching`, `symptom` and `at_failure`, which holds the
-trades and book from the reference and the original at the failing event. Its
-findings describe one result per
-build, its proposal holds 1 to 64 events and its receipt adds `paired_run`.
+All three JSON types carry an integer `schema_version`. It is 1 for the
+bundled case and recordings, described in this table, and 2 for
+[two builds](#two-builds-schema-2).
 
 | Artifact | Checked contents |
 | --- | --- |
 | `tracebook.agent_case` | Version, task, scope, source metadata, captures, brief, reply shape and case ID. The ID hashes the sorted, ASCII-escaped, two-space indented JSON with a final newline before adding `case_id`. |
 | `tracebook.agent_reply` | Exactly the requested task and case ID, plus findings for every capture. Each finding contains the original digest, observation and inconsistency counts, full violations histogram and first inconsistent physical line or null. Only a regression adds `proposal`. |
 | `tracebook.agent_verification` | Case and raw reply digests, version, task, origin, verified findings and scope. A generated test adds its digest and proposal. Native runs include module checksums, engine source and observation digests, subtest results and expected failing statuses per pin. |
+
+### Two builds, schema 2
+
+| Artifact | Checked contents |
+| --- | --- |
+| `tracebook.agent_case` | `trace` and `matching` rules, `origin` with both engine identities, one result per build in `captures`, `symptom`, and `at_failure` with the trades and book from the reference and the original where they first differ. The ID is computed the same way. |
+| `tracebook.agent_reply` | The case ID and task, `findings` copied from `captures`, and `proposal.events` with 1 to 64 orders of at most 4,096 bytes each. |
+| `tracebook.agent_verification` | The same identities and digests, the normalized proposal, its digest in `test_sha256`, and `paired_run`. That field is null until `--run-native` runs the proposal. |
+
+### What verification accepts
 
 For the bundled regression the offer must be an integer from 4 to 64.
 The iceberg total equals the offer plus one, with one displayed. This extends

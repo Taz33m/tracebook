@@ -24,7 +24,7 @@ Console prose, progress and visual layout may change.
 ### Agent cases and replies
 
 The [case, reply and verification contracts](connect-agent.md#contracts)
-start at schema 1. The verifier uses the installed package to regenerate the selected case.
+use schema 1 for recordings and schema 2 for two builds. The verifier uses the installed package to regenerate the selected case.
 Run it in an environment with the same version that created the export. Case IDs intentionally change with the
 recording bytes, scope, task, recipe or version. A reply is a closed
 schema. Unknown keys must never silently become execution options.

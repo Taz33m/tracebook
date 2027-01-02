@@ -152,7 +152,7 @@ def validate(case: dict, raw: bytes) -> dict:
         raise ValueError("reply nested too deeply") from None
     if not isinstance(reply, dict) or reply.get("case_id") != case["case_id"]:
         raise ValueError("missing or stale case_id, regenerate the case")
-    if "trace" in case:
+    if case["schema_version"] == 2:
         from .pair import validate as validate_pair
 
         try:

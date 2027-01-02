@@ -63,7 +63,7 @@ def engine_pair(root: Path, cli: Callable[..., bytes]) -> None:
     config = json.loads(cli("connect", *selection))["mcpServers"]["tracebook"]
     reply = dict(
         artifact_type="tracebook.agent_reply",
-        schema_version=1,
+        schema_version=2,
         case_id=case["case_id"],
         task="regression",
         findings=case["captures"],
