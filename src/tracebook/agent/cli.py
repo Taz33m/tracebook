@@ -14,7 +14,9 @@ from pathlib import Path
 
 from .._file_output import publish_new
 from .._version import __version__
-from . import native
+from ..conformance.model import ConformanceConfig
+from ..core.order import SelfTradePolicy
+from . import native, pair
 from .case import TASKS, build, describe, digest, encode, read, validate
 
 _ROOT = Path(__file__).parent
@@ -27,7 +29,7 @@ def register(commands: argparse._SubParsersAction) -> None:
         ("export", "Prepare a portable case and reply contract."),
         ("connect", "Print MCP settings, build a local panel or start Codex."),
         ("serve", "Serve a single read-only case over MCP stdio."),
-        ("verify", "Independently recompute findings and optionally run Go tests."),
+        ("verify", "Independently recompute findings and optionally run both builds."),
     ):
         parser = modes.add_parser(mode, help=help_text)
         parser.add_argument(
@@ -39,6 +41,7 @@ def register(commands: argparse._SubParsersAction) -> None:
         parser.add_argument("--revision", help="Full revision of the supplied input.")
         parser.add_argument("--control", type=Path, help="Optional second native JSONL.")
         parser.add_argument("--control-revision", help="Full revision of the control.")
+        _add_pair_arguments(parser)
         parser.add_argument(
             "--include-rows",
             action="store_true",
@@ -61,13 +64,63 @@ def register(commands: argparse._SubParsersAction) -> None:
             parser.add_argument(
                 "--run-native",
                 action="store_true",
-                help="Build and run the pinned Go regression locally.",
+                help="Run the proposed regression on the original and corrected builds.",
             )
             parser.add_argument(
-                "--test-out", type=Path, help="Save the generated Go test for review."
+                "--test-out",
+                type=Path,
+                help="Save the regression, as Go for the demo or JSONL for two builds.",
             )
     skill = modes.add_parser("skill", help="Extract the bundled skill to a new directory.")
     skill.add_argument("destination", type=Path, help="Parent directory for the tracebook skill.")
+
+
+def _add_pair_arguments(parser: argparse.ArgumentParser) -> None:
+    group = parser.add_argument_group("engine pair", "Compare two builds through their adapters.")
+    group.add_argument(
+        "--trace", type=Path, help="Orders that fail on the original and pass on the correction."
+    )
+    group.add_argument("--original-cmd", help="Adapter command for the original build.")
+    group.add_argument("--corrected-cmd", help="Adapter command for the corrected build.")
+    group.add_argument("--timeout", type=float, help="Seconds to wait for each adapter reply.")
+    group.add_argument("--algorithm", choices=("fifo", "pro_rata"))
+    group.add_argument("--self-trade-policy", choices=[p.name for p in SelfTradePolicy])
+    group.add_argument("--tick-size", type=float)
+    group.add_argument("--quantity-decimal-places", type=int)
+
+
+_MATCHING = {
+    "algorithm": "matching_algorithm",
+    "self_trade_policy": "self_trade_policy",
+    "tick_size": "tick_size",
+    "quantity_decimal_places": "quantity_decimal_places",
+}
+
+
+def _engine_pair(args: argparse.Namespace) -> pair.EnginePair | None:
+    """Return the selected builds, or None for a recording. Mixing the two is an error."""
+    commands = (args.trace, args.original_cmd, args.corrected_cmd)
+    options = {k: getattr(args, k) for k in (*_MATCHING, "timeout")}
+    if not any(commands):
+        if any(value is not None for value in options.values()):
+            raise ValueError("matching options and --timeout require --trace")
+        return None
+    if not all(commands):
+        raise ValueError("supply --trace, --original-cmd and --corrected-cmd together")
+    if any((args.input, args.revision, args.control, args.control_revision)):
+        raise ValueError("choose a recording or an engine pair, not both")
+    if args.task not in (None, "regression"):
+        raise ValueError("an engine pair supports only the regression task")
+    if not args.include_rows:
+        raise ValueError("this case shares every order in the trace. Add --include-rows to agree")
+    config = {name: options[key] for key, name in _MATCHING.items() if options[key] is not None}
+    return pair.EnginePair.parse(
+        args.trace,
+        args.original_cmd,
+        args.corrected_cmd,
+        ConformanceConfig.from_dict(config),
+        5.0 if args.timeout is None else args.timeout,
+    )
 
 
 def _emit(output: Path | None, data: bytes) -> None:
@@ -88,6 +141,14 @@ def _selection(args: argparse.Namespace) -> list[str]:
                     str(value.absolute() if isinstance(value, Path) else value),
                 ]
             )
+    engines = _engine_pair(args)
+    if engines:
+        flags += ["--trace", str(engines.trace.absolute())]
+        flags += ["--original-cmd", shlex.join(engines.original)]
+        flags += ["--corrected-cmd", shlex.join(engines.corrected)]
+        for key in (*_MATCHING, "timeout"):
+            if getattr(args, key) is not None:
+                flags += ["--" + key.replace("_", "-"), str(getattr(args, key))]
     if args.include_rows:
         flags.append("--include-rows")
     return flags
@@ -178,13 +239,15 @@ def _connect(args: argparse.Namespace, case: dict) -> None:
             "[mcp_servers.tracebook]\n" + "".join(f"{k} = {v}\n" for k, v in toml.items())
         ).encode()
     elif args.format == "html":
+        if args.trace:
+            raise ValueError("the local page supports recordings. Use --format json or --launch")
         data = _panel(args, case)
     else:
         data = encode(settings)
     _emit(args.output, data)
 
 
-def _verify(args: argparse.Namespace, case: dict) -> None:
+def _verify(args: argparse.Namespace, case: dict, engines: pair.EnginePair | None) -> int:
     raw = read(args.reply)
     response = validate(case, raw)
     result = dict(
@@ -199,6 +262,8 @@ def _verify(args: argparse.Namespace, case: dict) -> None:
         scope="recorded_observations",
         native_runs=[],
     )
+    if engines:
+        return _verify_pair(args, case, engines, response, result)
     if args.run_native or args.test_out:
         if case["task"] != "regression":
             raise ValueError("native test requires the bundled regression task")
@@ -210,6 +275,32 @@ def _verify(args: argparse.Namespace, case: dict) -> None:
         if args.test_out:
             publish_new(args.test_out, [test])
     _emit(args.output, encode(result))
+    return 0
+
+
+def _verify_pair(
+    args: argparse.Namespace,
+    case: dict,
+    engines: pair.EnginePair,
+    response: dict,
+    result: dict,
+) -> int:
+    """Keep a receipt for every completed run, but save a test only if it proves something."""
+    if args.test_out and not args.run_native:
+        raise ValueError("--test-out needs --run-native, so that only a verified test is saved")
+    test = pair.render(response)
+    result.update(proposal=response["proposal"], test_sha256=digest(test))
+    verdict = None
+    if args.run_native:
+        verdict, record = pair.run(engines, case, response)
+        result.update(paired_run=record, scope="paired_regression")
+    if args.test_out and verdict == "verified":
+        publish_new(args.test_out, [test])
+    _emit(args.output, encode(result))
+    if verdict is None:
+        return 0
+    print(pair.EXPLAIN[verdict], file=sys.stderr)
+    return 0 if verdict == "verified" else 1
 
 
 def run(args: argparse.Namespace) -> int:
@@ -220,9 +311,18 @@ def run(args: argparse.Namespace) -> int:
         shutil.copytree(_ROOT / "tracebook", dest)
         print(dest / "SKILL.md")
         return 0
-    case = build(
-        args.input, args.revision, args.control, args.control_revision, args.task, args.include_rows
-    )
+    engines = _engine_pair(args)
+    if engines:
+        case = pair.build(engines)
+    else:
+        case = build(
+            args.input,
+            args.revision,
+            args.control,
+            args.control_revision,
+            args.task,
+            args.include_rows,
+        )
     if getattr(args, "expect", None) is not None and case["case_id"] != args.expect:
         raise ValueError("case changed since connection setup")
     if args.mode == "export":
@@ -234,5 +334,5 @@ def run(args: argparse.Namespace) -> int:
 
         serve(case)
     else:
-        _verify(args, case)
+        return _verify(args, case, engines)
     return 0

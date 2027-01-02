@@ -84,7 +84,7 @@ def build(
         captures = {key: _capture(demo._read(key), rows) for key in ("affected", "control")}
     else:
         if task == "regression":
-            raise ValueError("native regression is supported only for the bundled iceberg pins")
+            raise ValueError("a recording cannot be rerun. Use --trace with both engine builds")
         if (control is None) != (control_revision is None):
             raise ValueError("supply --control and --control-revision together")
         origin = {"revision": _revision(revision), "provenance": "caller supplied"}
@@ -152,6 +152,13 @@ def validate(case: dict, raw: bytes) -> dict:
         raise ValueError("reply nested too deeply") from None
     if not isinstance(reply, dict) or reply.get("case_id") != case["case_id"]:
         raise ValueError("missing or stale case_id, regenerate the case")
+    if "trace" in case:
+        from .pair import validate as validate_pair
+
+        try:
+            return validate_pair(case, reply)
+        except RecursionError:
+            raise ValueError("reply nested too deeply") from None
     expected = {**case["reply_shape"], "case_id": case["case_id"], "findings": {}}
     for name, report in case["captures"].items():
         expected["findings"][name] = {

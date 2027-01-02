@@ -1,8 +1,9 @@
 # Connect to agent
 
 A coding agent can investigate one recording, compare two revisions or
-propose a new iceberg regression. Tracebook independently recomputes the
-reported findings. A separate, explicit command runs the native test.
+propose a new regression for your own engine. Tracebook independently
+recomputes the reported findings. A separate, explicit command runs the
+proposal on the original and corrected builds.
 
 ## First case
 
@@ -96,6 +97,55 @@ iceberg regression. Revisions on custom recordings are caller-supplied
 labels. An exact match cannot establish how the recording was captured or
 whether a correction caused the difference.
 
+## Bring two builds
+
+Use this when you have an engine with a known failure, a build that fixes it
+and an [adapter](adapters.md) for each. The engine can be in any language.
+The agent proposes a new order sequence. Tracebook runs it on both builds
+and accepts it only if the original fails the same way and the correction
+passes.
+
+Start from a trace of at most 64 events that fails only on the original. If
+yours is longer, shrink it with `tracebook minimize --control-cmd`. Then use
+the same options throughout.
+
+```sh
+set -- --trace failing.jsonl --include-rows \
+  --original-cmd "./adapter-before" --corrected-cmd "./adapter-after"
+tracebook agent connect "$@" --launch codex
+tracebook agent verify reply.json "$@" --run-native \
+  --test-out regression.jsonl --output receipt.json
+```
+
+Each command, including `connect`, runs both adapters to rebuild the case.
+`--include-rows` is required because the agent receives every order in the
+trace. Add `--self-trade-policy`, `--algorithm`, `--tick-size` or
+`--quantity-decimal-places` if your engine needs them.
+
+| Verdict | Meaning | Exit |
+| --- | --- | ---: |
+| `verified` | The original fails with the same symptom. The corrected build passes. | 0 |
+| `not_reproduced` | The original passes the proposal. | 1 |
+| `different_symptom` | The original fails another way, which may be another defect. | 1 |
+| `both_builds_fail` | The corrected build fails too. | 1 |
+| `corrected_build_fails` | Only the corrected build fails. | 1 |
+
+`--test-out` writes a file only for a verified proposal. Replay that file with
+`tracebook compare` in CI. Every completed run leaves a receipt with the
+verdict, both engine identities, both results and a SHA-256 digest of each
+file named on the two command lines. Libraries those files load are not
+covered.
+
+The symptom says what happened, such as `different queue order`
+or `same quantity, allocated differently`. A match does not prove that two failures share a
+root cause. Resending the supplied orders with new IDs is refused. Each
+build stops at its first difference from the
+[reference rules](conformance.md), so a known rule difference can hide a
+later defect. For example, an engine that rejects an unfillable fill-or-kill
+differs there first, and a queue error caused by that order stays hidden.
+
+## Before you share a case
+
 Review disclosure before connecting. The summary includes source hashes,
 revisions, counts and up to ten examples with quantities, line numbers and
 statuses. Identifiers, symbols, sessions and source paths are omitted.
@@ -111,7 +161,11 @@ with your user permissions. This is not an OS sandbox.
 
 ## Contracts
 
-All three JSON types carry integer `schema_version` 1.
+All three JSON types carry integer `schema_version` 1. An engine-pair case
+adds `trace`, `matching`, `symptom` and `at_failure`, which holds the
+trades and book from the reference and the original at the failing event. Its
+findings describe one result per
+build, its proposal holds 1 to 64 events and its receipt adds `paired_run`.
 
 | Artifact | Checked contents |
 | --- | --- |
@@ -125,8 +179,9 @@ the observed cases while leaving one executable lot. Tracebook accepts no
 agent-written Go, patches, commands or native verdicts in a reply.
 
 Verification exits 0 on a match and 2 for invalid, incomplete or mismatched
-evidence, failed native checks or I/O errors. A `recorded_observations`
-receipt covers the supplied facts. A `native_regression` receipt requires
-the independent run. Neither proves the author of the reply or grades prose.
+evidence, failed native checks or I/O errors. An engine pair exits 1 when
+both builds ran and did not support the proposal. A `recorded_observations`
+receipt covers the supplied facts. A `native_regression` or
+`paired_regression` receipt requires the independent run. Neither proves the author of the reply or grades prose.
 If a case is stale, inspect the revision, exact bytes, version, task and
 disclosure options before creating a new one. Never relabel an old reply.
