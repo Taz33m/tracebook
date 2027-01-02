@@ -14,7 +14,7 @@ With the [Codex CLI](https://developers.openai.com/codex/cli/) already
 configured, run
 
 ```sh
-python -m pip install "tracebook-conformance[agent]==1.1.0"
+python -m pip install "tracebook-conformance[agent]==1.1.1"
 tracebook agent connect --launch codex
 ```
 

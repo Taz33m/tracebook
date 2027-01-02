@@ -24,6 +24,7 @@ written in Rust, C++, Java, Go, Python, JavaScript or anything else that reads
 and writes lines of JSON.
 
 [**Open the live replay ↗**](https://taz33m.github.io/tracebook/) ·
+[Watch the film ↗](https://youtu.be/C9LMJZaNQHQ) ·
 [Check your engine](#check-your-engine) ·
 [Documentation](#documentation)
 
@@ -34,7 +35,7 @@ engines, with nothing to compile. If you have `tracebook-sim` 0.5.x installed,
 run `python -m pip uninstall -y tracebook-sim` first.
 
 ```sh
-python -m pip install "tracebook-conformance==1.1.0"
+python -m pip install "tracebook-conformance==1.1.1"
 tracebook demo
 ```
 
@@ -43,6 +44,8 @@ was still on the book. Another seller then traded with it.
 [See what was recorded](https://github.com/Taz33m/tracebook/blob/main/docs/order-state.md).
 
 ## Same fills. Wrong order.
+
+[![Watch the 48-second Tracebook film](https://raw.githubusercontent.com/Taz33m/tracebook/main/docs/film.jpg)](https://youtu.be/C9LMJZaNQHQ)
 
 Two builds of one Rust engine traded the same 69 units at the same price and
 both finished with an empty book. Totals alone would call that a match.
@@ -124,7 +127,7 @@ Tracebook checks the answer against the evidence. With Go 1.24+, it also runs
 the test on the original engines and on corrected copies.
 
 ```sh
-python -m pip install "tracebook-conformance[agent]==1.1.0"
+python -m pip install "tracebook-conformance[agent]==1.1.1"
 tracebook agent connect --launch codex
 tracebook agent verify reply.json --run-native
 ```
@@ -134,7 +137,7 @@ tracebook agent verify reply.json --run-native
 ## Run it in CI
 
 ```yaml
-- run: python -m pip install "tracebook-conformance==1.1.0"
+- run: python -m pip install "tracebook-conformance==1.1.1"
 - run: make build
 - run: |
     tracebook qualify --profile fifo-limit-v1 --seed 42 --traces 25 \
@@ -179,7 +182,7 @@ differences that remain.
 The simulator, benchmarks and market-data tools are in a second package.
 
 ```sh
-python -m pip install "tracebook-sim==1.1.0"
+python -m pip install "tracebook-sim==1.1.1"
 ```
 
 ## Limits

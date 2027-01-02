@@ -48,7 +48,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - run: python -m pip install "tracebook-conformance==1.1.0"
+      - run: python -m pip install "tracebook-conformance==1.1.1"
       - run: make build
 
       - name: Compare matching semantics
