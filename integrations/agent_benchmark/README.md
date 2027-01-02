@@ -18,6 +18,7 @@ Everything needed to check the results in
 You need Git, Go and a source checkout of Tracebook.
 
 ```sh
+python -m pip install -e .
 python integrations/agent_benchmark/rescore.py
 python integrations/agent_benchmark/rescore.py --campaigns
 ```
@@ -29,7 +30,12 @@ the tables. Times are not checked.
 
 `patches/other-defects.patch` fixes two further defects that the agents found
 in the original engine. A submitted test counts under `other_defects` only if
-it fails without that patch and passes with it.
+it fails without that patch and passes with it. Every other miss counts under
+`false_alarms`, including a test that passes on the given engine or does not
+build. There were none.
+
+The prompts, patches, tools and submissions are the exact files from the runs,
+so their mistakes stay in.
 
 The patches, the adapter and the tests are for geseq/orderbook, which is MIT
 licensed. See `patches/LICENSE-geseq.txt`.

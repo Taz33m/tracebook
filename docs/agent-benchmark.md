@@ -23,7 +23,8 @@ took place. We added the other four. The engine's own tests pass on all six.
 | `amend-total` | Shrinking an order leaves the price level's total too high |
 | `amend-middle` | Shrinking an order in the middle of a queue sends it to the back |
 
-Each run was a new thread with one attempt and a 20-minute limit. The
+Each run was a new thread at the `xhigh` effort setting, with one attempt and a
+20-minute limit. The
 Tracebook arm also got the command line tool, the skill and a working adapter.
 A script scored every submitted test on the defective and the corrected
 engine, and a separate agent checked every transcript for broken rules. It
@@ -111,6 +112,8 @@ checked against too.
 - One engine, one model and one run per cell.
 - The engine's core is small enough to read in full. We did not test a large
   codebase.
+- The transcripts are not in the kit. You cannot use it to check the times, the
+  rule review, or how an agent found a defect.
 - No person took part, so this does not compare Tracebook with an engineer.
 - We make Tracebook, chose the cases and wrote the prompts. We left out three
   other added defects that the engine's own tests caught, and one that looped
