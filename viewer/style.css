@@ -105,6 +105,7 @@ button:enabled:hover {
     outline-offset: 3px;
 }
 #open {
+    white-space: nowrap;
     color: #021823;
     background: var(--ice);
     font-weight: 620;
@@ -400,6 +401,7 @@ article {
     border: 1px solid var(--rule);
     border-radius: 10px;
     min-height: 96px;
+    container-type: inline-size;
 }
 .row strong {
     display: block;
@@ -412,14 +414,18 @@ article {
     color: var(--muted);
 }
 .amount {
+    min-width: 0;
     color: var(--muted);
-    white-space: nowrap;
+    text-align: right;
 }
 .amount b {
     font:
         560 42px/1 Inter,
         system-ui,
         sans-serif;
+    /* Long decimals shrink to fit their card, then wrap. */
+    font-size: clamp(16px, calc(95cqi / var(--digits)), 42px);
+    overflow-wrap: anywhere;
     letter-spacing: -0.05em;
     color: var(--ink);
     margin-right: 4px;
@@ -430,6 +436,9 @@ article {
 }
 .linked .row:last-child > div {
     text-align: right;
+}
+.linked .row:last-child .amount {
+    text-align: left;
 }
 .green strong,
 .green .amount b {
@@ -732,7 +741,7 @@ footer {
 }
 @media (max-width: 800px) {
     header > div {
-        gap: 14px;
+        gap: 10px;
         height: 62px;
         font-size: 13px;
     }
@@ -820,9 +829,12 @@ footer {
     .linked .row:last-child > div {
         text-align: left;
     }
+    .amount {
+        text-align: left;
+    }
     .amount b {
         display: block;
-        font-size: 28px;
+        font-size: clamp(14px, calc(160cqi / var(--digits)), 28px);
         margin-top: 6px;
     }
     #checks:not([hidden]) {

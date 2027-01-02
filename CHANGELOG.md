@@ -11,6 +11,7 @@ The project follows [Keep a Changelog](https://keepachangelog.com/) conventions.
 - Shortened the commands on the agent page to `tracebook agent …`. The page
   for the public case no longer contains paths from the computer that made it.
 - Rewrote the README and moved the engine results to `docs/engines.md`.
+- Kept long decimal quantities inside their cards in the replay viewer.
 - Removed planning notes, talk drafts and the research experiments with their
   tests. They remain available in the `v1.0.0` tag.
 
