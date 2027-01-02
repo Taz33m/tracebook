@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import os
 import shlex
@@ -76,8 +77,8 @@ def _emit(output: Path | None, data: bytes) -> None:
         sys.stdout.write(data.decode())
 
 
-def _settings(args: argparse.Namespace, case: dict) -> dict:
-    flags = ["--task", case["task"]]
+def _selection(args: argparse.Namespace) -> list[str]:
+    flags = []
     for key in ("input", "control", "revision", "control_revision"):
         value = getattr(args, key)
         if value:
@@ -89,6 +90,10 @@ def _settings(args: argparse.Namespace, case: dict) -> dict:
             )
     if args.include_rows:
         flags.append("--include-rows")
+    return flags
+
+
+def _settings(args: argparse.Namespace, case: dict) -> dict:
     return dict(
         command=sys.executable,
         args=[
@@ -99,8 +104,20 @@ def _settings(args: argparse.Namespace, case: dict) -> dict:
             "serve",
             "--expect",
             case["case_id"],
-            *flags,
+            "--task",
+            case["task"],
+            *_selection(args),
         ],
+    )
+
+
+def _fonts() -> str:
+    """Inline the page fonts so a saved file looks the same offline."""
+    faces = (("Inter", "inter.woff2", "400 650"), ("Plex Mono", "plex-mono.woff2", "400"))
+    return "".join(
+        f'@font-face{{font-family:"{family}";font-weight:{weight};src:url(data:font/woff2;base64,'
+        f'{base64.b64encode((_ROOT / "fonts" / name).read_bytes()).decode()}) format("woff2")}}'
+        for family, name, weight in faces
     )
 
 
@@ -112,21 +129,27 @@ def _panel(args: argparse.Namespace, case: dict) -> bytes:
         if task == "review" and "control" not in case["captures"]:
             continue
         packet = describe(case["origin"], case["captures"], task, case["include_rows"])
-        config = _settings(args, packet)
-        flags = config["args"][5:]
-        cli = [sys.executable, "-I", "-m", "tracebook.conformance.cli", "agent"]
+        # Installed commands keep this computer's interpreter path off the page. A supplied
+        # recording can change on disk, so its commands also pin the case shown here.
+        flags = [] if task == ("explain" if args.input else "regression") else ["--task", task]
+        flags += _selection(args)
+        if args.input:
+            flags += ["--expect", packet["case_id"]]
+        cli = ["tracebook", "agent"]
+        server = ["agent", *_settings(args, packet)["args"][4:]]
         verify = shlex.join([*cli, "verify", "reply.json", *flags])
         if task == "regression":
             verify += "\n\n# Build and run Go after review\n" + verify + " --run-native"
         views[task] = dict(
             packet=packet,
-            settings={"mcpServers": {"tracebook": config}},
+            settings={"mcpServers": {"tracebook": {"command": "tracebook", "args": server}}},
             launch=shlex.join([*cli, "connect", "--launch", "codex", *flags]),
             verify=verify,
         )
     source = (_ROOT / "panel.html").read_text(encoding="utf-8")
     # Treat even opted-in recording bytes as inert text.
     payload = json.dumps(views, allow_nan=False).replace("<", "\\u003c")
+    source = source.replace("/* __TRACEBOOK_FONTS__ */", _fonts())
     return source.replace("__TRACEBOOK_DATA__", payload).encode()
 
 

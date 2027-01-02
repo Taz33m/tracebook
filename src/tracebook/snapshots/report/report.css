@@ -1,11 +1,12 @@
 * { box-sizing: border-box }
 :root {
-  --ink: #20221e;
-  --quiet: #535650;
-  --paper: #f7f7f2;
-  --rule: #cdcec5;
-  --green: #006450;
-  --rust: #ad370e;
+  color-scheme: dark;
+  --ink: #f3f8fc;
+  --quiet: #8b9ca9;
+  --paper: #06090c;
+  --rule: #1e2a33;
+  --good: #77ddff;
+  --bad: #ff7382;
   --mono: ui-monospace, Menlo, Consolas, monospace;
   background: var(--paper);
   color: var(--ink);
@@ -22,7 +23,7 @@ body { max-width: 60rem; padding: 0 clamp(1rem, 5vw, 3rem); margin: auto }
   justify-content: space-between;
   padding: 1.2rem 0;
 }
-.mast { border-bottom: 2px solid }
+.mast { border-bottom: 1px solid var(--rule) }
 .mast strong { font-size: 1.3rem; letter-spacing: -.05em }
 footer, .label, .mast span, .metrics dt, caption, h3 {
   font: 600 .75rem/1.5 var(--mono);
@@ -38,8 +39,8 @@ h1, .finding h2 {
   text-wrap: balance;
 }
 .finding { padding-top: 1.5rem }
-.bad, .changed { color: var(--rust) }
-.ok { color: var(--green) }
+.bad, .changed { color: var(--bad) }
+.ok { color: var(--good) }
 .finding .label { color: inherit }
 .finding .label::before { content: ""; display: inline-block; background: currentColor; width: .6rem; height: .6rem; margin-right: .6rem }
 h2 { font-size: 1.4rem; letter-spacing: -.035em; line-height: 1.15; margin: 0 0 1rem }
@@ -64,7 +65,7 @@ th { font-size: .9rem; font-weight: 500 }
 thead, .delta { color: var(--quiet) }
 td, .delta, pre { font: .9rem/1.5 var(--mono) }
 .delta { display: block; font-size: .82rem }
-.delta.changed { color: var(--rust) }
+.delta.changed { color: var(--bad) }
 summary { cursor: pointer; font-weight: bold }
 pre { white-space: pre-wrap }
 @media (max-width: 40rem) {
@@ -76,7 +77,16 @@ pre { white-space: pre-wrap }
   th, td, .delta { font-size: clamp(.68rem, 2.6vw, .85rem) }
 }
 @media print {
-  :root { background: white; font-size: 10pt }
+  :root {
+    color-scheme: light;
+    --ink: #10171c;
+    --quiet: #4d5a63;
+    --paper: #fff;
+    --rule: #c6ced4;
+    --good: #00607f;
+    --bad: #b3243a;
+    font-size: 10pt;
+  }
   body { padding: 0; max-width: none }
   .mast, caption, h2, h3, thead { break-after: avoid }
   tr, .metrics, .marks, .scope, .finding { break-inside: avoid }
