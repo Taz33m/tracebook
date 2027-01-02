@@ -24,6 +24,7 @@ written in Rust, C++, Java, Go, Python, JavaScript or anything else that reads
 and writes lines of JSON.
 
 [**Open the live replay ↗**](https://taz33m.github.io/tracebook/) ·
+[Watch the film ↗](https://youtu.be/C9LMJZaNQHQ) ·
 [Check your engine](#check-your-engine) ·
 [Documentation](#documentation)
 
@@ -43,6 +44,8 @@ was still on the book. Another seller then traded with it.
 [See what was recorded](https://github.com/Taz33m/tracebook/blob/main/docs/order-state.md).
 
 ## Same fills. Wrong order.
+
+[![Watch the 48-second Tracebook film](https://raw.githubusercontent.com/Taz33m/tracebook/main/docs/film.jpg)](https://youtu.be/C9LMJZaNQHQ)
 
 Two builds of one Rust engine traded the same 69 units at the same price and
 both finished with an empty book. Totals alone would call that a match.
