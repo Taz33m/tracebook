@@ -425,7 +425,6 @@ article {
         sans-serif;
     /* Long decimals shrink to fit their card, then wrap. */
     font-size: clamp(16px, calc(95cqi / var(--digits)), 42px);
-    overflow-wrap: anywhere;
     letter-spacing: -0.05em;
     color: var(--ink);
     margin-right: 4px;
@@ -894,7 +893,7 @@ footer {
         display: none;
     }
 }
-@media (max-width: 365px) {
+@media (max-width: 372px) {
     header svg {
         display: none;
     }
