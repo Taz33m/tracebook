@@ -805,6 +805,12 @@
         reopened: "Reopened after the order finished",
         terminal_changed: "The final status changed",
       };
+      // Keep the arguments on one line so the whole entry fits on screen.
+      const settings = ({ command, args }) =>
+        pretty({ mcpServers: { tracebook: { command, args: 0 } } }).replace(
+          '"args": 0',
+          () => '"args": ' + JSON.stringify(args),
+        );
       const choice = (name) => document.querySelector(`input[name=${name}]:checked`).value;
       const selected = () => variants[choice("task")];
 
@@ -932,6 +938,7 @@
             ),
           );
       }
+      let latest = 0;
       function reset(message, state = "") {
         write("review", message);
         $("drop").className = state;
@@ -955,7 +962,7 @@
             ? view.launch
             : client === "packet"
               ? pretty(packet)
-              : pretty(view.settings).replace(/\[[^\]]*\]/, (args) => JSON.stringify(JSON.parse(args))),
+              : settings(view.settings.mcpServers.tracebook),
         );
         write("copy", { launch: "Copy command", settings: "Copy settings", packet: "Copy case" }[client]);
         write(
@@ -973,6 +980,7 @@
             ? "Works offline. This page sends nothing."
             : "This page includes the path to your recording. Share the case file instead.",
         );
+        latest++;
         reset("Drop reply.json here");
       }
       function equal(a, b) {
@@ -991,13 +999,16 @@
         );
       }
       async function check(file) {
-        const { packet } = selected();
         if (!file) return;
+        // A newer file or task makes this read obsolete, however long it takes.
+        const turn = ++latest,
+          { packet } = selected();
         try {
           if (file.size > 1048576) throw Error();
-          const reply = JSON.parse(await file.text()),
+          const text = await file.text();
+          if (turn !== latest) return;
+          const reply = JSON.parse(text),
             expected = { ...packet.reply_shape, case_id: packet.case_id, findings: {} };
-          if (packet !== selected().packet) return;
           for (const [k, v] of Object.entries(packet.captures)) {
             const { source_sha256, observations, inconsistent_observations, violations } = v;
             expected.findings[k] = {
@@ -1017,6 +1028,7 @@
           reset("Matches the recording. Verify in your terminal to be sure.", "good");
           $("return").open = true;
         } catch {
+          if (turn !== latest) return;
           reset("Doesn’t match this case. Check the task and the findings.", "wrong");
         }
       }

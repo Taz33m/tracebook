@@ -96,7 +96,7 @@ regressions-check engines:
 
 # Run pure replay invariants, then exercise the real page in a browser.
 viewer: viewer-model
-    node --test tests/test_viewer_browser.cjs
+    node --test tests/test_viewer_browser.cjs tests/test_agent_page.cjs
 
 viewer-model:
     node --input-type=module --check < viewer/app.js

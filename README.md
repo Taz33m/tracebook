@@ -89,9 +89,10 @@ tracebook qualify --profile fifo-limit-v1 --seed 42 --traces 25 \
   --events-per-trace 200 --output-dir qualification --candidate ./adapter
 ```
 
-Exit 0 means every case matched. Exit 1 means Tracebook found a difference and
-saved the original input, the reduced one and a report. Exit 2 means the run
-itself failed. [Choose a profile](https://github.com/Taz33m/tracebook/blob/main/docs/conformance.md#profile-qualification).
+Exit 0 means every case matched. Exit 1 means the engines differed, or the
+generated orders didn't cover everything in the profile. The report says which.
+For a difference in generated orders, it also saves the original and reduced
+input. Exit 2 means the run itself failed. [Choose a profile](https://github.com/Taz33m/tracebook/blob/main/docs/conformance.md#profile-qualification).
 
 ## Compare two exports
 
