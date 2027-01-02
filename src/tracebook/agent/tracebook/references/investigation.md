@@ -12,6 +12,8 @@ For an agent review, export the selected recording with `tracebook agent export 
 
 For a user-selected adapter, inspect the profile and its tick size, quantity precision, time-in-force semantics and self-trade policy. Start with the first unequal field at the same event. Compare the native observation with the normalized response to test translation error. Distinguish an adapter process failure from a semantic divergence. Keep submitted identifiers through replacements.
 
+With an original and a corrected build, export a case that lets you propose and check a new regression. Run `tracebook agent export --trace failing.jsonl --original-cmd "$BEFORE" --corrected-cmd "$AFTER" --include-rows --output case.json`. This runs both adapters, so confirm the user approved those commands.
+
 ## Revision-bound qualification
 
 Use the user's expected revision obtained independently of the evidence packet. From a fresh output location run `tracebook-conformance evidence-verify evidence-plan.json --expected-revision "$REVISION" --output verified.json`. A consistent packet for a different revision is stale. Inspect both `runs` entries in the single workspace manifest. Compare their qualification reports, fixed cases, generated traces and semantic coverage. Report the profile and uncovered cases. Never use a limit-only result to claim full order-type support.

@@ -75,8 +75,19 @@ if _, resting := e.book.Get(ib.Order.ID); !resting {
 }
 ```
 
+## Who found it
+
+The maintainer recorded this behavior on 19 August 2026 in
+[`ICEBERG-ADMISSION.md` §1.4](https://github.com/intrepidkarthi/orderbook/blob/ec6b2c5b90cf87f6475cfcd37962f23d02d4de3f/docs/ICEBERG-ADMISSION.md?plain=1#L200-L205)
+and left it for a separate change. Tracebook reached it independently on
+1 January 2027 and contributes the two-order reproducer, the regression and
+the local correction, submitted as
+[issue #37](https://github.com/intrepidkarthi/orderbook/issues/37).
+
+## What the status could mean
+
 This experiment reports the last slice's state. A venue could instead
 define a cumulative partially filled state. Both interpretations require
-distinguishing a live remainder from a completed order. No upstream fix
-or maintainer confirmation is claimed. The [three-engine comparison](../engine-comparison.md)
+distinguishing a live remainder from a completed order. There is no
+upstream fix yet. The [three-engine comparison](../engine-comparison.md)
 covers separate FIFO profiles and uses a different Intrepid pin.

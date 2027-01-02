@@ -92,6 +92,7 @@ regressions-check engines:
     python "$d/export_coverage.py" "$1" > "$tmp/export-coverage.json"
     diff -u "$d/export-coverage.json" "$tmp/export-coverage.json"
     just changed-example "$1" "$tmp/changed"
+    python "$d/agent_proposals.py" "$1"
     echo "60 historical cases (36 reduced), 1,920 revision comparisons and both reproducers agree."
 
 # Run pure replay invariants, then exercise the real page in a browser.

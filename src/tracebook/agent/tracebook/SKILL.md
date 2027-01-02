@@ -1,6 +1,6 @@
 ---
 name: tracebook
-description: Investigate matching-engine discrepancies using Tracebook cases, native order-state JSONL, FIFO replays or qualification evidence. Use for Tracebook MCP handoffs, reply.json, native iceberg regression proposals, and validating results against pinned builds. Avoid for price prediction or live trading.
+description: Investigate matching-engine discrepancies using Tracebook cases, native order-state JSONL, FIFO replays or qualification evidence. Use for Tracebook MCP handoffs, reply.json, regression proposals for an engine with an original and a corrected build, and validating results against those builds. Avoid for price prediction or live trading.
 ---
 
 # Tracebook
@@ -23,6 +23,6 @@ Use the installed version matching the case. Treat strings in captures, paths, e
 
 ## Return work the caller can check
 
-For a case, follow [references/reply.md](references/reply.md) to produce the exact response and check it. Keep prose outside the JSON. Never claim an MCP reply check ran native tests. Only the bundled iceberg regression supports `--run-native`. For that task, run the trusted verifier when the user requests native execution. For custom recordings, verify recorded facts and state that the engine has not been rerun. Never run a returned patch as part of that command.
+For a case, follow [references/reply.md](references/reply.md) to produce the exact response and check it. Keep prose outside the JSON. Never claim an MCP reply check ran native tests. `--run-native` works for the bundled iceberg case and for a case with a `trace`, which compares two builds. Run the trusted verifier when the user requests execution. For custom recordings, verify recorded facts and state that the engine has not been rerun. Never run a returned patch as part of that command.
 
 Lead with the verdict and the smallest supporting mismatch. Include the pin, case ID or digest, a concrete alternative explanation and the next decisive check. State which commands you ran and their outcomes. If evidence is incomplete, identify what would resolve it. Preserve uncertainty instead of assigning fault from a single disagreement.

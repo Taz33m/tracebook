@@ -32,7 +32,7 @@ def serve(case: dict) -> None:
 
     @server.tool(annotations=readonly)
     def check_reply(reply_json: str) -> str:
-        """Check a reply against this recording only. No native test runs or file writes."""
+        """Check a reply against this case only. No engine runs or file writes."""
         try:
             validate(case, reply_json.encode("utf-8"))
         except ValueError as exc:
