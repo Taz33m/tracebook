@@ -4,6 +4,11 @@ All notable changes to `tracebook` will be documented here.
 
 The project follows [Keep a Changelog](https://keepachangelog.com/) conventions.
 
+## Unreleased
+
+- Published a benchmark of a coding agent with and without Tracebook, with
+  every submission and a script that scores them again.
+
 ## 1.1.1 - 2027-01-02
 
 - Redesigned the replay viewer, the agent page and the saved comparison

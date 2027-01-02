@@ -1,0 +1,28 @@
+package orderbook
+
+import (
+	"testing"
+
+	decimal "github.com/geseq/udecimal"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// A stop order waits until the last price reaches its trigger. Before the first
+// trade there is no last price, and queueTriggeredOrders treats zero that way.
+// addTrigOrder instead compares the trigger with zero, so a sell stop entered
+// before the first trade executes at once.
+func TestFinding3(t *testing.T) {
+	n, ob := getTestOrderBook()
+	processLine(ob, "1\tL\tB\t5\t100\t0\tN")
+	n.Reset()
+
+	processLine(ob, "2\tM\tS\t2\t0\t90\tSL") // nothing has traded, so 90 has not been reached
+
+	n.Verify(t, []string{
+		"CreateOrder Accepted 2 2",
+	})
+	bids := ob.Snapshot().Bids
+	require.Len(t, bids, 1)
+	assert.True(t, bids[0].Qty.Equal(decimal.New(5, 0)), "the waiting stop must not trade")
+}

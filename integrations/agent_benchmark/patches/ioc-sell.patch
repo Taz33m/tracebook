@@ -1,0 +1,11 @@
+--- a/orderbook.go
++++ b/orderbook.go
+@@ -219,7 +219,7 @@
+ 		qtyProcessed = ob.bids.processLimitOrder(ob, price.LessThanOrEqual, id, quantity, flag)
+ 	}
+ 
+-	if flag == IoC || flag == FoK {
++	if flag == FoK || (flag == IoC && side == Buy) {
+ 		ob.postProcess(lp)
+ 		return
+ 	}

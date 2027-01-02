@@ -1,0 +1,22 @@
+package orderbook
+
+import "testing"
+
+// Before the first trade there is no last price, so no trigger has been
+// reached and a stop sell has to wait.
+func TestFinding3(t *testing.T) {
+	n, ob := getTestOrderBook()
+	processLine(ob, "1\tL\tB\t1\t100\t0\tN")
+	processLine(ob, "2\tL\tB\t5\t80\t0\tN")
+	n.Reset()
+
+	processLine(ob, "3\tM\tS\t2\t0\t90\tSL")
+	n.Verify(t, []string{"CreateOrder Accepted 3 2"})
+
+	n.Reset()
+	processLine(ob, "4\tM\tS\t1\t0\t0\tN") // last price 100, still above 90
+	n.Verify(t, []string{
+		"CreateOrder Accepted 4 1",
+		"1 4 FilledComplete FilledComplete 1 100",
+	})
+}

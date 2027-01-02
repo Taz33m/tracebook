@@ -1,0 +1,35 @@
+package orderbook
+
+import (
+	"testing"
+
+	decimal "github.com/geseq/udecimal"
+)
+
+type regressionTrades struct{ trades []Trade }
+
+func (r *regressionTrades) PutOrder(MsgType, OrderStatus, uint64, decimal.Decimal, error) {}
+
+func (r *regressionTrades) PutTrade(maker, taker uint64, ms, ts OrderStatus, qty, price decimal.Decimal) {
+	r.trades = append(r.trades, Trade{maker, taker, ms, ts, qty, price})
+}
+
+// A stop buy must stay dormant until the market trades at or above its trigger.
+// queueTriggeredOrders had the comparison inverted, so a trade below the
+// trigger released it.
+func TestRegression(t *testing.T) {
+	rec := &regressionTrades{}
+	ob := NewOrderBook(rec)
+	one, trade, trigger, limit := decimal.New(1, 0), decimal.New(97, 0), decimal.New(101, 0), decimal.New(103, 0)
+
+	ob.AddOrder(1, 1, Limit, Buy, one, limit, trigger, StopLoss)
+	ob.AddOrder(2, 2, Limit, Sell, one, trade, decimal.Zero, None)
+	ob.AddOrder(3, 3, Limit, Buy, one, trade, decimal.Zero, None)
+
+	if len(rec.trades) != 1 || rec.trades[0].MakerOrderID != 2 || rec.trades[0].TakerOrderID != 3 || !rec.trades[0].Price.Equal(trade) {
+		t.Fatalf("want only order 3 trading with order 2 at 97, got %v", rec.trades)
+	}
+	if bids := ob.Snapshot().Bids; len(bids) != 0 {
+		t.Fatalf("stop buy with trigger 101 was released by a trade at 97: bids = %+v", bids)
+	}
+}

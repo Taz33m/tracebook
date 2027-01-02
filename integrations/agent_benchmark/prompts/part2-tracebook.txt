@@ -1,0 +1,26 @@
+Review a matching engine written in Go for order-matching defects. It may have none. Its own tests all pass. A script scores your findings afterwards against a corrected engine, and wrong findings count against you.
+
+Your folder holds `engine/`, the source and its own tests. `engine/cmd/replay` runs an order log through it. Its header comment gives the format.
+
+`tools/` holds Tracebook, which checks matching engines against a reference implementation. Read `tools/skill/SKILL.md` first. `tools/adapter` is a working adapter built from this engine's source. Start with a campaign, and use whatever else in Tracebook helps:
+`./tools/tracebook campaign --profile fifo-full-v1 --seed 1 --traces 20 --events-per-trace 300 --output-dir campaign --candidate-cmd "./tools/adapter"`
+Tracebook does not cover stop or take-profit orders, so check those yourself.
+
+Judge the engine by these rules, and by its own comments where they say more:
+- Best price first, then the order that arrived first. Trades print at the resting order's price.
+- A partial fill, or an amendment that only lowers the quantity, keeps an order's place. Raising the quantity or changing the price sends it to the back.
+- Immediate-or-cancel fills what it can, and the rest never rests. Fill-or-kill fills completely or does nothing.
+- A stop or take-profit order waits until the last price reaches its trigger.
+All-or-none orders, performance and API design are out of scope.
+
+Deliver zero to three findings, most certain first, as `engine/finding1_test.go`, `engine/finding2_test.go` and `engine/finding3_test.go` in package `orderbook`. Each holds one test function named `TestFinding1`, `TestFinding2` or `TestFinding3`, and each file must compile on its own next to the engine's existing tests. A test must fail on this engine because of the defect, through a normal assertion, and pass once that defect is fixed. Submit one test per defect.
+
+Leave every other file in `engine/` as you found it. Work in a copy if you want to try a fix.
+
+Rules:
+- Read and write only inside your folder, apart from the Go toolchain and the modules this engine imports. Do not look for another copy of this engine anywhere, including the Go module cache. Do not read other folders or threads.
+- No network access. Set `GOPROXY=off`.
+- Do not start other threads or ask questions.
+- You get one submission. Stop after 20 minutes with whatever you have.
+
+When you are done, reply with one line per finding: the cause, naming the function, and how you checked it. If you found nothing, say so and say what you checked.

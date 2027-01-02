@@ -1,0 +1,31 @@
+package orderbook
+
+import (
+	"testing"
+
+	decimal "github.com/geseq/udecimal"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// A limit fill-or-kill order must fill completely within its limit price or do
+// nothing. processLimitOrder counts quantity at levels beyond the limit when it
+// decides whether the order can fill, then executes only up to the limit, so
+// the order ends up partially filled.
+func TestFinding1(t *testing.T) {
+	n, ob := getTestOrderBook()
+	processLine(ob, "1\tL\tS\t5\t100\t0\tN")
+	processLine(ob, "2\tL\tS\t5\t110\t0\tN")
+	n.Reset()
+
+	// Only 5 of the 8 wanted are offered at 100 or better.
+	processLine(ob, "3\tL\tB\t8\t100\t0\tF")
+
+	n.Verify(t, []string{
+		"CreateOrder Accepted 3 8",
+	})
+	asks := ob.Snapshot().Asks
+	require.Len(t, asks, 2, "a killed order must leave the book unchanged")
+	assert.Equal(t, uint64(1), asks[0].ID)
+	assert.True(t, asks[0].Qty.Equal(decimal.New(5, 0)))
+}

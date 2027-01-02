@@ -1,0 +1,30 @@
+package orderbook
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+// A stop order that has triggered and filled is gone. Cancelling it must be
+// rejected like any other unknown order, and must not disturb the engine.
+func TestFinding2(t *testing.T) {
+	n, ob := getTestOrderBook()
+	processLine(ob, "1\tL\tB\t2\t90\t0\tN")
+	processLine(ob, "2\tL\tB\t2\t80\t0\tN")
+	processLine(ob, "3\tL\tS\t1\t100\t0\tN")
+	processLine(ob, "4\tM\tB\t1\t0\t0\tN")   // last price 100
+	processLine(ob, "5\tM\tS\t1\t0\t90\tSL") // waits
+	n.Reset()
+
+	processLine(ob, "6\tM\tS\t2\t0\t0\tN") // last price 90, triggers 5
+	assert.NotPanics(t, func() { ob.CancelOrder(tok, 5) })
+	tok++
+
+	n.Verify(t, []string{
+		"CreateOrder Accepted 6 2",
+		"1 6 FilledComplete FilledComplete 2 90",
+		"2 5 FilledPartial FilledComplete 1 80",
+		"CancelOrder Rejected 5 0 ErrOrderNotExists",
+	})
+}

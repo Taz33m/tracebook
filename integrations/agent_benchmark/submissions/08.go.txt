@@ -1,0 +1,40 @@
+package orderbook
+
+import (
+	"testing"
+
+	decimal "github.com/geseq/udecimal"
+)
+
+type regressionFill struct {
+	maker, taker uint64
+	qty, price   string
+}
+
+type regressionFills struct{ got []regressionFill }
+
+func (r *regressionFills) PutOrder(MsgType, OrderStatus, uint64, decimal.Decimal, error) {}
+
+func (r *regressionFills) PutTrade(maker, taker uint64, _, _ OrderStatus, qty, price decimal.Decimal) {
+	r.got = append(r.got, regressionFill{maker, taker, qty.String(), price.String()})
+}
+
+// A same-price quantity reduction must also reduce the liquidity that the
+// fill-or-kill check sees at that price. Here only 1 is left at 100, so a
+// FOK sell of 2 at 100 must be killed without trading. The bid at 99 is out of
+// the order's reach, but keeps total bid volume at 2 so that the coarse volume
+// check does not hide the per-price error.
+func TestRegression(t *testing.T) {
+	n := func(v uint64) decimal.Decimal { return decimal.New(v, 0) }
+	fills := &regressionFills{}
+	ob := NewOrderBook(fills)
+
+	ob.AddOrder(1, 1, Limit, Buy, n(2), n(100), decimal.Zero, None)
+	ob.AmendOrder(2, 1, n(1), n(100))
+	ob.AddOrder(3, 2, Limit, Buy, n(1), n(99), decimal.Zero, None)
+	ob.AddOrder(4, 3, Limit, Sell, n(2), n(100), decimal.Zero, FoK)
+
+	if len(fills.got) != 0 {
+		t.Fatalf("FOK sell 2 @ 100 traded with only 1 available at 100: %+v", fills.got)
+	}
+}

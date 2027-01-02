@@ -27,4 +27,5 @@ see the [book-replay contract](book-replay-conformance.md).
 - [Lines of code and starter checks for nine bindings](adapters.md#what-the-trials-measured)
 - [Three Go engines on the same generated orders](engine-comparison.md)
 - [Two historical trading sessions](recording-trials.md)
+- [Coding agents with and without Tracebook](agent-benchmark.md)
 - [Integration effort for the first maintained adapters](qualification-design-partners.md)

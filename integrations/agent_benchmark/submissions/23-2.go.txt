@@ -1,0 +1,33 @@
+package orderbook
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+// A stop order that has triggered and filled no longer exists, so cancelling it
+// must be rejected. OrderBook.queueTriggeredOrders takes the order out of its
+// trigger level but leaves it in trigOrders, so the cancel finds it again and
+// removes it a second time from a queue that was already released.
+func TestFinding2(t *testing.T) {
+	n, ob := getTestOrderBook()
+	processLine(ob, "1\tL\tS\t1\t100\t0\tN")
+	processLine(ob, "2\tL\tS\t1\t110\t0\tN")
+	processLine(ob, "3\tL\tS\t5\t120\t0\tN")
+	processLine(ob, "4\tM\tB\t1\t0\t0\tN")    // last price 100
+	processLine(ob, "5\tM\tB\t2\t0\t110\tSL") // waits for 110
+	n.Reset()
+
+	processLine(ob, "6\tM\tB\t1\t0\t0\tN") // last price 110, stop 5 fires and fills
+	n.Verify(t, []string{
+		"CreateOrder Accepted 6 1",
+		"2 6 FilledComplete FilledComplete 1 110",
+		"3 5 FilledPartial FilledComplete 2 120",
+	})
+	n.Reset()
+
+	assert.NotPanics(t, func() { ob.CancelOrder(tok, 5) })
+	tok++
+	n.Verify(t, []string{"CancelOrder Rejected 5 0 ErrOrderNotExists"})
+}

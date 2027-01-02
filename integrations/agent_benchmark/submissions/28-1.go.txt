@@ -1,0 +1,31 @@
+package orderbook
+
+import (
+	"testing"
+
+	decimal "github.com/geseq/udecimal"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// A fill-or-kill limit order must count only the quantity available within its
+// limit price. Here 4 lots are offered at 100 and the other 4 at 101, so a
+// fill-or-kill buy of 5 at 100 cannot fill and must leave the book untouched.
+func TestFinding1(t *testing.T) {
+	n, ob := getTestOrderBook()
+	processLine(ob, "1	L	S	4	100	0	N")
+	processLine(ob, "2	L	S	4	101	0	N")
+	n.Reset()
+
+	processLine(ob, "3	L	B	5	100	0	F")
+
+	n.Verify(t, []string{"CreateOrder Accepted 3 5"})
+
+	snapshot := ob.Snapshot()
+	assert.Empty(t, snapshot.Bids)
+	require.Len(t, snapshot.Asks, 2)
+	assert.Equal(t, uint64(1), snapshot.Asks[0].ID)
+	assert.True(t, snapshot.Asks[0].Qty.Equal(decimal.New(4, 0)))
+	assert.Equal(t, uint64(2), snapshot.Asks[1].ID)
+	assert.True(t, snapshot.Asks[1].Qty.Equal(decimal.New(4, 0)))
+}

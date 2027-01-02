@@ -1,0 +1,33 @@
+package orderbook
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+// Once a stop order has triggered and filled it no longer exists, so a late
+// cancel must be rejected like a cancel of any other filled order.
+func TestFinding2(t *testing.T) {
+	n, ob := getTestOrderBook()
+	processLine(ob, "1\tL\tB\t1\t100\t0\tN")
+	processLine(ob, "2\tL\tB\t1\t90\t0\tN")
+	processLine(ob, "3\tL\tB\t5\t80\t0\tN")
+	processLine(ob, "4\tM\tS\t1\t0\t0\tN")   // last price 100
+	processLine(ob, "5\tM\tS\t1\t0\t90\tSL") // waits for 90
+	n.Reset()
+
+	processLine(ob, "6\tM\tS\t1\t0\t0\tN") // last price 90 triggers order 5
+	require.Equal(t, []string{
+		"CreateOrder Accepted 6 1",
+		"2 6 FilledComplete FilledComplete 1 90",
+		"3 5 FilledPartial FilledComplete 1 80",
+	}, n.Strings())
+	n.Reset()
+
+	require.NotPanics(t, func() { ob.CancelOrder(tok, 5) })
+	tok++
+	n.Verify(t, []string{
+		"CancelOrder Rejected 5 0 ErrOrderNotExists",
+	})
+}

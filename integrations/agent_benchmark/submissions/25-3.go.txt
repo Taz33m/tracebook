@@ -1,0 +1,22 @@
+package orderbook
+
+import (
+	"testing"
+
+	decimal "github.com/geseq/udecimal"
+)
+
+// A stop order waits until the last price reaches its trigger. Before the first
+// trade there is no last price, so a stop sell must wait.
+func TestFinding3(t *testing.T) {
+	ob := NewOrderBook(&Notification{})
+	d := func(v uint64) decimal.Decimal { return decimal.New(v, 0) }
+
+	ob.AddOrder(1, 1, Limit, Buy, d(5), d(100), decimal.Zero, None)
+	ob.AddOrder(2, 2, Market, Sell, d(1), decimal.Zero, d(90), StopLoss)
+
+	bids := ob.Snapshot().Bids
+	if len(bids) != 1 || !bids[0].Qty.Equal(d(5)) {
+		t.Errorf("the stop sell at 90 traded before any trade set a last price; bids: %+v", bids)
+	}
+}

@@ -1,0 +1,30 @@
+diff --git a/orderbook.go b/orderbook.go
+index 96b1c3f..814401f 100644
+--- a/orderbook.go
++++ b/orderbook.go
+@@ -160,7 +160,7 @@ func (ob *OrderBook) addTrigOrder(id uint64, class ClassType, side SideType, qua
+ 
+ 			ob.trigOrders.put(id, ob.triggerOver.Append(NewOrder(id, class, side, quantity, price, stPrice, flag)))
+ 		case Sell:
+-			if ob.lastPrice.LessThanOrEqual(stPrice) {
++			if !ob.lastPrice.IsZero() && ob.lastPrice.LessThanOrEqual(stPrice) {
+ 				// Stop sell set over stop price, condition satisfied to trigger
+ 				ob.processOrder(id, class, side, quantity, price, flag)
+ 				return
+@@ -171,7 +171,7 @@ func (ob *OrderBook) addTrigOrder(id uint64, class ClassType, side SideType, qua
+ 	case TakeProfit:
+ 		switch side {
+ 		case Buy:
+-			if ob.lastPrice.LessThanOrEqual(stPrice) {
++			if !ob.lastPrice.IsZero() && ob.lastPrice.LessThanOrEqual(stPrice) {
+ 				// Stop buy set under stop price, condition satisfied to trigger
+ 				ob.processOrder(id, class, side, quantity, price, flag)
+ 				return
+@@ -264,6 +264,7 @@ func (ob *OrderBook) queueTriggeredOrders() {
+ 
+ func (ob *OrderBook) processTriggeredOrders() {
+ 	for o := ob.trigQueue.Pop(); o != nil; o = ob.trigQueue.Pop() {
++		ob.trigOrders.remove(o.ID)
+ 		ob.processOrder(o.ID, o.Class, o.Side, o.Qty, o.Price, o.Flag)
+ 	}
+ }

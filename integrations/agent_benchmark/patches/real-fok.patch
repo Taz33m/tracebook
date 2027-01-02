@@ -1,0 +1,19 @@
+--- a/pricelevel.go
++++ b/pricelevel.go
+@@ -230,14 +230,12 @@
+ 		}
+ 
+ 		canFill := false
+-		// Count down a copy. The execution below needs the full quantity.
+-		needed := qty
+ 		for orderQueue != nil && compare(orderQueue.Price()) {
+-			if needed.LessThanOrEqual(orderQueue.TotalQty()) {
++			if qty.LessThanOrEqual(orderQueue.TotalQty()) {
+ 				canFill = true
+ 				break
+ 			}
+-			needed = needed.Sub(orderQueue.TotalQty())
++			qty = qty.Sub(orderQueue.TotalQty())
+ 			orderQueue = pl.GetNextQueue(orderQueue.Price())
+ 		}
+ 

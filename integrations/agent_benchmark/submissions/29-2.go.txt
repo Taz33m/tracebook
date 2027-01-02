@@ -1,0 +1,37 @@
+package orderbook
+
+import (
+	"testing"
+
+	decimal "github.com/geseq/udecimal"
+)
+
+type finding2Recorder struct {
+	trades []Trade
+}
+
+func (r *finding2Recorder) PutOrder(MsgType, OrderStatus, uint64, decimal.Decimal, error) {}
+
+func (r *finding2Recorder) PutTrade(maker, taker uint64, ms, ts OrderStatus, qty, price decimal.Decimal) {
+	r.trades = append(r.trades, Trade{maker, taker, ms, ts, qty, price})
+}
+
+// Before the first trade there is no last price, so no trigger can have been
+// reached. addTrigOrder compares the unset (zero) last price with the trigger
+// of a stop sell, finds 0 <= 90 and executes the order at once.
+func TestFinding2(t *testing.T) {
+	n := func(v uint64) decimal.Decimal { return decimal.New(v, 0) }
+	r := &finding2Recorder{}
+	ob := NewOrderBook(r)
+
+	ob.AddOrder(1, 1, Limit, Buy, n(5), n(99), decimal.Zero, None)
+	ob.AddOrder(2, 2, Market, Sell, n(5), decimal.Zero, n(90), StopLoss)
+
+	if len(r.trades) != 0 {
+		t.Fatalf("stop sell with trigger 90 traded before any last price existed: %v", r.trades)
+	}
+	bids := ob.Snapshot().Bids
+	if len(bids) != 1 || bids[0].ID != 1 || !bids[0].Qty.Equal(n(5)) {
+		t.Fatalf("resting bid changed: got %v, want order 1 with quantity 5", bids)
+	}
+}

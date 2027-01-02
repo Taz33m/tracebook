@@ -1,0 +1,23 @@
+package orderbook
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+// An immediate-or-cancel sell must never leave its unfilled remainder resting.
+func TestFinding1(t *testing.T) {
+	n, ob := getTestOrderBook()
+	processLine(ob, "1\tL\tB\t2\t100\t0\tN")
+	n.Reset()
+
+	processLine(ob, "2\tL\tS\t5\t100\t0\tI")
+
+	n.Verify(t, []string{
+		"CreateOrder Accepted 2 5",
+		"1 2 FilledComplete FilledPartial 2 100",
+	})
+	assert.Empty(t, ob.Snapshot().Bids)
+	assert.Empty(t, ob.Snapshot().Asks, "the remainder of an IoC sell rests in the book")
+}
