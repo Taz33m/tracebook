@@ -407,6 +407,7 @@ function cell(t, e, rank, cls, colors) {
     );
     if (t.symbol !== e.symbol) label.append(el("small", t.symbol));
     const amount = el("span", null, "amount");
+    amount.style.setProperty("--digits", t.quantity.length);
     amount.append(el("b", t.quantity), " @ " + t.price);
     box.append(label, amount);
     return box;

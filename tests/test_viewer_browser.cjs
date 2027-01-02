@@ -187,6 +187,51 @@ test("an order keeps its color through every fill in the replay", async (t) => {
     assert.equal(await page.locator(".fills path.orange").count(), 13);
 });
 
+for (const width of [320, 368, 375, 820, 1200])
+    test(`long values stay inside their cards at ${width}px`, async (t) => {
+        const page = await viewer(t, width);
+        const long = "9".repeat(60);
+        for (const [name, sizes, price = "33532"] of [
+            ["thirds.json", ["0.666666666667", "1.333333333333"]],
+            ["digits.json", [long, "0." + "0".repeat(50) + "1"]],
+            ["price.json", ["55", "14"], long],
+        ]) {
+            const d = fixed(),
+                f = d.frames.at(-1);
+            for (const side of [f.reference, f.candidate])
+                side.trades.forEach((trade, i) =>
+                    Object.assign(trade, { quantity: sizes[i], price }),
+                );
+            await upload(page, d, name);
+            await page.waitForSelector(`#source:text('${name}')`);
+            const spills = await page.$$eval(".pair .amount", (amounts) =>
+                amounts.filter((amount) => {
+                    const text = document.createRange();
+                    text.selectNodeContents(amount.lastChild);
+                    const outer = amount.closest(".row").getBoundingClientRect();
+                    return [amount.firstChild, text].some((part) => {
+                        const inner = part.getBoundingClientRect();
+                        return (
+                            inner.left < outer.left ||
+                            inner.right > outer.right ||
+                            inner.bottom > outer.bottom
+                        );
+                    });
+                }).length,
+            );
+            assert.equal(spills, 0);
+            assert.ok(
+                await page.evaluate(
+                    () => document.documentElement.scrollWidth <= innerWidth,
+                ),
+            );
+        }
+        const open = await page.locator("#open").boundingBox();
+        const bar = await page.locator("header > div").boundingBox();
+        assert.ok(open.height < 45, "the button stays on one line");
+        assert.ok(open.x + open.width <= bar.x + bar.width + 0.5);
+    });
+
 test("strands keep their proportions beyond floating-point range", async (t) => {
     const page = await viewer(t);
     for (const [name, sizes] of [
