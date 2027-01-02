@@ -30,7 +30,7 @@ def test_runtime_version_has_single_source_of_truth():
     metadata = _pyproject()
 
     assert tracebook.__version__ == __version__
-    assert __version__ == "1.0.0"
+    assert __version__ == "1.1.0"
     assert metadata["project"]["dynamic"] == ["version"]
     assert metadata["tool"]["setuptools"]["dynamic"]["version"] == {
         "attr": "tracebook._version.__version__"
@@ -107,7 +107,7 @@ def test_contributor_requirements_delegate_to_package_extras():
         "-e ./packaging/tracebook-sim[dashboard,analysis,capture]",
     ]
     assert root_project["dependencies"] == []
-    assert set(root_project["optional-dependencies"]) == set(ROOT_DEVELOPMENT_EXTRAS)
+    assert set(root_project["optional-dependencies"]) == {*ROOT_DEVELOPMENT_EXTRAS, "agent"}
     assert set(sim_project["optional-dependencies"]) == set(SIMULATOR_EXTRAS)
     assert not (ROOT / "setup.py").exists()
 
@@ -279,6 +279,10 @@ def test_public_install_surfaces_warn_before_the_legacy_ownership_handoff():
         ROOT / "docs" / "releases" / "0.7.4.md",
         ROOT / "docs" / "releases" / "0.8.0.md",
         ROOT / "docs" / "releases" / "0.9.0.md",
+        ROOT / "docs" / "releases" / "1.0.0.md",
+        ROOT / "docs" / "connect-agent.md",
+        ROOT / "docs" / "order-state.md",
+        ROOT / "docs" / "conformance.md",
         ROOT / "docs" / "engine-comparison.md",
         ROOT / "docs" / "adapters.md",
         ROOT / "docs" / "releases" / f"{__version__}.md",
@@ -304,18 +308,31 @@ def test_public_install_surfaces_warn_before_the_legacy_ownership_handoff():
         assert text.index(uninstall) < first_install
 
 
+def test_conformance_guide_extracts_the_downloaded_version():
+    text = (ROOT / "docs/conformance.md").read_text(encoding="utf-8")
+    section = text.split("## Captured Two-Run Evidence", 1)[1].split("\n## ", 1)[0]
+    commands = section.split("```bash\n", 1)[1].split("```", 1)[0].strip().splitlines()
+    requirement = f'"tracebook-conformance=={__version__}"'
+    assert commands == [
+        f"python -m pip install {requirement}",
+        f"python -m pip download --no-deps --no-binary=:all: {requirement}",
+        f"tar -xzf tracebook_conformance-{__version__}.tar.gz",
+        f"cd tracebook_conformance-{__version__}",
+    ]
+
+
 def test_citation_metadata_tracks_the_public_release():
     citation = (ROOT / "CITATION.cff").read_text(encoding="utf-8")
     security = (ROOT / "SECURITY.md").read_text(encoding="utf-8")
     manifest = (ROOT / "MANIFEST.in").read_text(encoding="utf-8")
 
     assert "cff-version: 1.2.0" in citation
-    assert 'version: "1.0.0"' in citation
-    assert "date-released: 2027-01-01" in citation
+    assert 'version: "1.1.0"' in citation
+    assert "date-released: 2027-01-02" in citation
     assert '- name: "Taz33m"' in citation
     assert "family-names:" not in citation
     assert 'repository-code: "https://github.com/Taz33m/tracebook"' in citation
-    assert 'url: "https://pypi.org/project/tracebook-conformance/1.0.0/"' in citation
+    assert 'url: "https://pypi.org/project/tracebook-conformance/1.1.0/"' in citation
     assert "| `1.0.x` | Yes |" in security
     assert "| `0.9.x` | Yes |" in security
     assert "| `0.8.x` | Yes |" in security

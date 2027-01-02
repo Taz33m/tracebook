@@ -144,20 +144,20 @@ jobs:
             --conformance-sdist dist/conformance/*.tar.gz \
             --sim-wheel dist/simulator/*.whl \
             --sim-sdist dist/simulator/*.tar.gz \
-            --expected-version 1.0.0
+            --expected-version 1.1.0
 
       - name: Verify distribution ownership and clean-install contracts
         run: |
           mkdir -p dist/legacy
           python -m pip --isolated download \
-            --disable-pip-version-check \
+            --no-cache-dir --disable-pip-version-check \
             --index-url https://pypi.org/simple \
             --no-deps \
             --only-binary=:all: \
             --dest dist/legacy \
             "tracebook-sim==0.5.0"
           python tools/verify_distribution_split.py \
-            --expected-version 1.0.0 \
+            --expected-version 1.1.0 \
             --conformance-wheel dist/conformance/*.whl \
             --sim-wheel dist/simulator/*.whl \
             --legacy-wheel dist/legacy/tracebook_sim-0.5.0-py3-none-any.whl \
@@ -246,9 +246,9 @@ jobs:
         run: |
           PACKAGE_VERSION="${RELEASE_TAG#v}"
           mkdir -p /tmp/tracebook-conformance-index-proof
-          for attempt in {1..12}; do
+          for attempt in {1..45}; do
             if python -m pip --isolated download \
-              --disable-pip-version-check \
+              --no-cache-dir --disable-pip-version-check \
               --index-url https://pypi.org/simple \
               --no-deps \
               --only-binary=:all: \
@@ -256,11 +256,11 @@ jobs:
               "tracebook-conformance==$PACKAGE_VERSION"; then
               break
             fi
-            if [ "$attempt" -eq 12 ]; then
+            if [ "$attempt" -eq 45 ]; then
               echo "tracebook-conformance==$PACKAGE_VERSION is not available; refusing to publish tracebook-sim" >&2
               exit 1
             fi
-            sleep 10
+            sleep 15
           done
           python - \
             dist/conformance/*.whl \
