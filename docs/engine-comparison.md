@@ -20,7 +20,7 @@ pricing rule.
 
 ## Reproduce the table
 
-From the 1.1.0 source tree with a fresh Python 3.10–3.13 environment,
+From the 1.1.1 source tree with a fresh Python 3.10–3.13 environment,
 Go 1.24 or newer, Bash and Just, run the following. The command downloads
 locked Go modules, builds and executes native code and compares the entire
 result with the [saved JSON](../integrations/scaffold_go/comparison.json).
@@ -30,7 +30,7 @@ If upgrading an environment with `tracebook-sim` 0.5.x, first run
 `python -m pip uninstall -y tracebook-sim` to remove the legacy package.
 
 ```sh
-python -m pip install "tracebook-conformance==1.1.0"
+python -m pip install "tracebook-conformance==1.1.1"
 just go-comparison
 ```
 

@@ -81,7 +81,7 @@ arithmetic limits including rejection without replacing an existing order.
 
 ## Qualification Results
 
-Using Tracebook 1.1.0, generator version 2, seed `42`, 25 traces of 200 events,
+Using Tracebook 1.1.1, generator version 2, seed `42`, 25 traces of 200 events,
 and the pinned candidate:
 
 | Profile | Fixed | Generated | Events | Coverage | Result |
@@ -93,11 +93,11 @@ and the pinned candidate:
 
 The passing proof IDs are:
 
-- FIFO limit qualification `sha256:d76c675b42433af7ed9b8e91df68ff360a943bc658fc0f802ed3600492a1f314`,
+- FIFO limit qualification `sha256:5201504216c31ba527f3bb18c0b1f84e346a80ef757d91d47a99e19f5480e2bc`,
   campaign `sha256:59d70645ff13f12fa4af23af69631714df22ef5f25cd1104b0c1124f98f71f6a`;
-- FIFO partial-fill qualification `sha256:e6546daa64017dfef427d2ea9c31d2d17ac65b9ad5401a360a7cf51415496664`,
+- FIFO partial-fill qualification `sha256:da2619b94c2ff383af274b1d812dcdf7b43afaddff78b62f60a61bbffeb5d6a7`,
   campaign `sha256:297f895b99ac26f92287ababd1dcc25b68b0be98787e9b9d814d5cd241769cf9`;
-- `fifo-decimal-v1` qualification `sha256:613277d36949cc33d17767a5fdd917a645e3da5081ba11ad095434af04b4f12c`,
+- `fifo-decimal-v1` qualification `sha256:adc7d1c70fb0ef346ef4d788275b458a0c2d72d2662e082e157dae3daf06d800`,
   campaign `sha256:65451ec20feefb54f74f2f7e194170ab6b77ff0e5f2a7370ba91d1219827dbf6`.
 
 The nine-case standard suite passes 6/9 cases. All three stopped cases reach

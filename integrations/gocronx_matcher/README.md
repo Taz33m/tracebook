@@ -38,9 +38,9 @@ The frozen run produces 3/3 passing fixed cases, 25/25 conformant generated
 traces, 10/10 covered capabilities, and 28 candidate process runs.
 
 The same command with `--profile fifo-decimal-v1` and a new `--output-dir` uses
-two-decimal quantities up to 20,000.00 and gives the same counts. With the 1.1.0
+two-decimal quantities up to 20,000.00 and gives the same counts. With the 1.1.1
 reference version its qualification ID is
-`sha256:a020cfc9b741098e16e5d0244001c05af40094c9c32baacb1cd930da0e47309b`
+`sha256:a222227311345491f40c4b7e71aab3eb93b3985c1a5f6aa27d105adf6ac6bb77`
 and its campaign ID is
 `sha256:65451ec20feefb54f74f2f7e194170ab6b77ff0e5f2a7370ba91d1219827dbf6`.
 

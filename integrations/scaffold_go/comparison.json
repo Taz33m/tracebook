@@ -244,5 +244,5 @@
     "fifo-limit-v1": "002805773d4e0e8df617045e95e7361468073469dfc849ed7dd41cb64b61bed3",
     "fifo-partial-fill-v1": "3cd63e2161f5db0f00d7310862aea10cc30bc352442ac010d967bdb7f66735d9"
   },
-  "tracebook": "1.1.0"
+  "tracebook": "1.1.1"
 }

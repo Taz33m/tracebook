@@ -4,7 +4,7 @@ All notable changes to `tracebook` will be documented here.
 
 The project follows [Keep a Changelog](https://keepachangelog.com/) conventions.
 
-## Unreleased
+## 1.1.1 - 2027-01-02
 
 - Redesigned the replay viewer, the agent page and the saved comparison
   report. The report prints on a white page.
