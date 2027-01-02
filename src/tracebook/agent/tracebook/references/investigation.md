@@ -14,6 +14,6 @@ For a user-selected adapter, inspect the profile and its tick size, quantity pre
 
 ## Revision-bound qualification
 
-Use the user's expected revision obtained independently of the evidence packet. From a fresh output location run `tracebook-conformance evidence-verify evidence-plan.json --expected-revision "$REVISION" --output verified.json`. A consistent packet for a different revision is stale. Compare the two runs’ evidence manifests, fixed cases, generated traces and semantic coverage. Report the profile and uncovered cases. Never use a limit-only result to claim full order-type support.
+Use the user's expected revision obtained independently of the evidence packet. From a fresh output location run `tracebook-conformance evidence-verify evidence-plan.json --expected-revision "$REVISION" --output verified.json`. A consistent packet for a different revision is stale. Inspect both `runs` entries in the single workspace manifest. Compare their qualification reports, fixed cases, generated traces and semantic coverage. Report the profile and uncovered cases. Never use a limit-only result to claim full order-type support.
 
 Check `tracebook-conformance qualify-pair --help` for the installed interface before a fresh run. Only build approved candidate sources and adapters. Preserve existing evidence separately from new output. Never fill a missing observation with a reference result.

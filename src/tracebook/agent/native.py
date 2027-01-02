@@ -149,6 +149,8 @@ def run(test: bytes, offered: int) -> list[dict]:
                     engine.chmod(0o600)
                     engine.write_text(content.replace(_BEFORE, _AFTER), encoding="utf-8")
                     _go(work, "mod", "edit", "-replace=" + _MODULE + "=./local")
+                # Use the same assertions on both builds. The fixture's -expect-stale
+                # flag would accept FILLED and hide the original regression.
                 log = _go(
                     work,
                     "test",
