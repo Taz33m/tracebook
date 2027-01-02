@@ -30,7 +30,7 @@ def test_runtime_version_has_single_source_of_truth():
     metadata = _pyproject()
 
     assert tracebook.__version__ == __version__
-    assert __version__ == "1.0.0"
+    assert __version__ == "1.1.0"
     assert metadata["project"]["dynamic"] == ["version"]
     assert metadata["tool"]["setuptools"]["dynamic"]["version"] == {
         "attr": "tracebook._version.__version__"
@@ -107,7 +107,7 @@ def test_contributor_requirements_delegate_to_package_extras():
         "-e ./packaging/tracebook-sim[dashboard,analysis,capture]",
     ]
     assert root_project["dependencies"] == []
-    assert set(root_project["optional-dependencies"]) == set(ROOT_DEVELOPMENT_EXTRAS)
+    assert set(root_project["optional-dependencies"]) == {*ROOT_DEVELOPMENT_EXTRAS, "agent"}
     assert set(sim_project["optional-dependencies"]) == set(SIMULATOR_EXTRAS)
     assert not (ROOT / "setup.py").exists()
 
@@ -310,12 +310,12 @@ def test_citation_metadata_tracks_the_public_release():
     manifest = (ROOT / "MANIFEST.in").read_text(encoding="utf-8")
 
     assert "cff-version: 1.2.0" in citation
-    assert 'version: "1.0.0"' in citation
-    assert "date-released: 2027-01-01" in citation
+    assert 'version: "1.1.0"' in citation
+    assert "date-released: 2027-01-02" in citation
     assert '- name: "Taz33m"' in citation
     assert "family-names:" not in citation
     assert 'repository-code: "https://github.com/Taz33m/tracebook"' in citation
-    assert 'url: "https://pypi.org/project/tracebook-conformance/1.0.0/"' in citation
+    assert 'url: "https://pypi.org/project/tracebook-conformance/1.1.0/"' in citation
     assert "| `1.0.x` | Yes |" in security
     assert "| `0.9.x` | Yes |" in security
     assert "| `0.8.x` | Yes |" in security

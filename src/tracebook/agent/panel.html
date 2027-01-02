@@ -1,0 +1,934 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width,initial-scale=1" />
+        <meta
+            http-equiv="Content-Security-Policy"
+            content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'"
+        />
+        <title>Tracebook | Connect to agent</title>
+        <style>
+            :root {
+                color-scheme: dark;
+                --bg: #06090c;
+                --muted: #98a9b6;
+                --line: #233039;
+                --ice: #77ddff;
+                --red: #ff7382;
+                --ink: #f3f8fc;
+            }
+            * {
+                box-sizing: border-box;
+            }
+            body {
+                margin: 0;
+                background: var(--bg);
+                color: var(--ink);
+                font:
+                    15px/1.55 system-ui,
+                    sans-serif;
+            }
+            h1,
+            h2,
+            h3,
+            p {
+                margin: 0;
+            }
+            button,
+            input,
+            select {
+                font: inherit;
+            }
+            button,
+            a,
+            label.select {
+                cursor: pointer;
+            }
+            button,
+            select {
+                color: var(--ink);
+                border: 1px solid var(--line);
+                border-radius: 8px;
+                background: #0d141a;
+                padding: 10px 15px;
+                font-weight: 540;
+            }
+            button:hover,
+            select:hover {
+                border-color: #6c8493;
+            }
+            button:focus-visible,
+            select:focus-visible,
+            a:focus-visible,
+            input:focus-visible,
+            summary:focus-visible {
+                outline: 3px solid var(--ice);
+                outline-offset: 4px;
+            }
+            a {
+                color: var(--ice);
+            }
+            .main {
+                background: var(--ice);
+                color: #021823;
+                border: 0;
+                font-weight: 650;
+            }
+            .main:hover {
+                background: #a3eaff;
+            }
+            .mono,
+            code,
+            pre,
+            .tag {
+                font:
+                    13px/1.6 ui-monospace,
+                    monospace;
+                letter-spacing: 0;
+            }
+            .tag {
+                font-size: 11px;
+                letter-spacing: 0.12em;
+                text-transform: uppercase;
+                color: var(--muted);
+            }
+            .cyan {
+                color: var(--ice);
+            }
+            .red {
+                color: var(--red);
+            }
+            .dim {
+                color: var(--muted);
+            }
+            header,
+            .row {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 14px;
+            }
+            header {
+                height: 76px;
+                max-width: 1520px;
+                margin: auto;
+                padding: 0 5vw;
+            }
+            .logo {
+                font-size: 25px;
+                font-weight: 650;
+                letter-spacing: -1px;
+                display: flex;
+                align-items: center;
+                gap: 11px;
+            }
+            .logo img {
+                width: 42px;
+            }
+            .logo .tag {
+                margin-left: 8px;
+                padding-left: 16px;
+                border-left: 1px solid #374753;
+            }
+            .nav {
+                border-bottom: 1px solid var(--line);
+            }
+            header button {
+                border: none;
+                background: none;
+                color: #c5d3de;
+                font-size: 14px;
+            }
+            .grid {
+                max-width: 1520px;
+                margin: auto;
+                padding: 4vw 5vw 2vw;
+                display: grid;
+                grid-template-columns: minmax(0, 1fr) minmax(370px, 36%);
+                gap: 4vw;
+                align-items: start;
+            }
+            h1 {
+                font-size: clamp(38px, 4.6vw, 77px);
+                font-weight: 515;
+                letter-spacing: -0.052em;
+                line-height: 1.05;
+                margin: 22px 0 18px;
+            }
+            h2 {
+                font-size: 28px;
+                font-weight: 570;
+                line-height: 1.16;
+                letter-spacing: -0.035em;
+            }
+            h3 {
+                font-size: 17px;
+                font-weight: 570;
+                letter-spacing: -0.012em;
+            }
+            .sub {
+                color: #b6c3cc;
+                max-width: 590px;
+                font-size: 16px;
+            }
+            #graph {
+                border-block: 1px solid var(--line);
+                margin: 34px 0 25px;
+                padding: 22px 0;
+                background: radial-gradient(ellipse at 45% 54%, #0a141c70, transparent 65%);
+            }
+            .switch {
+                display: flex;
+                gap: 2px;
+                border: 1px solid var(--line);
+                border-radius: 9px;
+                padding: 3px;
+            }
+            .switch button {
+                font-size: 13px;
+                padding: 6px 13px;
+                color: var(--muted);
+                background: none;
+                border: 0;
+                border-radius: 6px;
+            }
+            .switch [aria-pressed="true"] {
+                background: #23303b;
+                color: white;
+            }
+            .viz {
+                display: grid;
+                grid-template-columns: 1fr 22% 1fr;
+                align-items: center;
+                padding: 16px 0 12px;
+                text-align: center;
+            }
+            .viz b {
+                display: block;
+                font-size: clamp(36px, 4.1vw, 68px);
+                font-weight: 550;
+                letter-spacing: -0.04em;
+                line-height: 1.25;
+            }
+            .viz svg {
+                width: 100%;
+                height: 145px;
+            }
+            .facts {
+                display: flex;
+                justify-content: space-between;
+                border-top: 1px solid var(--line);
+                padding: 16px 12px 3px;
+                gap: 9px;
+            }
+            .facts div {
+                display: grid;
+                gap: 3px;
+            }
+            .facts strong {
+                font-weight: 550;
+                font-size: 21px;
+            }
+            .facts .mono {
+                font-size: 18px;
+            }
+            .row span:first-child {
+                flex-shrink: 0;
+            }
+            .report {
+                display: grid;
+                gap: 7px;
+            }
+            .report code {
+                font-size: 12px;
+                white-space: normal;
+                color: var(--red);
+                overflow-wrap: anywhere;
+            }
+            .report p {
+                font-size: 14px;
+                color: var(--muted);
+            }
+            aside {
+                background: #0c1116;
+                border: 1px solid #273540;
+                border-radius: 16px;
+                padding: clamp(20px, 2.1vw, 35px);
+                display: grid;
+                gap: 21px;
+                box-shadow: 0 25px 95px #0004;
+            }
+            aside p {
+                font-size: 14px;
+                color: #adbdc9;
+            }
+            aside h2 {
+                margin-bottom: 11px;
+            }
+            .field {
+                display: grid;
+                gap: 9px;
+            }
+            select {
+                width: 100%;
+                font-size: 15px;
+                padding: 13px;
+            }
+            .modelabel {
+                color: #dae5ed;
+                font-size: 14px;
+                font-weight: 570;
+            }
+            .policy {
+                display: flex;
+                align-items: flex-start;
+                gap: 10px;
+                font-size: 14px;
+                color: #c8d6e1;
+            }
+            .policy input {
+                margin: 4px 0 0;
+                accent-color: var(--ice);
+                min-width: 16px;
+                height: 16px;
+            }
+            .policy small {
+                display: block;
+                color: var(--muted);
+                margin-top: 2px;
+                font-size: 12px;
+            }
+            .slot {
+                border-top: 1px solid var(--line);
+                padding-top: 16px;
+            }
+            .buttons {
+                display: grid;
+                grid-template-columns: 1fr auto;
+                gap: 8px;
+            }
+            .buttons button {
+                font-size: 14px;
+                padding-block: 13px;
+            }
+            #feedback {
+                font-size: 13px;
+                min-height: 20px;
+                color: var(--ice);
+            }
+            details summary {
+                cursor: pointer;
+                color: var(--ice);
+                font-size: 14px;
+            }
+            pre {
+                white-space: pre-wrap;
+                max-height: 360px;
+                overflow: auto;
+                background: #06090e;
+                border-radius: 7px;
+                padding: 14px;
+                overflow-wrap: anywhere;
+                color: #ccdae5;
+            }
+            .verify {
+                margin-top: 26px;
+                border: 1px solid var(--line);
+                padding: 19px 21px;
+                border-radius: 11px;
+                display: flex;
+                align-items: center;
+                gap: 20px;
+                justify-content: space-between;
+            }
+            .verify p {
+                font-size: 13px;
+                margin-top: 3px;
+                color: var(--muted);
+            }
+            .verify button {
+                flex-shrink: 0;
+                font-size: 13px;
+            }
+            .evidence {
+                overflow-wrap: anywhere;
+            }
+            footer {
+                max-width: 1520px;
+                margin: auto;
+                padding: 18px 5vw 38px;
+            }
+            .foot {
+                display: flex;
+                justify-content: space-between;
+                gap: 1rem;
+                color: var(--muted);
+                font-size: 12px;
+            }
+            dialog {
+                background: #0e161e;
+                color: var(--ink);
+                width: min(710px, 92vw);
+                padding: 32px;
+                border-radius: 15px;
+                border: 1px solid #405160;
+            }
+            dialog::backdrop {
+                background: #000b;
+                backdrop-filter: blur(5px);
+            }
+            dialog h3 {
+                color: var(--ice);
+                margin: 24px 0 4px;
+            }
+            dialog p {
+                color: #c1d1dd;
+                line-height: 1.6;
+                font-size: 15px;
+            }
+            dialog ol {
+                padding-left: 22px;
+                color: #d3e0ea;
+            }
+            dialog li {
+                margin: 12px 0;
+            }
+            .notice {
+                display: flex;
+                gap: 9px;
+                align-items: center;
+                font: 12px monospace;
+                color: #bfccda;
+            }
+            .notice:before {
+                content: "";
+                width: 7px;
+                height: 7px;
+                border-radius: 100%;
+                background: var(--ice);
+                box-shadow: 0 0 12px #76daff66;
+            }
+            .judgement {
+                font-size: 13px;
+                line-height: 1.55;
+            }
+            .contact {
+                font-size: 13px;
+                padding-top: 8px;
+            }
+            @media (max-width: 960px) {
+                .grid {
+                    grid-template-columns: 1fr;
+                    gap: 30px;
+                }
+                .viz b {
+                    font-size: 8vw;
+                }
+                aside {
+                    padding: 24px;
+                }
+                .notice {
+                    display: none;
+                }
+                .grid {
+                    padding-block: 34px;
+                }
+            }
+            @media (max-width: 550px) {
+                .logo .tag {
+                    display: none;
+                }
+                .logo {
+                    font-size: 20px;
+                }
+                .logo img {
+                    width: 34px;
+                }
+                header {
+                    height: 62px;
+                }
+                header button {
+                    padding: 8px 0;
+                }
+                h1 {
+                    font-size: 41px;
+                }
+                .tag {
+                    font-size: 10px;
+                }
+                .viz svg {
+                    height: 102px;
+                }
+                .facts {
+                    padding-inline: 0;
+                }
+                .facts strong,
+                .facts .mono {
+                    font-size: 16px;
+                }
+                .facts .tag {
+                    letter-spacing: 0.02em;
+                }
+                .switch button {
+                    padding: 6px 8px;
+                    font-size: 12px;
+                }
+                .verify,
+                .foot {
+                    flex-direction: column;
+                    align-items: start;
+                }
+                .verify {
+                    gap: 11px;
+                }
+                .buttons {
+                    grid-template-columns: 1fr;
+                }
+                aside {
+                    padding: 20px;
+                }
+                .sub {
+                    font-size: 15px;
+                }
+                .row {
+                    flex-wrap: wrap;
+                }
+                dialog {
+                    padding: 21px;
+                }
+                #graph {
+                    margin-block: 23px;
+                }
+                .report code {
+                    font-size: 11px;
+                }
+                .foot {
+                    gap: 3px;
+                }
+            }
+
+            aside,
+            .field,
+            details,
+            .slot,
+            pre {
+                min-width: 0;
+            }
+            pre {
+                margin: 0;
+                font-size: 12px;
+                line-height: 1.65;
+            }
+            details pre {
+                margin-top: 12px;
+            }
+            .notice {
+                font-family: monospace;
+            }
+            #graph {
+                margin: 24px 0 18px;
+            }
+            .viz b {
+                font-size: clamp(31px, 3.4vw, 60px);
+            }
+            #scope {
+                border-left: 2px solid var(--ice);
+                padding-left: 12px;
+            }
+            #brief {
+                max-height: 85vh;
+            }
+            #footnote {
+                overflow-wrap: anywhere;
+            }
+            @media (max-width: 550px) {
+                .buttons {
+                    grid-template-columns: 1fr;
+                }
+                .viz b {
+                    font-size: 7.5vw;
+                }
+                .switch button {
+                    padding-inline: 9px;
+                }
+                .foot {
+                    display: grid;
+                }
+                .viz svg {
+                    height: 100px;
+                }
+                .grid {
+                    padding-top: 18px;
+                }
+            }
+        </style>
+    </head>
+    <body>
+        <div class="nav">
+            <header>
+                <div class="logo">
+                    <img
+                        src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0ODAiIGhlaWdodD0iMzYwIiB2aWV3Qm94PSI5IDE1IDI0MCAxODAiIHJvbGU9ImltZyIgYXJpYS1sYWJlbGxlZGJ5PSJ0aXRsZSBkZXNjcmlwdGlvbiI+Cjx0aXRsZSBpZD0idGl0bGUiPlRyYWNlYm9vazwvdGl0bGU+CjxkZXNjIGlkPSJkZXNjcmlwdGlvbiI+QW4gb3BlbiBib29rIGJ1aWx0IGZyb20gb3JkZXItYm9vayByb3dzLiBPbmUgcmlnaHQtaGFuZCByb3cgZGlzYWdyZWVzIHdpdGggaXRzIGxlZnQtaGFuZCBtYXRjaC48L2Rlc2M+CjxnIHN0cm9rZS13aWR0aD0iNSIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+CiAgPHBhdGggZD0iTTE4IDM4QzU0LjEgMjkgOTAuMiAzMyAxMTMgNTRWODRDOTAuMiA2MyA1NC4xIDU5IDE4IDY4WiIgZmlsbD0iIzAwYTNkMyIgc3Ryb2tlPSIjMDBhM2QzIiAvPgogIDxwYXRoIGQ9Ik0xOCA4NUM1NC4xIDc2IDkwLjIgODAgMTEzIDEwMVYxMzFDOTAuMiAxMTAgNTQuMSAxMDYgMTggMTE1WiIgZmlsbD0iIzAwYTNkMyIgc3Ryb2tlPSIjMDBhM2QzIiAvPgogIDxwYXRoIGQ9Ik0xOCAxMzJDNTQuMSAxMjMgOTAuMiAxMjcgMTEzIDE0OFYxNzhDOTAuMiAxNTcgNTQuMSAxNTMgMTggMTYyWiIgZmlsbD0iIzAwYTNkMyIgc3Ryb2tlPSIjMDBhM2QzIiAvPgogIDxwYXRoIGQ9Ik0yMjIgMzhDMTg1LjkgMjkgMTQ5LjggMzMgMTI3IDU0Vjg0QzE0OS44IDYzIDE4NS45IDU5IDIyMiA2OFoiIGZpbGw9IiMwMGEzZDMiIHN0cm9rZT0iIzAwYTNkMyIgLz4KICA8cGF0aCBkPSJNMjQwIDg1QzE5Ni43IDc2IDE0OS44IDgwIDEyNyAxMDFWMTMxQzE0OS44IDExMCAxOTYuNyAxMDYgMjQwIDExNVoiIGZpbGw9IiNmZjQzNWEiIHN0cm9rZT0iI2ZmNDM1YSIgLz4KICA8cGF0aCBkPSJNMjIyIDEzMkMxODUuOSAxMjMgMTQ5LjggMTI3IDEyNyAxNDhWMTc4QzE0OS44IDE1NyAxODUuOSAxNTMgMjIyIDE2MloiIGZpbGw9IiMwMGEzZDMiIHN0cm9rZT0iIzAwYTNkMyIgLz4KPC9nPgo8L3N2Zz4K"
+                        alt=""
+                    />Tracebook <span class="tag">Evidence desk</span>
+                </div>
+                <div class="row">
+                    <span class="notice">Local workspace</span
+                    ><button id="notes">How to connect ↗</button>
+                </div>
+            </header>
+        </div>
+        <main class="grid">
+            <section class="evidence">
+                <div class="tag cyan">Native state &nbsp; / &nbsp; <span id="label"></span></div>
+                <h1 id="headline"></h1>
+                <p class="sub" id="deck"></p>
+                <section id="graph">
+                    <div class="row">
+                        <span class="tag" id="line"></span>
+                        <div class="switch" aria-label="Capture">
+                            <button id="affected" aria-pressed="true">Original</button
+                            ><button id="control" aria-pressed="false">Control</button>
+                        </div>
+                    </div>
+                    <div class="viz">
+                        <div><span class="tag" id="left"></span><b id="verdict"></b></div>
+                        <svg viewBox="0 0 164 142" aria-hidden="true" id="trace"></svg>
+                        <div>
+                            <span class="tag" id="right"></span><b class="cyan" id="observed"></b>
+                        </div>
+                    </div>
+                    <div class="facts" id="facts"></div>
+                </section>
+                <section class="report" aria-live="polite">
+                    <h3 id="count"></h3>
+                    <code id="findings"></code>
+                    <p id="context"></p>
+                </section>
+                <div class="verify">
+                    <div>
+                        <h3>Check the agent’s reply</h3>
+                        <p id="review" role="status">
+                            Select reply.json to check its case ID and findings locally.
+                        </p>
+                    </div>
+                    <button id="choose">Choose JSON</button
+                    ><input hidden type="file" id="file" accept=".json,application/json" />
+                </div>
+            </section>
+            <aside>
+                <div>
+                    <h2>Connect to agent</h2>
+                    <p>
+                        Give your coding agent one case. Check its answer against the original
+                        evidence.
+                    </p>
+                </div>
+                <label class="field"
+                    ><span class="modelabel">Task</span
+                    ><select id="task"></select
+                ></label>
+                <p id="scope"></p>
+                <label class="field"
+                    ><span class="modelabel">Connection</span>
+                    <select id="client">
+                        <option value="launch">Codex CLI · one session</option>
+                        <option value="settings">MCP client · stdio</option>
+                        <option value="packet">Portable JSON · any agent</option>
+                    </select></label
+                >
+                <div class="field">
+                    <p id="how"></p>
+                    <pre id="command"></pre>
+                    <div class="buttons">
+                        <button class="main" id="copy">Copy command</button
+                        ><button id="download">Save case ↓</button>
+                    </div>
+                    <p id="feedback" role="status">This page sends nothing.</p>
+                </div>
+                <div class="slot field">
+                    <details>
+                        <summary>Preview shared evidence</summary>
+                        <pre id="body"></pre>
+                    </details>
+                    <details id="return">
+                        <summary>Verify in your terminal</summary>
+                        <pre id="verify"></pre>
+                    </details>
+                </div>
+            </aside>
+        </main>
+        <footer>
+            <div class="foot">
+                <span id="footnote"></span
+                ><span>Local configuration includes file paths. Share only the reviewed case.</span>
+            </div>
+        </footer>
+        <dialog id="brief">
+            <div class="row">
+                <h2>From case to proof</h2>
+                <button id="close">Close</button>
+            </div>
+            <h3>1. Inspect the scope</h3>
+            <p>
+                Read the evidence preview. Counts, line numbers, quantities and digests can be
+                sensitive. Your client may send the selected case to its provider.
+            </p>
+            <h3>2. Connect</h3>
+            <p>
+                Install tracebook-conformance[agent] for MCP. Run the copied Codex command in a
+                fresh working directory or merge the JSON settings into your MCP client locally. Ask
+                it to use get_case, follow the task and save reply.json. For a portable handoff,
+                share the case file directly with your chosen agent.
+            </p>
+            <h3>3. Verify</h3>
+            <p>
+                The page previews findings only. Run the verification command for a fresh check. The
+                optional native command builds pinned Go code locally and may download dependencies.
+                It checks an extra proposed refill alongside the five original cases on both pins.
+            </p>
+        </dialog>
+        <script type="application/json" id="payload">
+            __TRACEBOOK_DATA__
+        </script>
+        <script>
+            "use strict";
+            const variants = JSON.parse(document.getElementById("payload").textContent);
+            const $ = (id) => document.getElementById(id);
+            const write = (id, value) => {
+                $(id).textContent = value;
+            };
+            const pretty = (value) => JSON.stringify(value, null, 2) + "\n";
+            const titles = {
+                regression: "Propose a Go regression",
+                review: "Review the control",
+                explain: "Explain the evidence",
+            };
+            for (const name of Object.keys(variants)) $("task").add(new Option(titles[name], name));
+            const selected = () => variants[$("task").value];
+            const first = selected().packet;
+            const demo = !!first.origin.engine;
+            $("control").hidden = !first.captures.control;
+            write("label", demo ? "Iceberg refill" : "Selected recording");
+            write(
+                "headline",
+                demo
+                    ? "Filled. Still trading."
+                    : first.captures.affected.consistent
+                      ? "No contradiction found."
+                      : "A conflicting observation.",
+            );
+            write(
+                "deck",
+                demo
+                    ? "An iceberg bid for two lots displays one. After the first lot trades, a second seller can still trade against the same order ID."
+                    : "Review the selected order histories. A check covers the observations in this recording only.",
+            );
+            function show(key) {
+                const report = first.captures[key],
+                    orig = key === "affected",
+                    bad = !report.consistent;
+                for (const name of ["affected", "control"])
+                    $(name).setAttribute("aria-pressed", String(name === key));
+                write(
+                    "line",
+                    demo
+                        ? "First refill · line 2"
+                        : bad
+                          ? "First issue · line " + report.examples[0].line
+                          : "Recording",
+                );
+                write("left", demo ? "Engine result" : "Inconsistent");
+                write("right", demo ? "On the book" : "Checked");
+                write(
+                    "verdict",
+                    demo ? (orig ? "FILLED" : "NEW") : report.inconsistent_observations,
+                );
+                $("verdict").className = bad ? "red" : "cyan";
+                write("observed", demo ? "1 lot" : report.observations);
+                $("facts").replaceChildren();
+                const facts = demo
+                    ? { Submitted: "2 lots", Traded: "1 lot", Remaining: "1 lot" }
+                    : {
+                          Orders: report.orders,
+                          Violations: Object.keys(report.violations).length,
+                          Examples: report.examples.length,
+                      };
+                for (const [name, value] of Object.entries(facts)) {
+                    const group = document.createElement("div"),
+                        label = document.createElement("span"),
+                        number = document.createElement("strong");
+                    label.className = "tag";
+                    label.textContent = name;
+                    number.textContent = value;
+                    group.append(label, number);
+                    $("facts").append(group);
+                }
+                write(
+                    "count",
+                    report.inconsistent_observations +
+                        " of " +
+                        report.observations +
+                        " observations inconsistent",
+                );
+                write(
+                    "findings",
+                    Object.keys(report.violations).join("  ·  ") ||
+                        "All recorded observations agree",
+                );
+                $("findings").style.color = bad ? "var(--red)" : "var(--ice)";
+                write(
+                    "context",
+                    demo
+                        ? orig
+                            ? "The result marked the order complete. The engine still showed a live bid."
+                            : "The local correction reports the new slice as live. Quantity and the book row stay the same."
+                        : report.source_sha256,
+                );
+                const svg = $("trace");
+                svg.replaceChildren();
+                for (let i = 0; i < 25; i++) {
+                    const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+                    p.setAttribute("fill", "none");
+                    p.setAttribute("stroke", i % 2 === 0 && bad ? "#ff526a" : "#73dbff");
+                    p.setAttribute("stroke-width", "1.2");
+                    p.setAttribute("opacity", 0.28 + 0.57 * Math.sin((i / 25) * Math.PI));
+                    const a = 29 + i * 3.4,
+                        b = bad ? (i % 2 === 0 ? 13 + i : 103 + i) : a;
+                    p.setAttribute(
+                        "d",
+                        "M 1 " + a + " C 64 " + a + " 59 71 82 71 S 112 " + b + " 163 " + b,
+                    );
+                    svg.append(p);
+                }
+            }
+            function update() {
+                const { packet, launch, settings, verify } = selected(),
+                    client = $("client").value;
+                write(
+                    "scope",
+                    packet.include_rows
+                        ? "Includes raw observations and identifiers. Review before sharing."
+                        : "Summary and examples only. Raw rows and order identifiers are excluded.",
+                );
+                write(
+                    "how",
+                    {
+                        launch: "Run locally to start Codex with this read-only MCP connection.",
+                        settings:
+                            "Merge these settings into your local MCP client. Ask it to call get_case.",
+                        packet: "Give this case to your agent and request reply.json.",
+                    }[client],
+                );
+                write("body", pretty(packet));
+                write("command", client === "launch" ? launch : pretty(selected()[client]));
+                write(
+                    "copy",
+                    client === "launch"
+                        ? "Copy command"
+                        : client === "settings"
+                          ? "Copy settings"
+                          : "Copy case",
+                );
+                write("verify", verify);
+                write("feedback", "This page sends nothing.");
+                write(
+                    "footnote",
+                    "Tracebook " +
+                        packet.tracebook_version +
+                        "   /   " +
+                        packet.case_id.slice(0, 21) +
+                        "…",
+                );
+                write("review", "Select reply.json to check its case ID and findings locally.");
+            }
+            function equal(a, b) {
+                if (a === b) return true;
+                if (
+                    !a ||
+                    !b ||
+                    typeof a !== "object" ||
+                    typeof b !== "object" ||
+                    Array.isArray(a) !== Array.isArray(b)
+                )
+                    return false;
+                return (
+                    Object.keys(a).length === Object.keys(b).length &&
+                    Object.keys(a).every((k) => Object.hasOwn(b, k) && equal(a[k], b[k]))
+                );
+            }
+            $("file").onchange = async (event) => {
+                const file = event.target.files[0],
+                    { packet } = selected();
+                if (!file) return;
+                event.target.value = "";
+                try {
+                    if (file.size > 1048576) throw Error();
+                    const reply = JSON.parse(await file.text()),
+                        expected = { ...packet.reply_shape, case_id: packet.case_id, findings: {} };
+                    if (packet !== selected().packet) return;
+                    for (const [k, v] of Object.entries(packet.captures)) {
+                        const {
+                            source_sha256,
+                            observations,
+                            inconsistent_observations,
+                            violations,
+                        } = v;
+                        expected.findings[k] = {
+                            source_sha256,
+                            observations,
+                            inconsistent_observations,
+                            violations,
+                            first_line: v.examples[0]?.line ?? null,
+                        };
+                    }
+                    if (packet.task === "regression") {
+                        const offered = reply.proposal?.offered;
+                        if (!Number.isInteger(offered) || offered < 4 || offered > 64)
+                            throw Error();
+                        expected.proposal = { offered, total: offered + 1, display: 1 };
+                    }
+                    if (!equal(reply, expected)) throw Error();
+                    write(
+                        "review",
+                        "Preview matches. Run the terminal check for an independent result.",
+                    );
+                    $("return").open = true;
+                } catch {
+                    write(
+                        "review",
+                        "Cannot match this reply. Check the selected case, task and findings.",
+                    );
+                }
+            };
+            $("choose").onclick = () => $("file").click();
+            $("notes").onclick = () => $("brief").showModal();
+            $("close").onclick = () => $("brief").close();
+            $("copy").onclick = async () => {
+                try {
+                    await navigator.clipboard.writeText($("command").textContent);
+                    write("feedback", "Copied. Nothing has been sent.");
+                } catch {
+                    write("feedback", "Clipboard unavailable. Select the text above to copy.");
+                }
+            };
+            $("download").onclick = () => {
+                const url = URL.createObjectURL(
+                    new Blob([pretty(selected().packet)], { type: "application/json" }),
+                );
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = "case.json";
+                a.click();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+            };
+            $("affected").onclick = () => show("affected");
+            $("control").onclick = () => show("control");
+            $("task").onchange = update;
+            $("client").onchange = update;
+            show("affected");
+            update();
+        </script>
+    </body>
+</html>

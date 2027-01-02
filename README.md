@@ -29,7 +29,7 @@ If upgrading an environment with `tracebook-sim` 0.5.x, first run
 `python -m pip uninstall -y tracebook-sim` to remove the legacy package.
 
 ```sh
-python -m pip install "tracebook-conformance==1.0.0"
+python -m pip install "tracebook-conformance==1.1.0"
 tracebook demo
 ```
 
@@ -38,6 +38,25 @@ traded against the same ID. The demo checks this [native evidence](docs/order-st
 compares it with a local patch and checks maker histories from Go and Node.
 Use `tracebook demo --json` for machine-readable reports. Exit 0 means the
 expected findings reproduced, including the original failure.
+
+### Connect to agent
+
+Give an agent one case and ask for an additional regression. Tracebook
+checks the returned findings and runs the proposed quantities against
+two pinned originals and their corrected controls.
+
+```sh
+python -m pip install "tracebook-conformance[agent]==1.1.0"
+tracebook agent connect --launch codex
+# After Codex saves reply.json, run with Go 1.24+
+tracebook agent verify reply.json --run-native --output receipt.json
+```
+
+Use `tracebook agent connect --format html --output case.html` for a local
+panel or `tracebook agent export --output case.json` for a portable task.
+Both work with the base install. By default the public iceberg case is
+selected. Custom recordings support explanation and comparison.
+[Connect a client and install the skill](docs/connect-agent.md).
 
 ### Same fills. Wrong order.
 
@@ -87,7 +106,7 @@ on the ask at 100. Try the two files from this repository in a clean
 Python 3.10–3.13 environment.
 
 ```sh
-python -m pip install "tracebook-conformance==1.0.0"
+python -m pip install "tracebook-conformance==1.1.0"
 d=examples/snapshots
 tracebook diff "$d/expected.json" "$d/native.csv" --actual-map "$d/columns.json"
 ```
@@ -201,7 +220,7 @@ Tracebook requires Python 3.10-3.13. Install the dependency-light conformance
 distribution and materialize the current hash-verified adversarial suite:
 
 ```bash
-python -m pip install "tracebook-conformance==1.0.0"
+python -m pip install "tracebook-conformance==1.1.0"
 tracebook-conformance sample ./tracebook-suite-v2 --suite-version v2
 tracebook-conformance --help
 ```
@@ -209,12 +228,12 @@ tracebook-conformance --help
 Suite v2 is the current default; the explicit option makes the copied contract
 unambiguous if a later release adds another suite. These commands do not
 require a source checkout, NumPy, or psutil. Install
-`tracebook-sim==1.0.0` instead when you need the simulator, benchmark,
+`tracebook-sim==1.1.0` instead when you need the simulator, benchmark,
 profiling, visualization, replay, or corpus commands. Users migrating that
 distribution from 0.5.x must use the uninstall-first handoff above:
 
 ```bash
-python -m pip install "tracebook-sim==1.0.0"
+python -m pip install "tracebook-sim==1.1.0"
 ```
 
 The
@@ -280,7 +299,7 @@ reduces to four events while preserving the same maker-priority defect.
   <img src="https://raw.githubusercontent.com/Taz33m/tracebook/main/docs/assets/failure-proof.png" alt="Tracebook finds queue-priority drift at event 173 and reduces it to four events" width="860" />
 </p>
 
-With the 1.0.0 wheel installed, rustup with Rust 1.88.0, a native linker, and
+With the 1.1.0 wheel installed, rustup with Rust 1.88.0, a native linker, and
 access to the pinned Cargo dependencies, run this in an empty directory:
 
 ```bash
@@ -319,7 +338,7 @@ tracebook-conformance minimize events.jsonl --self-trade-policy CANCEL_RESTING \
   --output proof.json --candidate ./affected-adapter
 ```
 
-To export a review directory in one step, use a checkout of `v1.0.0` with
+To export a review directory in one step, use a checkout of `v1.1.0` with
 both adapter commands locally available.
 
 ```sh
@@ -400,11 +419,11 @@ these are separate version boundaries. `fifo-limit-v1` qualification does not
 run STP or pro-rata cases, so unsupported features stay explicit without
 becoming false failures.
 
-With the 1.0.0 conformance wheel installed, `tracebook-conformance qualify-pair` takes the
+With the 1.1.0 conformance wheel installed, `tracebook-conformance qualify-pair` takes the
 adapter and a pinned Git commit, builds two independent captures, and verifies
 the resulting FIFO evidence. [Run the Go example or bring your adapter](https://github.com/Taz33m/tracebook/blob/main/docs/conformance.md#captured-two-run-evidence).
 
-The 1.0.0 wheel includes the captured evidence commands. Record the wheel
+The 1.1.0 wheel includes the captured evidence commands. Record the wheel
 hash and candidate revision with the two qualification reports.
 
 For release evidence, do not rely on one successful workspace. Start a captured
@@ -510,7 +529,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - run: python -m pip install "tracebook-conformance==1.0.0"
+      - run: python -m pip install "tracebook-conformance==1.1.0"
       - run: make build
       - run: |
           tracebook-conformance qualify \

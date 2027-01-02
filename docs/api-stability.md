@@ -1,7 +1,7 @@
 # API Stability
 
 Tracebook 1.x maintains compatibility for the public interfaces below.
-The [1.0 baseline](contracts/public-v1.json) records top-level imports, public
+The [1.x baseline](contracts/public-v1.json) records top-level imports, public
 call signatures, enum values, command defaults and mutually exclusive flags shared by
 `tracebook` and `tracebook-conformance`. CI checks it on each supported Python
 minor. Review additions explicitly. Removing a supported name, changing a
@@ -20,6 +20,14 @@ contradictory, and 2 indicates an input or I/O error. Consumers must check
 `artifact_type` and `schema_version`, tolerate additional fields, and reject
 unsupported versions. Existing fields retain their meaning and type.
 Console prose, progress and visual layout may change.
+
+### Agent cases and replies
+
+The [case, reply and verification contracts](connect-agent.md#contracts)
+start at schema 1. The verifier regenerates the selected case with its
+originating package version. Case IDs intentionally change with the
+recording bytes, scope, task, recipe or version. A reply is a closed
+schema. Unknown keys must never silently become execution options.
 
 ## Compatibility Intent
 

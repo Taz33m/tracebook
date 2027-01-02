@@ -4,6 +4,20 @@ All notable changes to `tracebook` will be documented here.
 
 The project follows [Keep a Changelog](https://keepachangelog.com/) conventions.
 
+## 1.1.0 - 2027-01-02
+
+- Added `tracebook agent` to export a selected case, open a local panel,
+  launch Codex for one session, serve a read-only MCP connection, install
+  a skill and verify structured replies.
+- Added version 1 of `tracebook.agent_case`, `tracebook.agent_reply` and
+  `tracebook.agent_verification`. Case IDs bind the exact recordings,
+  task, disclosure, package version and source identities.
+- Turn bounded iceberg proposals into Go tests and check the exact
+  failure and recovery on both pinned builds. The optional MCP client
+  exchange and native checks run against the wheel in CI.
+- Allow more time for the PyPI index to refresh before checking the exact
+  dependency wheel during coordinated publication.
+
 ## 1.0.0 - 2027-01-01
 
 - Published a compatibility baseline for the Python and command interfaces,

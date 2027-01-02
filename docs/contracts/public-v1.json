@@ -4,6 +4,56 @@
       "--version optional 0 default=\"==SUPPRESS==\"",
       "subcommand required"
     ],
+    "tracebook agent": [
+      "subcommand required"
+    ],
+    "tracebook agent connect": [
+      "--task optional 1 explain,review,regression default=null",
+      "--input optional 1 default=null",
+      "--revision optional 1 default=null",
+      "--control optional 1 default=null",
+      "--control-revision optional 1 default=null",
+      "--include-rows optional 0 default=false",
+      "--output optional 1 default=null",
+      "--expect optional 1 default=null",
+      "--format optional 1 json,codex,html default=\"json\"",
+      "--launch optional 1 codex default=null",
+      "at most one of --format, --launch"
+    ],
+    "tracebook agent export": [
+      "--task optional 1 explain,review,regression default=null",
+      "--input optional 1 default=null",
+      "--revision optional 1 default=null",
+      "--control optional 1 default=null",
+      "--control-revision optional 1 default=null",
+      "--include-rows optional 0 default=false",
+      "--output optional 1 default=null"
+    ],
+    "tracebook agent serve": [
+      "--task optional 1 explain,review,regression default=null",
+      "--input optional 1 default=null",
+      "--revision optional 1 default=null",
+      "--control optional 1 default=null",
+      "--control-revision optional 1 default=null",
+      "--include-rows optional 0 default=false",
+      "--expect optional 1 default=null"
+    ],
+    "tracebook agent skill": [
+      "destination required 1 default=null"
+    ],
+    "tracebook agent verify": [
+      "--task optional 1 explain,review,regression default=null",
+      "--input optional 1 default=null",
+      "--revision optional 1 default=null",
+      "--control optional 1 default=null",
+      "--control-revision optional 1 default=null",
+      "--include-rows optional 0 default=false",
+      "--output optional 1 default=null",
+      "--expect optional 1 default=null",
+      "reply required 1 default=null",
+      "--run-native optional 0 default=false",
+      "--test-out optional 1 default=null"
+    ],
     "tracebook campaign": [
       "--output-dir optional 1 default=null",
       "--corpus-dir optional 1 default=null",
