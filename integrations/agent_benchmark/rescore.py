@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import csv
 import re
+import shlex
 import shutil
 import subprocess  # nosec B404
 import tempfile
@@ -33,6 +34,8 @@ def call(*command: str, cwd: Path) -> str:
 def build_engines(source: str, root: Path) -> dict[str, Path]:
     """One copy of the engine per case, plus the corrected engine and one with every fix."""
     base = root / "base"
+    if Path(source).exists():
+        source = str(Path(source).resolve())
     call("git", "clone", "--quiet", source, str(base), cwd=root)
     call("git", "checkout", "--quiet", REVISION, cwd=base)
     engines = {}
@@ -105,6 +108,7 @@ def score(row: dict[str, str], engines: dict[str, Path]) -> dict[str, str]:
         elif "pass" not in pair and verdict(engines["all-fixed"], submission, test) == "pass":
             others += 1
         else:
+            # Includes a test that passes on the given engine or does not build.
             false_alarms += 1
     return {
         "found": "yes" if hits else "no",
@@ -140,7 +144,7 @@ def campaigns(engines: dict[str, Path], root: Path) -> int:
         adapter = build_adapter(engines[row["case"]], root)
         command = ["tracebook", "campaign", *CAMPAIGN]
         command += ["--output-dir", str(root / f"campaign-{row['case']}")]
-        command += ["--candidate-cmd", str(adapter)]
+        command += ["--candidate-cmd", shlex.quote(str(adapter))]
         done = subprocess.run(  # nosec B603
             command, cwd=root, capture_output=True, text=True, check=False
         )
