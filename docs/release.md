@@ -2,8 +2,7 @@
 
 Use this checklist before cutting any public release or tagged benchmark claim.
 
-See the [1.1.0 notes](releases/1.1.0.md) for this release and the
-[project release gate](../PROJECT_PLAN.md#next-release-gate) for its evidence criteria.
+See the [1.1.0 notes](releases/1.1.0.md) for this release.
 
 ## Version And Changelog
 
@@ -28,11 +27,11 @@ See the [1.1.0 notes](releases/1.1.0.md) for this release and the
 ```bash
 python -m pip install -e ".[dev]"
 python -m pip install -e "./packaging/tracebook-sim[dashboard]"
-python -m black --check src tests examples integrations experiments tools
-python -m flake8 src tests examples integrations experiments tools
-python -m mypy --python-version "$(python -c 'import sys; print("%d.%d" % sys.version_info[:2])')" src/tracebook experiments tools
+python -m black --check src tests examples integrations tools
+python -m flake8 src tests examples integrations tools
+python -m mypy --python-version "$(python -c 'import sys; print("%d.%d" % sys.version_info[:2])')" src/tracebook tools
 python -m bandit -q -r src integrations tools
-python -m compileall -q src tests examples integrations experiments tools
+python -m compileall -q src tests examples integrations tools
 python -m pytest --cov=tracebook --cov-report=term-missing --cov-fail-under=75
 tracebook-sim --duration 1 --throughput 50 --algorithm FIFO --seed 1337 --warmup-seconds 0.01
 tracebook-benchmark --scenario smoke --duration 1 --throughput 50 --seed 1337 --warmup-seconds 0.01 --output benchmark_results/release-smoke.json
@@ -116,8 +115,6 @@ cp "$work/review/proof.json" "$d/proof.json" && just regressions-check "$work/en
 
 ## Remote Verification
 
-- Review the [PR #84 disposition](pr-84-review-disposition.md): release-code
-  fixes do not close the separately frozen research findings or authorize a release.
 - Push to a branch and wait for Ubuntu GitHub Actions on Python 3.10 through
   3.13.
 - Confirm the native `orderbook-rs` integration passes its fixed trace, `7/9`

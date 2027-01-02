@@ -68,24 +68,24 @@ replay-demo:
 
 # Code formatting with black
 format:
-	$(PYTHON_VENV) -m black src/ tests/ examples/ integrations/ experiments/ tools/
+	$(PYTHON_VENV) -m black src/ tests/ examples/ integrations/ tools/
 
 # Check formatting without modifying files
 format-check:
-	$(PYTHON_VENV) -m black --check src/ tests/ examples/ integrations/ experiments/ tools/
+	$(PYTHON_VENV) -m black --check src/ tests/ examples/ integrations/ tools/
 
 # Lint code with flake8
 lint:
-	$(PYTHON_VENV) -m flake8 src/ tests/ examples/ integrations/ experiments/ tools/
+	$(PYTHON_VENV) -m flake8 src/ tests/ examples/ integrations/ tools/
 
 typecheck:
-	$(PYTHON_VENV) -m mypy --python-version "$$($(PYTHON_VENV) -c 'import sys; print("%d.%d" % sys.version_info[:2])')" src/tracebook experiments tools
+	$(PYTHON_VENV) -m mypy --python-version "$$($(PYTHON_VENV) -c 'import sys; print("%d.%d" % sys.version_info[:2])')" src/tracebook tools
 
 security:
 	$(PYTHON_VENV) -m bandit -q -r src integrations tools
 
 compile:
-	$(PYTHON_VENV) -m compileall -q -x 'experiments/private/' src tests examples integrations experiments tools
+	$(PYTHON_VENV) -m compileall -q src tests examples integrations tools
 
 build:
 	$(PYTHON_VENV) -m build --sdist --wheel --outdir dist/conformance .

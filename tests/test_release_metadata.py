@@ -162,11 +162,11 @@ def test_simulator_facade_has_exact_version_dependency_and_no_packages():
 def test_release_gate_covers_research_and_integration_code():
     workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
 
-    assert "black --check src tests examples integrations experiments tools" in workflow
-    assert "flake8 src tests examples integrations experiments tools" in workflow
-    assert "mypy --python-version 3.13 src/tracebook experiments tools" in workflow
+    assert "black --check src tests examples integrations tools" in workflow
+    assert "flake8 src tests examples integrations tools" in workflow
+    assert "mypy --python-version 3.13 src/tracebook tools" in workflow
     assert "bandit -q -r src integrations tools" in workflow
-    assert "compileall -q src tests examples integrations experiments tools" in workflow
+    assert "compileall -q src tests examples integrations tools" in workflow
     assert "CITATION.cff must identify the release version" in workflow
     assert "SECURITY.md must contain" in workflow
 

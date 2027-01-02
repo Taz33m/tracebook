@@ -1,5 +1,5 @@
 include justfile
-recursive-include src/tracebook/agent *.md *.yaml *.html *.mod *.sum *.go
+recursive-include src/tracebook/agent *.md *.yaml *.html *.mod *.sum *.go *.woff2 *.txt
 include src/tracebook/snapshots/report/report.css
 include tools/smoke_wheel_pair.sh
 include README.md
@@ -8,7 +8,6 @@ include CHANGELOG.md
 include CITATION.cff
 include CODE_OF_CONDUCT.md
 include CONTRIBUTING.md
-include PROJECT_PLAN.md
 include QUICKSTART.md
 include SECURITY.md
 include SUPPORT.md
@@ -22,7 +21,6 @@ include examples/recording/ids/commands.csv
 include viewer/affected.json
 include viewer/checkpoints.json
 include viewer/pro-rata.html
-recursive-include experiments *.py *.json
 recursive-include packaging *.md
 include packaging/tracebook-sim/pyproject.toml
 include packaging/tracebook-sim/LICENSE

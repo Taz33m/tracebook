@@ -11,19 +11,19 @@ ci: check coverage smoke
 check: format-check lint types static compile
 
 format-check:
-    python -m black --check src tests examples integrations experiments tools
+    python -m black --check src tests examples integrations tools
 
 lint:
-    python -m flake8 src tests examples integrations experiments tools
+    python -m flake8 src tests examples integrations tools
 
 types:
-    python -m mypy --python-version "$(python -c 'import sys; print("%d.%d" % sys.version_info[:2])')" src/tracebook experiments tools
+    python -m mypy --python-version "$(python -c 'import sys; print("%d.%d" % sys.version_info[:2])')" src/tracebook tools
 
 static:
     python -m bandit -q -r src integrations tools
 
 compile:
-    python -m compileall -q src tests examples integrations experiments tools
+    python -m compileall -q src tests examples integrations tools
 
 # Run a subset, for example just test tests/test_paired_minimize.py
 [positional-arguments]

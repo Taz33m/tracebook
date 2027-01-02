@@ -34,11 +34,11 @@ NODE_PATH="$ui/node_modules" just viewer
 The underlying Python checks are also available individually.
 
 ```bash
-python -m black --check src tests examples integrations experiments tools
-python -m flake8 src tests examples integrations experiments tools
-python -m mypy --python-version "$(python -c 'import sys; print("%d.%d" % sys.version_info[:2])')" src/tracebook experiments tools
+python -m black --check src tests examples integrations tools
+python -m flake8 src tests examples integrations tools
+python -m mypy --python-version "$(python -c 'import sys; print("%d.%d" % sys.version_info[:2])')" src/tracebook tools
 python -m bandit -q -r src integrations tools
-python -m compileall -q src tests examples integrations experiments tools
+python -m compileall -q src tests examples integrations tools
 python -m pytest --cov=tracebook --cov-report=term-missing --cov-fail-under=75
 tracebook-benchmark --scenario smoke --duration 1 --throughput 50 --seed 1337 --warmup-seconds 0.01 --output benchmark_results/local-smoke.json
 tracebook-dashboard --demo-simulation --help
