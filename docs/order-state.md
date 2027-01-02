@@ -11,11 +11,14 @@ how to collect these values from the Go API.
 
 ## Try the two recordings
 
+If upgrading an environment with the legacy 0.5.x simulator, first run
+`python -m pip uninstall -y tracebook-sim`.
+
 Use a fresh Python 3.10–3.13 environment. The installed wheel includes all
 four recordings, so the demo needs no working tree or network.
 
 ```sh
-python -m pip install "tracebook-conformance==1.0.0"
+python -m pip install "tracebook-conformance==1.1.0"
 tracebook demo
 tracebook demo --sample affected | tracebook check-state -
 ```

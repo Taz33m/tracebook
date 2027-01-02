@@ -52,19 +52,34 @@ jobs:
             --conformance-sdist dist/conformance/*.tar.gz \
             --sim-wheel dist/simulator/*.whl \
             --sim-sdist dist/simulator/*.tar.gz \
-            --expected-version 1.0.0
+            --expected-version 1.1.0
 
       - name: Verify distribution ownership and clean-install contracts
         if: matrix.python-version == '3.13'
         run: |
           python tools/verify_distribution_split.py \
-            --expected-version 1.0.0 \
+            --expected-version 1.1.0 \
             --conformance-wheel dist/conformance/*.whl \
             --sim-wheel dist/simulator/*.whl \
             --resolver-runtime-checks
 
       - name: Verify a clean install of both distributions outside the checkout
         run: just wheel-smoke
+
+      - uses: actions/setup-go@v7
+        if: matrix.python-version == '3.13'
+        with:
+          go-version: "1.24.x"
+          cache-dependency-path: integrations/scaffold_go/iceberg/*.sum
+
+      - name: Check installed skill, MCP client and native agent regression
+        if: matrix.python-version == '3.13'
+        run: |
+          python -m venv "$RUNNER_TEMP/agent"
+          wheel=$(realpath dist/conformance/*.whl)
+          "$RUNNER_TEMP/agent/bin/python" -m pip install "tracebook-conformance[agent] @ file://$wheel"
+          cd "$RUNNER_TEMP"
+          "$RUNNER_TEMP/agent/bin/python" -I "$GITHUB_WORKSPACE/tools/smoke_agent.py"
 
       - name: Verify the installed historical FIFO proof
         if: matrix.python-version == '3.13'

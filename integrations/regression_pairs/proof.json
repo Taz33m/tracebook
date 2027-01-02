@@ -42,7 +42,7 @@
     "reference_engine": {
       "language": "Python",
       "name": "tracebook-reference",
-      "version": "1.0.0"
+      "version": "1.1.0"
     },
     "schema_version": 1,
     "trace": {
@@ -73,7 +73,7 @@
       "reference_engine": {
         "language": "Python",
         "name": "tracebook-reference",
-        "version": "1.0.0"
+        "version": "1.1.0"
       },
       "schema_version": 1,
       "trace": {
@@ -103,7 +103,7 @@
       "reference_engine": {
         "language": "Python",
         "name": "tracebook-reference",
-        "version": "1.0.0"
+        "version": "1.1.0"
       },
       "schema_version": 1,
       "trace": {

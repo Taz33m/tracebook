@@ -1,0 +1,4 @@
+interface:
+  display_name: "Tracebook"
+  short_description: "Trace matching-engine discrepancies to native tests"
+  default_prompt: "Use $tracebook to inspect the selected matching-engine case, check the evidence and return a verifiable reply."
