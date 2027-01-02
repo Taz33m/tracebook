@@ -132,7 +132,7 @@ them. Commands run in the current directory unless you pass `--workdir`. Add `--
 | --- | --- | ---: |
 | `verified` | The original fails with the same symptom. The corrected build passes. | 0 |
 | `repeats_supplied_failure` | The proposal contains the supplied failure, possibly relabelled or padded. | 1 |
-| `undecided` | The check for a repeat did not finish. Send fewer orders. | 1 |
+| `undecided` | The check for a repeat did not finish. Shorten the proposal or the supplied trace. | 1 |
 | `not_reproduced` | The original passes the proposal. | 1 |
 | `different_symptom` | The original fails another way, which may be another defect. | 1 |
 | `both_builds_fail` | The corrected build fails too. | 1 |

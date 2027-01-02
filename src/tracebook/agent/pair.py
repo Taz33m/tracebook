@@ -68,7 +68,7 @@ EXPLAIN = {
     "repeats_supplied_failure": "Not verified: without its unneeded orders, this is the supplied "
     "failure again.",
     "undecided": "Not verified: the check for a repeat of the supplied failure did not finish. "
-    "Send fewer orders.",
+    "Shorten the proposal or the supplied trace.",
     "different_symptom": "Not verified: the original build fails in a different way, which may be "
     "another defect.",
     "not_reproduced": "Not verified: the original build passes this sequence.",
@@ -196,7 +196,7 @@ class EnginePair:
     def essential(
         self, events: tuple[MarketEvent, ...], wanted: str, engines: dict
     ) -> tuple[tuple[MarketEvent, ...], bool]:
-        """Drop every order the symptom does not need and simplify the order types that remain.
+        """Drop every order and every detail of an order that the symptom does not need.
 
         Returns the orders and whether every possible single removal was tried.
         """
@@ -204,11 +204,7 @@ class EnginePair:
         while shrinking:
             shrinking = False
             for index in reversed(range(len(kept))):
-                before, event, after = kept[:index], kept[index], kept[index + 1 :]
-                options = [before + after]
-                if event.order_type in (OrderType.IOC, OrderType.FOK):
-                    options.append((*before, replace(event, order_type=OrderType.LIMIT), *after))
-                for option in options:
+                for option in (kept[:index] + kept[index + 1 :], *_simpler(kept, index)):
                     if trials == REDUCTION_TRIALS:
                         return kept, False
                     trials += 1
@@ -218,6 +214,29 @@ class EnginePair:
         if not self._shows(kept, wanted, engines):
             raise ValueError("a build changed its behavior while the proposal was being checked")
         return kept, True
+
+
+def _simpler(events: tuple[MarketEvent, ...], index: int) -> list[tuple[MarketEvent, ...]]:
+    """The same orders with one detail of a new order taken away. Each can apply only once."""
+    before, event, after = events[:index], events[index], events[index + 1 :]
+    options: list[tuple[MarketEvent, ...]] = []
+    if event.op != "new":
+        return options
+    if event.order_type in (OrderType.IOC, OrderType.FOK):
+        options.append((*before, replace(event, order_type=OrderType.LIMIT), *after))
+    if event.owner != NO_OWNER:
+        options.append((*before, replace(event, owner=NO_OWNER), *after))
+    key = (event.symbol, event.order_id)
+    if any((e.symbol, e.order_id) == key for e in before):
+        # The ID was free again. Give this order its own, along with later changes to it.
+        fresh = 1 + max(e.order_id or 0 for e in events)
+        renamed, current = [replace(event, order_id=fresh)], True
+        for later in after:
+            same = (later.symbol, later.order_id) == key
+            current = current and not (same and later.op == "new")
+            renamed.append(replace(later, order_id=fresh) if same and current else later)
+        options.append((*before, *renamed))
+    return options
 
 
 def _program(word: str, workdir: Path) -> Path | None:
@@ -312,7 +331,9 @@ def _contains(
             if form(_essence(chosen)) == target:
                 return True
             continue
-        for index in range(start, len(events)):
+        # Leave room for the orders still to come, and try the earliest match first.
+        last = len(events) - len(wanted) + len(chosen)
+        for index in reversed(range(start, last + 1)):
             steps += 1
             if steps > SEARCH_STEPS:
                 return None

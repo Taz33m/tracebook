@@ -18,6 +18,7 @@ class Build(ReferenceEngineAdapter):
     def __init__(self, config, defects):
         super().__init__(config, engine_name="priority-example", engine_version=defects)
         self.defects = defects.split("+")
+        self.traded = False
 
     def _resting(self, event):
         for book in self.snapshot().books:
@@ -43,6 +44,12 @@ class Build(ReferenceEngineAdapter):
                 event = MarketEvent("reduce", quantity=left - event.quantity, **change)
         seen = super().apply(event, index)
         trades = tuple(self._report(trade) for trade in seen.trades)
+        if "stale" in self.defects and self.traded:
+            trades = tuple(replace(t, price=str(int(t.price) - 1)) for t in trades)
+        self.traded = self.traded or bool(trades)
+        if "sweep" in self.defects and len(trades) > 16:
+            wrong = replace(trades[16], price=str(int(trades[16].price) - 1))
+            trades = (*trades[:16], wrong, *trades[17:])
         return replace(seen, trades=trades, state_hash=self.snapshot().digest())
 
     def _report(self, trade):

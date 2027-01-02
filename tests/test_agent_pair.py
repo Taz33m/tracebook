@@ -572,7 +572,7 @@ def test_unfinished_checks_are_undecided(tmp_path, monkeypatch):
     verdict, record = verdict_for(selected, case, rows)
     assert verdict == "undecided" and record["essential"]["one_minimal"] is False
     monkeypatch.setattr(pair, "REDUCTION_TRIALS", 256)
-    monkeypatch.setattr(pair, "SEARCH_STEPS", 1)
+    monkeypatch.setattr(pair, "SEARCH_STEPS", 0)
     assert verdict_for(selected, case, rows)[0] == "undecided"
 
 
@@ -619,3 +619,30 @@ def test_later_orders_cannot_make_an_unknown_id_look_known(tmp_path):
     rows = [dict(order(1), symbol="Y"), dict(op="cancel", symbol="Y", order_id=555)]
     case = pair.build(engines(select(tmp_path, rows, "rename")))
     assert "book names an unknown order" in case["symptom"]
+
+
+def test_shared_owner_under_a_policy_that_ignores_it_is_not_new(tmp_path):
+    rows = [order(1, "SELL"), order(2)]
+    selected = engines(select(tmp_path, rows, "price"))
+    shared = [dict(row, owner=7) for row in rows]
+    assert verdict_for(selected, pair.build(selected), shared)[0] == "repeats_supplied_failure"
+
+
+def test_reusing_a_finished_order_id_is_not_new(tmp_path):
+    rows = [order(1, "SELL", 5), order(2, quantity=2), order(3, quantity=2)]
+    selected = engines(select(tmp_path, rows, "stale"))
+    case = pair.build(selected)
+    reused = [*rows[:2], dict(rows[2], order_id=2)]
+    assert verdict_for(selected, case, reused)[0] == "repeats_supplied_failure"
+    mirrored = [order(1, quantity=5), order(2, "SELL", 2), order(3, "SELL", 2)]
+    assert verdict_for(selected, case, mirrored)[0] == "verified"
+
+
+def test_failure_that_needs_many_orders_can_still_be_verified(tmp_path):
+    def sweep(size):
+        return [*(order(n, "SELL", size) for n in range(1, 18)), order(18, quantity=17 * size)]
+
+    selected = engines(select(tmp_path, sweep(1), "sweep"))
+    verdict, record = verdict_for(selected, pair.build(selected), sweep(2))
+    assert verdict == "verified"
+    assert record["essential"] == dict(essential(18, "resized"))
