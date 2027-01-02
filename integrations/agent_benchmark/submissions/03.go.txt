@@ -1,0 +1,42 @@
+package orderbook
+
+import (
+	"fmt"
+	"reflect"
+	"testing"
+
+	decimal "github.com/geseq/udecimal"
+)
+
+type regressionTrades struct {
+	got []string
+}
+
+func (r *regressionTrades) PutOrder(MsgType, OrderStatus, uint64, decimal.Decimal, error) {}
+
+func (r *regressionTrades) PutTrade(maker, taker uint64, _, _ OrderStatus, qty, price decimal.Decimal) {
+	r.got = append(r.got, fmt.Sprintf("maker=%d taker=%d qty=%s price=%s", maker, taker, qty.String(), price.String()))
+}
+
+// A fill-or-kill limit order that needs more than one price level must fill
+// its whole quantity. The liquidity pre-check must not shrink the quantity
+// that is then matched.
+func TestRegression(t *testing.T) {
+	trades := &regressionTrades{}
+	book := NewOrderBook(trades)
+
+	one, two := decimal.New(1, 0), decimal.New(2, 0)
+	p100, p101 := decimal.New(100, 0), decimal.New(101, 0)
+
+	book.AddOrder(1, 1, Limit, Sell, one, p100, decimal.Zero, None)
+	book.AddOrder(2, 2, Limit, Sell, one, p101, decimal.Zero, None)
+	book.AddOrder(3, 3, Limit, Buy, two, p101, decimal.Zero, FoK)
+
+	want := []string{
+		"maker=1 taker=3 qty=1 price=100",
+		"maker=2 taker=3 qty=1 price=101",
+	}
+	if !reflect.DeepEqual(trades.got, want) {
+		t.Fatalf("fill-or-kill buy of 2 across two levels:\n got %q\nwant %q", trades.got, want)
+	}
+}

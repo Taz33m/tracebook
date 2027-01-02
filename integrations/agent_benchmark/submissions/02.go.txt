@@ -1,0 +1,37 @@
+package orderbook
+
+import (
+	"testing"
+
+	decimal "github.com/geseq/udecimal"
+)
+
+type regressionSink struct{}
+
+func (regressionSink) PutOrder(MsgType, OrderStatus, uint64, decimal.Decimal, error) {}
+
+func (regressionSink) PutTrade(uint64, uint64, OrderStatus, OrderStatus, decimal.Decimal, decimal.Decimal) {
+}
+
+// A same-price quantity reduction must keep FIFO priority for an order with
+// neighbours on both sides of its queue, not only for the head or the tail.
+func TestRegression(t *testing.T) {
+	ob := NewOrderBook(regressionSink{})
+	price := decimal.New(100, 0)
+
+	ob.AddOrder(1, 1, Limit, Buy, decimal.New(2, 0), price, decimal.Zero, None)
+	ob.AddOrder(2, 2, Limit, Buy, decimal.New(2, 0), price, decimal.Zero, None)
+	ob.AddOrder(3, 3, Limit, Buy, decimal.New(2, 0), price, decimal.Zero, None)
+	ob.AmendOrder(4, 2, decimal.New(1, 0), price)
+
+	bids := ob.Snapshot().Bids
+	if len(bids) != 3 {
+		t.Fatalf("got %d resting bids, want 3", len(bids))
+	}
+	for i, want := range []struct{ id, qty uint64 }{{1, 2}, {2, 1}, {3, 2}} {
+		if bids[i].ID != want.id || !bids[i].Qty.Equal(decimal.New(want.qty, 0)) {
+			t.Errorf("queue position %d: got order %d qty %s, want order %d qty %d",
+				i+1, bids[i].ID, bids[i].Qty, want.id, want.qty)
+		}
+	}
+}

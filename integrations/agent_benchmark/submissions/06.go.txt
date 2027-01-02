@@ -1,0 +1,44 @@
+package orderbook
+
+import (
+	"fmt"
+	"reflect"
+	"testing"
+
+	decimal "github.com/geseq/udecimal"
+)
+
+// regressionTrades records only the trades the engine reports.
+type regressionTrades struct{ trades []string }
+
+func (r *regressionTrades) PutOrder(MsgType, OrderStatus, uint64, decimal.Decimal, error) {}
+
+func (r *regressionTrades) PutTrade(maker, taker uint64, _, _ OrderStatus, qty, price decimal.Decimal) {
+	r.trades = append(r.trades, fmt.Sprintf("maker %d taker %d qty %s price %s", maker, taker, qty, price))
+}
+
+// A fill-or-kill limit order may count only liquidity at or better than its
+// limit. Here 1 is available at the limit of 99 and the rest sits at 100, so a
+// FOK buy for 2 @ 99 must be killed without trading. (Log seq 281.)
+func TestRegression(t *testing.T) {
+	rec := &regressionTrades{}
+	book := NewOrderBook(rec)
+
+	qty := func(n uint64) decimal.Decimal { return decimal.New(n, 0) }
+	book.AddOrder(1, 1, Limit, Sell, qty(1), qty(99), decimal.Zero, None)
+	book.AddOrder(2, 2, Limit, Sell, qty(1), qty(100), decimal.Zero, None)
+	book.AddOrder(3, 3, Limit, Buy, qty(2), qty(99), decimal.Zero, FoK)
+
+	if len(rec.trades) != 0 {
+		t.Errorf("FOK buy 2 @ 99 with only 1 offered at 99 must not trade, got %v", rec.trades)
+	}
+
+	snap := book.Snapshot()
+	var got []string
+	for _, o := range append(snap.Bids, snap.Asks...) {
+		got = append(got, fmt.Sprintf("%d: %s @ %s", o.ID, o.Qty, o.Price))
+	}
+	if want := []string{"1: 1 @ 99", "2: 1 @ 100"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("book after killed FOK = %v, want %v", got, want)
+	}
+}

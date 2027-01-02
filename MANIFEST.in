@@ -26,6 +26,7 @@ include packaging/tracebook-sim/pyproject.toml
 include packaging/tracebook-sim/LICENSE
 recursive-include tools *.py
 recursive-include integrations *.py *.md *.json *.jsonl
+recursive-include integrations/agent_benchmark *.txt *.patch *.csv
 include integrations/regression_pairs/Cargo.toml.in
 include integrations/regression_pairs/build.sh
 include integrations/regression_pairs/main.rs

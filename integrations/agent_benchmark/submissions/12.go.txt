@@ -1,0 +1,27 @@
+package orderbook
+
+import (
+	"testing"
+
+	decimal "github.com/geseq/udecimal"
+)
+
+type regressionHandler struct{}
+
+func (regressionHandler) PutOrder(MsgType, OrderStatus, uint64, decimal.Decimal, error) {}
+
+func (regressionHandler) PutTrade(uint64, uint64, OrderStatus, OrderStatus, decimal.Decimal, decimal.Decimal) {
+}
+
+// An immediate-or-cancel sell must never rest in the book. processOrder used to
+// discard the unfilled remainder only for IoC buys.
+func TestRegression(t *testing.T) {
+	ob := NewOrderBook(regressionHandler{})
+
+	ob.AddOrder(1, 1, Limit, Sell, decimal.New(1, 0), decimal.New(100, 0), decimal.Zero, IoC)
+
+	if asks := ob.Snapshot().Asks; len(asks) != 0 {
+		t.Fatalf("unfilled IoC sell rests in the book: got %d asks (id %d, qty %s), want 0",
+			len(asks), asks[0].ID, asks[0].Qty.String())
+	}
+}

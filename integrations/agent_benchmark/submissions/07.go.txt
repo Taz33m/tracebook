@@ -1,0 +1,35 @@
+package orderbook
+
+import (
+	"testing"
+
+	decimal "github.com/geseq/udecimal"
+)
+
+type regressionHandler struct{}
+
+func (regressionHandler) PutOrder(MsgType, OrderStatus, uint64, decimal.Decimal, error) {}
+
+func (regressionHandler) PutTrade(uint64, uint64, OrderStatus, OrderStatus, decimal.Decimal, decimal.Decimal) {
+}
+
+// TestRegression checks that a same-price quantity reduction also reduces the
+// total held by the order's price queue. Fill-or-kill orders read that total to
+// decide whether they can fill completely. When it is too high, a fill-or-kill
+// order that should be killed is partially filled instead.
+func TestRegression(t *testing.T) {
+	ob := NewOrderBook(regressionHandler{})
+	price := decimal.New(100, 0)
+	reduced := decimal.New(2, 0)
+
+	ob.AddOrder(1, 1, Limit, Sell, decimal.New(5, 0), price, decimal.Zero, None)
+	ob.AmendOrder(2, 1, reduced, price)
+
+	queue := ob.asks.GetQueue()
+	if queue == nil {
+		t.Fatal("amended order is no longer resting on the ask side")
+	}
+	if got := queue.TotalQty(); !got.Equal(reduced) {
+		t.Fatalf("price queue total after reducing its only order from 5 to 2: got %s, want %s", got, reduced)
+	}
+}

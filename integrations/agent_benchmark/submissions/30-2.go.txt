@@ -1,0 +1,28 @@
+package orderbook
+
+import (
+	"testing"
+
+	decimal "github.com/geseq/udecimal"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// addTrigOrder compares a sell stop with lastPrice even when nothing has traded
+// yet. lastPrice is then zero, which is below every trigger, so the stop
+// executes at once instead of waiting for the last price to reach its trigger.
+func TestFinding2(t *testing.T) {
+	n, ob := getTestOrderBook()
+	processLine(ob, "1	L	B	5	100	0	N")
+
+	// No trade has happened, and the market is above the trigger.
+	processLine(ob, "2	M	S	1	0	90	SL")
+
+	for _, event := range n.n {
+		_, traded := event.(Trade)
+		assert.False(t, traded, "sell stop at 90 executed before any trade: %s", event)
+	}
+	bids := ob.Snapshot().Bids
+	require.Len(t, bids, 1)
+	assert.True(t, bids[0].Qty.Equal(decimal.New(5, 0)), "resting bid was hit, %s left", bids[0].Qty)
+}

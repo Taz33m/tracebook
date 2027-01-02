@@ -1,0 +1,10 @@
+--- a/pricelevel.go
++++ b/pricelevel.go
+@@ -100,7 +100,6 @@
+ func (pl *priceLevel) reduceQuantity(o *Order, quantity decimal.Decimal) {
+ 	reduction := o.Qty.Sub(quantity)
+ 	o.Qty = quantity
+-	o.queue.totalQty = o.queue.totalQty.Sub(reduction)
+ 	pl.volume = pl.volume.Sub(reduction)
+ }
+ 

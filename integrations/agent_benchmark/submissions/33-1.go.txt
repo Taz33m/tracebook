@@ -1,0 +1,31 @@
+package orderbook
+
+import (
+	"testing"
+
+	decimal "github.com/geseq/udecimal"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// priceLevel.reduceQuantity lowers the order and the side volume but not the
+// price queue's totalQty. The fill-or-kill check in processLimitOrder trusts
+// that total, so it accepts an order the book can no longer fill completely.
+func TestFinding1(t *testing.T) {
+	n, ob := getTestOrderBook()
+	processLine(ob, "1\tL\tS\t10\t100\t0\tN")
+	processLine(ob, "2\tL\tS\t10\t101\t0\tN") // keeps the side volume above the FoK quantity
+
+	ob.AmendOrder(tok, 1, decimal.New(2, 0), decimal.New(100, 0))
+	tok++
+	n.Reset()
+
+	// Only 2 are available at 100 or better, so a fill-or-kill for 5 does nothing.
+	processLine(ob, "3\tL\tB\t5\t100\t0\tF")
+
+	n.Verify(t, []string{"CreateOrder Accepted 3 5"})
+	asks := ob.Snapshot().Asks
+	require.Len(t, asks, 2)
+	assert.Equal(t, uint64(1), asks[0].ID)
+	assert.Equal(t, "2", asks[0].Qty.String())
+}

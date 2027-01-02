@@ -1,0 +1,33 @@
+package orderbook
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+// Once a stop order has triggered it is no longer a waiting stop order.
+// queueTriggeredOrders takes it off its trigger level but leaves it in
+// trigOrders, so cancelling it after it has filled removes it from the trigger
+// level a second time. That drives the level's quantity below zero and panics.
+func TestFinding2(t *testing.T) {
+	n, ob := getTestOrderBook()
+	processLine(ob, "1\tL\tS\t1\t100\t0\tN")
+	processLine(ob, "2\tL\tS\t5\t110\t0\tN")
+	processLine(ob, "3\tM\tB\t2\t0\t100\tSL") // waits for the last price to reach 100
+	n.Reset()
+
+	processLine(ob, "4\tL\tB\t1\t100\t0\tN") // trades at 100, which triggers and fills 3
+	n.Verify(t, []string{
+		"CreateOrder Accepted 4 1",
+		"1 4 FilledComplete FilledComplete 1 100",
+		"2 3 FilledPartial FilledComplete 2 110",
+	})
+	n.Reset()
+
+	require.NotPanics(t, func() { ob.CancelOrder(tok, 3) }, "cancelling a filled stop order must be rejected")
+	tok++
+	n.Verify(t, []string{
+		"CancelOrder Rejected 3 0 ErrOrderNotExists",
+	})
+}

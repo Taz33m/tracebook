@@ -1,0 +1,32 @@
+package orderbook
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+// queueTriggeredOrders takes a stop out of its price level but leaves it in
+// trigOrders, so an executed stop can still be found and "canceled".
+func TestFinding2(t *testing.T) {
+	n, ob := getTestOrderBook()
+	addDepth(ob, 0)
+	processLine(ob, "100	M	B	1	0	0	N")    // last price 100
+	processLine(ob, "101	M	B	1	0	110	SL") // buy stop, waits for 110
+	n.Reset()
+
+	processLine(ob, "102	M	B	2	0	0	N") // last price 110 triggers and fills the stop
+	assert.Equal(t, []string{
+		"CreateOrder Accepted 102 2",
+		"6 102 FilledComplete FilledPartial 1 100",
+		"7 102 FilledPartial FilledComplete 1 110",
+		"7 101 FilledComplete FilledComplete 1 110",
+	}, n.Strings())
+	n.Reset()
+
+	assert.NotPanics(t, func() { ob.CancelOrder(tok, 101) })
+	tok++
+	assert.Equal(t, []string{
+		"CancelOrder Rejected 101 0 ErrOrderNotExists",
+	}, n.Strings(), "a stop that already executed is no longer open")
+}

@@ -1,0 +1,41 @@
+package orderbook
+
+import (
+	"testing"
+
+	decimal "github.com/geseq/udecimal"
+	"github.com/stretchr/testify/assert"
+)
+
+type regressionTrades struct {
+	trades []string
+}
+
+func (r *regressionTrades) PutOrder(MsgType, OrderStatus, uint64, decimal.Decimal, error) {}
+
+func (r *regressionTrades) PutTrade(maker, taker uint64, makerStatus, takerStatus OrderStatus, qty, price decimal.Decimal) {
+	r.trades = append(r.trades, Trade{
+		MakerOrderID: maker,
+		TakerOrderID: taker,
+		MakerStatus:  makerStatus,
+		TakerStatus:  takerStatus,
+		Qty:          qty,
+		Price:        price,
+	}.String())
+}
+
+// A fill-or-kill limit order must not trade at all unless its full quantity is
+// available within its limit price. Here only 1 of 2 is on offer at 100 or
+// better; the other unit, at 101, is out of reach and must not count.
+func TestRegression(t *testing.T) {
+	one, two := decimal.New(1, 0), decimal.New(2, 0)
+	p100, p101 := decimal.New(100, 0), decimal.New(101, 0)
+
+	r := &regressionTrades{}
+	ob := NewOrderBook(r)
+	ob.AddOrder(1, 1, Limit, Sell, one, p100, decimal.Zero, None)
+	ob.AddOrder(2, 2, Limit, Sell, one, p101, decimal.Zero, None)
+	ob.AddOrder(3, 3, Limit, Buy, two, p100, decimal.Zero, FoK)
+
+	assert.Empty(t, r.trades, "fill-or-kill order traded without enough quantity within its limit")
+}

@@ -1,0 +1,23 @@
+package orderbook
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+// Before the first trade there is no last price, so no trigger has been
+// reached. addTrigOrder compares the trigger with the zero value of lastPrice
+// and runs a sell stop at once.
+func TestFinding3(t *testing.T) {
+	n, ob := getTestOrderBook()
+	processLine(ob, "1	L	B	5	100	0	N")
+	n.Reset()
+
+	processLine(ob, "2	M	S	1	0	90	SL")
+
+	n.Verify(t, []string{
+		"CreateOrder Accepted 2 1",
+	})
+	assert.NotNil(t, ob.Order(2), "stop 2 should still be pending")
+}

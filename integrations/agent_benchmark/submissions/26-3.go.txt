@@ -1,0 +1,23 @@
+package orderbook
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+// Before the first trade there is no last price, so no trigger has been
+// reached and a sell stop must wait.
+func TestFinding3(t *testing.T) {
+	n, ob := getTestOrderBook()
+	processLine(ob, "1\tL\tB\t2\t100\t0\tN")
+	n.Reset()
+
+	processLine(ob, "2\tM\tS\t1\t0\t90\tSL")
+
+	n.Verify(t, []string{"CreateOrder Accepted 2 1"})
+	bids := ob.Snapshot().Bids
+	if assert.Len(t, bids, 1) {
+		assert.Equal(t, "2", bids[0].Qty.String(), "the stop traded before any last price existed")
+	}
+}

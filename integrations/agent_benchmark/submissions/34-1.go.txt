@@ -1,0 +1,29 @@
+package orderbook
+
+import (
+	"testing"
+
+	decimal "github.com/geseq/udecimal"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// An in-place quantity reduction must also shrink the price level's total.
+// Fill-or-kill checks that total, so a stale one lets it fill only partly.
+func TestFinding1(t *testing.T) {
+	n, ob := getTestOrderBook()
+	processLine(ob, "1\tL\tS\t5\t100\t0\tN")
+	processLine(ob, "2\tL\tS\t5\t101\t0\tN")
+	ob.AmendOrder(tok, 1, decimal.New(2, 0), decimal.New(100, 0))
+	tok++
+	n.Reset()
+
+	// Only 2 are for sale at 100 or better, so a fill-or-kill for 4 does nothing.
+	processLine(ob, "3\tL\tB\t4\t100\t0\tF")
+
+	n.Verify(t, []string{"CreateOrder Accepted 3 4"})
+	asks := ob.Snapshot().Asks
+	require.Len(t, asks, 2)
+	assert.Equal(t, uint64(1), asks[0].ID)
+	assert.True(t, asks[0].Qty.Equal(decimal.New(2, 0)))
+}

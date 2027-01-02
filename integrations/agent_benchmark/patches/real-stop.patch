@@ -1,0 +1,20 @@
+--- a/orderbook.go
++++ b/orderbook.go
+@@ -245,7 +245,7 @@
+ 
+ 	lastPrice := ob.lastPrice
+ 
+-	for q := ob.triggerOver.MinPriceQueue(); q != nil && lastPrice.GreaterThanOrEqual(q.price); q = ob.triggerOver.MinPriceQueue() {
++	for q := ob.triggerOver.MaxPriceQueue(); q != nil && lastPrice.LessThanOrEqual(q.price); q = ob.triggerOver.MaxPriceQueue() {
+ 		for q.Len() > 0 {
+ 			o := q.Head()
+ 			ob.triggerOver.Remove(o)
+@@ -253,7 +253,7 @@
+ 		}
+ 	}
+ 
+-	for q := ob.triggerUnder.MaxPriceQueue(); q != nil && lastPrice.LessThanOrEqual(q.price); q = ob.triggerUnder.MaxPriceQueue() {
++	for q := ob.triggerUnder.MinPriceQueue(); q != nil && lastPrice.GreaterThanOrEqual(q.price); q = ob.triggerUnder.MinPriceQueue() {
+ 		for q.Len() > 0 {
+ 			o := q.Head()
+ 			ob.triggerUnder.Remove(o)

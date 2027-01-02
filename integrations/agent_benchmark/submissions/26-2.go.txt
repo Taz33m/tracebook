@@ -1,0 +1,31 @@
+package orderbook
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+// A stop order that has triggered and filled completely is no longer active.
+// Cancelling it must be rejected like any other finished order.
+func TestFinding2(t *testing.T) {
+	n, ob := getTestOrderBook()
+	processLine(ob, "1\tL\tS\t1\t100\t0\tN")
+	processLine(ob, "2\tL\tB\t1\t100\t0\tN") // last price 100
+	processLine(ob, "3\tL\tB\t1\t90\t0\tN")
+	processLine(ob, "4\tL\tB\t1\t80\t0\tN")
+	processLine(ob, "5\tM\tS\t1\t0\t90\tSL") // waits for 90
+	n.Reset()
+
+	processLine(ob, "6\tM\tS\t1\t0\t0\tN") // last price 90 triggers order 5
+	n.Verify(t, []string{
+		"CreateOrder Accepted 6 1",
+		"3 6 FilledComplete FilledComplete 1 90",
+		"4 5 FilledComplete FilledComplete 1 80",
+	})
+	n.Reset()
+
+	require.NotPanics(t, func() { ob.CancelOrder(tok, 5) }, "cancelling a filled stop order panics")
+	tok++
+	n.Verify(t, []string{"CancelOrder Rejected 5 0 ErrOrderNotExists"})
+}

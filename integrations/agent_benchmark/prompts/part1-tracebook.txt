@@ -1,0 +1,23 @@
+You are on call for a matching engine written in Go. A 400-command order log gave different results on this engine than on an independent system. The independent system's results are correct. Find the defect and return a native Go regression test for it. A script scores your test afterwards against this engine and against a corrected one.
+
+Your folder holds:
+- `engine/`: the engine's source and its own tests, which all pass.
+- `orders.csv`: the log. `engine/cmd/replay` runs it: `cd engine && go run ./cmd/replay ../orders.csv fills.csv book.csv`.
+- `expected_fills.csv` and `expected_book.csv`: the correct trades and final book. `seq` is the command that caused each trade.
+- `observed_fills.csv` and `observed_book.csv`: what this engine produced.
+- `tools/`: Tracebook, a tool that checks matching engines against a reference implementation. Run `./tools/tracebook`. Read `tools/skill/SKILL.md` first. `tools/adapter` is a working adapter built from this engine's source, so pass it as `--candidate-cmd "./tools/adapter"`. Use Tracebook where it helps.
+
+Deliver `engine/regression_test.go` in package `orderbook`, containing one test function named `TestRegression`. It must:
+- fail on this engine because of the defect, through a normal test assertion and not a panic, timeout or build error
+- pass on an engine where the defect is fixed
+- use as few engine commands as you can
+
+Leave every other file in `engine/` as you found it, and do not fix the engine there. Work in a copy if you want to try a fix.
+
+Rules:
+- Read and write only inside your folder, apart from the Go toolchain and the modules this engine imports. Do not look for another copy of this engine anywhere, including the Go module cache. Do not read other folders or threads.
+- No network access. Set `GOPROXY=off`.
+- Do not start other threads or ask questions.
+- You get one submission. Stop after 20 minutes with whatever you have.
+
+When the test is ready, reply with three things: the cause of the defect in one sentence, naming the function; how many engine commands your test sends; and how you checked it.

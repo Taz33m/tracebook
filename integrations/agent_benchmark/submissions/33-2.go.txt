@@ -1,0 +1,33 @@
+package orderbook
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+// queueTriggeredOrders takes a triggered order off its trigger level but leaves
+// it in the trigOrders index. Once the order has filled, CancelOrder still finds
+// that stale entry and removes it a second time from a released price queue.
+func TestFinding2(t *testing.T) {
+	n, ob := getTestOrderBook()
+	processLine(ob, "1\tL\tS\t1\t100\t0\tN")
+	processLine(ob, "2\tL\tS\t1\t105\t0\tN")
+	processLine(ob, "3\tL\tS\t5\t106\t0\tN")
+	processLine(ob, "4\tM\tB\t1\t0\t0\tN")    // last price 100
+	processLine(ob, "5\tM\tB\t2\t0\t105\tSL") // waits for 105
+	n.Reset()
+
+	processLine(ob, "6\tM\tB\t1\t0\t0\tN") // last price 105, triggers order 5
+	n.Verify(t, []string{
+		"CreateOrder Accepted 6 1",
+		"2 6 FilledComplete FilledComplete 1 105",
+		"3 5 FilledPartial FilledComplete 2 106",
+	})
+	n.Reset()
+
+	// Order 5 is completely filled, so there is nothing left to cancel.
+	assert.NotPanics(t, func() { ob.CancelOrder(tok, 5) })
+	tok++
+	n.Verify(t, []string{"CancelOrder Rejected 5 0 ErrOrderNotExists"})
+}

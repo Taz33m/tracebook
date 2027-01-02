@@ -1,0 +1,38 @@
+package orderbook
+
+import (
+	"fmt"
+	"testing"
+
+	decimal "github.com/geseq/udecimal"
+	"github.com/stretchr/testify/assert"
+)
+
+type regressionHandler struct{}
+
+func (regressionHandler) PutOrder(MsgType, OrderStatus, uint64, decimal.Decimal, error) {}
+
+func (regressionHandler) PutTrade(uint64, uint64, OrderStatus, OrderStatus, decimal.Decimal, decimal.Decimal) {
+}
+
+// TestRegression checks that reducing an order's quantity at an unchanged price
+// keeps its FIFO position when it has orders both ahead of and behind it.
+func TestRegression(t *testing.T) {
+	ob := NewOrderBook(regressionHandler{})
+	price := decimal.New(100, 0)
+
+	ob.AddOrder(1, 1, Limit, Buy, decimal.New(5, 0), price, decimal.Zero, None)
+	ob.AddOrder(2, 2, Limit, Buy, decimal.New(5, 0), price, decimal.Zero, None)
+	ob.AddOrder(3, 3, Limit, Buy, decimal.New(5, 0), price, decimal.Zero, None)
+	ob.AmendOrder(4, 2, decimal.New(3, 0), price)
+
+	var got []string
+	for _, o := range ob.Snapshot().Bids {
+		got = append(got, fmt.Sprintf("id=%d qty=%s price=%s", o.ID, o.Qty, o.Price))
+	}
+	assert.Equal(t, []string{
+		"id=1 qty=5 price=100",
+		"id=2 qty=3 price=100",
+		"id=3 qty=5 price=100",
+	}, got, "a same-price quantity reduction must keep the order's queue position")
+}

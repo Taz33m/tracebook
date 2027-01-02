@@ -1,0 +1,26 @@
+package orderbook
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+// queueTriggeredOrders compares the last price with the trigger the wrong way
+// round, so any price change releases stops whose trigger was not reached.
+func TestFinding1(t *testing.T) {
+	n, ob := getTestOrderBook()
+	addDepth(ob, 0)
+	processLine(ob, "100	M	B	1	0	0	N")    // last price 100
+	processLine(ob, "101	M	B	1	0	130	SL") // buy stop, waits for 130 or higher
+	processLine(ob, "102	M	S	1	0	70	SL")  // sell stop, waits for 70 or lower
+	n.Reset()
+
+	processLine(ob, "103	M	B	2	0	0	N") // last price 110, neither trigger reached
+
+	assert.Equal(t, []string{
+		"CreateOrder Accepted 103 2",
+		"6 103 FilledComplete FilledPartial 1 100",
+		"7 103 FilledPartial FilledComplete 1 110",
+	}, n.Strings(), "stops at 130 and 70 must keep waiting at a last price of 110")
+}

@@ -1,0 +1,28 @@
+package orderbook
+
+import (
+	"testing"
+
+	decimal "github.com/geseq/udecimal"
+)
+
+// A same-price quantity reduction must keep the order's place even when it has
+// neighbours on both sides in the price level's queue.
+func TestFinding1(t *testing.T) {
+	n, ob := getTestOrderBook()
+	processLine(ob, "1\tL\tS\t5\t100\t0\tN")
+	processLine(ob, "2\tL\tS\t5\t100\t0\tN")
+	processLine(ob, "3\tL\tS\t5\t100\t0\tN")
+	n.Reset()
+
+	ob.AmendOrder(tok, 2, decimal.New(3, 0), decimal.New(100, 0))
+	tok++
+	processLine(ob, "4\tL\tB\t6\t100\t0\tN")
+
+	n.Verify(t, []string{
+		"AmendOrder Accepted 2 3",
+		"CreateOrder Accepted 4 6",
+		"1 4 FilledComplete FilledPartial 5 100",
+		"2 4 FilledPartial FilledComplete 1 100",
+	})
+}

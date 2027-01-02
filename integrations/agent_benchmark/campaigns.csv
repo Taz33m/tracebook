@@ -1,0 +1,8 @@
+case,detected,seconds,reduced_events
+clean,no,5.0,
+real-fok,yes,2.7,14
+real-stop,no,4.9,
+ioc-sell,yes,0.5,1
+amend-total,yes,3.3,4
+amend-middle,yes,1.8,4
+fok-price,yes,3.1,4

@@ -1,0 +1,11 @@
+--- a/orderbook.go
++++ b/orderbook.go
+@@ -326,7 +326,7 @@
+ 		return
+ 	}
+ 
+-	if price.Equal(o.Price) && quantity.LessThanOrEqual(o.Qty) {
++	if price.Equal(o.Price) && quantity.LessThanOrEqual(o.Qty) && (o.prev == nil || o.next == nil) {
+ 		if o.Side == Buy {
+ 			ob.bids.reduceQuantity(o, quantity)
+ 		} else {

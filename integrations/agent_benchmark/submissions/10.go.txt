@@ -1,0 +1,34 @@
+package orderbook
+
+import (
+	"testing"
+
+	decimal "github.com/geseq/udecimal"
+)
+
+type regressionSink struct{}
+
+func (regressionSink) PutOrder(MsgType, OrderStatus, uint64, decimal.Decimal, error) {}
+
+func (regressionSink) PutTrade(_, _ uint64, _, _ OrderStatus, _, _ decimal.Decimal) {}
+
+// A stop buy triggers once the last price rises to its trigger price. A trade
+// below the trigger must leave it dormant, so it must not reach the book.
+func TestRegression(t *testing.T) {
+	ob := NewOrderBook(regressionSink{})
+	one := decimal.New(1, 0)
+	price := decimal.New(100, 0)
+	trigger := decimal.New(101, 0)
+
+	ob.AddOrder(1, 1, Limit, Buy, one, trigger, trigger, StopLoss)
+	ob.AddOrder(2, 2, Limit, Sell, one, price, decimal.Zero, None)
+	ob.AddOrder(3, 3, Limit, Buy, one, price, decimal.Zero, None) // trades at 100
+
+	book := ob.Snapshot()
+	if len(book.Asks) != 0 {
+		t.Fatalf("setup: the trade at 100 should empty the asks, got %+v", book.Asks)
+	}
+	if len(book.Bids) != 0 {
+		t.Fatalf("stop buy with trigger 101 was activated by a trade at 100: bids = %+v", book.Bids)
+	}
+}

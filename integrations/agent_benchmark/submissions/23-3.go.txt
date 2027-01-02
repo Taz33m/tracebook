@@ -1,0 +1,27 @@
+package orderbook
+
+import "testing"
+
+// A sell stop entered before the first trade has no last price to compare with,
+// so it must wait. OrderBook.addTrigOrder compares the trigger with the zero
+// value of lastPrice, and executes the stop at once.
+func TestFinding3(t *testing.T) {
+	n, ob := getTestOrderBook()
+	processLine(ob, "1\tL\tB\t1\t100\t0\tN")
+	processLine(ob, "2\tL\tB\t1\t90\t0\tN")
+	processLine(ob, "3\tL\tB\t5\t80\t0\tN")
+	n.Reset()
+
+	processLine(ob, "4\tM\tS\t2\t0\t90\tSL") // nothing has traded yet
+	processLine(ob, "5\tM\tS\t1\t0\t0\tN")   // last price 100, above the trigger
+	processLine(ob, "6\tM\tS\t1\t0\t0\tN")   // last price 90, stop 4 fires
+
+	n.Verify(t, []string{
+		"CreateOrder Accepted 4 2",
+		"CreateOrder Accepted 5 1",
+		"1 5 FilledComplete FilledComplete 1 100",
+		"CreateOrder Accepted 6 1",
+		"2 6 FilledComplete FilledComplete 1 90",
+		"3 4 FilledPartial FilledComplete 2 80",
+	})
+}

@@ -1,0 +1,40 @@
+package orderbook
+
+import (
+	"fmt"
+	"reflect"
+	"testing"
+
+	decimal "github.com/geseq/udecimal"
+)
+
+type regressionRecorder struct {
+	trades []string
+}
+
+func (r *regressionRecorder) PutOrder(MsgType, OrderStatus, uint64, decimal.Decimal, error) {}
+
+func (r *regressionRecorder) PutTrade(maker, taker uint64, _, _ OrderStatus, qty, price decimal.Decimal) {
+	r.trades = append(r.trades, fmt.Sprintf("maker=%d taker=%d qty=%s price=%s", maker, taker, qty, price))
+}
+
+// TestRegression checks that a fill-or-kill limit order whose quantity spans
+// two price levels is filled in full. The liquidity pre-check must not reduce
+// the quantity that is then matched.
+func TestRegression(t *testing.T) {
+	one, two := decimal.MustParse("1"), decimal.MustParse("2")
+	r := &regressionRecorder{}
+	ob := NewOrderBook(r)
+
+	ob.AddOrder(1, 1, Limit, Buy, one, two, decimal.Zero, None)
+	ob.AddOrder(2, 2, Limit, Buy, one, one, decimal.Zero, None)
+	ob.AddOrder(3, 3, Limit, Sell, two, one, decimal.Zero, FoK)
+
+	want := []string{
+		"maker=1 taker=3 qty=1 price=2",
+		"maker=2 taker=3 qty=1 price=1",
+	}
+	if !reflect.DeepEqual(r.trades, want) {
+		t.Fatalf("fill-or-kill across two price levels:\n got %v\nwant %v", r.trades, want)
+	}
+}

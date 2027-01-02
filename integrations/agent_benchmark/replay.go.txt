@@ -1,0 +1,109 @@
+// Command replay runs an order log through the engine and writes what happened.
+//
+//	go run ./cmd/replay orders.csv fills.csv book.csv
+//
+// orders.csv columns: seq,action,id,class,side,qty,price,trigger,flag
+// action is ADD, CANCEL or AMEND. AMEND sets a new total quantity and price.
+package main
+
+import (
+	"encoding/csv"
+	"fmt"
+	"os"
+	"strconv"
+
+	ob "github.com/geseq/orderbook"
+	decimal "github.com/geseq/udecimal"
+)
+
+type recorder struct {
+	seq string
+	out *csv.Writer
+}
+
+func (r *recorder) PutOrder(ob.MsgType, ob.OrderStatus, uint64, decimal.Decimal, error) {}
+
+func (r *recorder) PutTrade(maker, taker uint64, _, _ ob.OrderStatus, qty, price decimal.Decimal) {
+	must(r.out.Write([]string{r.seq, fmt.Sprint(maker), fmt.Sprint(taker), qty.String(), price.String()}))
+}
+
+func must(err error) {
+	if err != nil {
+		panic(err)
+	}
+}
+
+func number(text string) decimal.Decimal {
+	if text == "" {
+		return decimal.Zero
+	}
+	v, err := decimal.Parse(text)
+	must(err)
+	return v
+}
+
+func create(path string, header ...string) (*os.File, *csv.Writer) {
+	f, err := os.Create(path)
+	must(err)
+	w := csv.NewWriter(f)
+	must(w.Write(header))
+	return f, w
+}
+
+func main() {
+	if len(os.Args) != 4 {
+		fmt.Fprintln(os.Stderr, "usage: replay orders.csv fills.csv book.csv")
+		os.Exit(2)
+	}
+	in, err := os.Open(os.Args[1])
+	must(err)
+	rows, err := csv.NewReader(in).ReadAll()
+	must(err)
+	fills, out := create(os.Args[2], "seq", "maker", "taker", "qty", "price")
+	r := &recorder{out: out}
+	book := ob.NewOrderBook(r)
+	flags := map[string]ob.FlagType{"": ob.None, "IOC": ob.IoC, "FOK": ob.FoK, "STOP": ob.StopLoss}
+	for i, row := range rows[1:] {
+		r.seq = row[0]
+		tok := uint64(i + 1)
+		id, err := strconv.ParseUint(row[2], 10, 64)
+		must(err)
+		switch row[1] {
+		case "ADD":
+			class, side := ob.Limit, ob.Buy
+			if row[3] == "MARKET" {
+				class = ob.Market
+			}
+			if row[4] == "SELL" {
+				side = ob.Sell
+			}
+			flag, ok := flags[row[8]]
+			if !ok {
+				panic("unknown flag " + row[8])
+			}
+			book.AddOrder(tok, id, class, side, number(row[5]), number(row[6]), number(row[7]), flag)
+		case "CANCEL":
+			book.CancelOrder(tok, id)
+		case "AMEND":
+			book.AmendOrder(tok, id, number(row[5]), number(row[6]))
+		default:
+			panic("unknown action " + row[1])
+		}
+	}
+	out.Flush()
+	must(out.Error())
+	must(fills.Close())
+	f, w := create(os.Args[3], "side", "position", "id", "qty", "price")
+	s := book.Snapshot()
+	for _, side := range []struct {
+		name   string
+		orders []ob.RestingOrder
+	}{{"BUY", s.Bids}, {"SELL", s.Asks}} {
+		for i, o := range side.orders {
+			must(w.Write([]string{side.name, strconv.Itoa(i + 1), fmt.Sprint(o.ID), o.Qty.String(), o.Price.String()}))
+		}
+	}
+	w.Flush()
+	must(w.Error())
+	must(f.Close())
+}

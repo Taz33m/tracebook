@@ -14,6 +14,8 @@ The project follows [Keep a Changelog](https://keepachangelog.com/) conventions.
   replies and receipts use schema 2. Existing ones are unchanged.
 - Credited the earlier upstream record of the iceberg status defect in its
   case study.
+- Published a benchmark of a coding agent with and without Tracebook, with
+  every submission and a script that scores them again.
 
 ## 1.1.1 - 2027-01-02
 

@@ -1,0 +1,24 @@
+package orderbook
+
+import (
+	"testing"
+
+	decimal "github.com/geseq/udecimal"
+)
+
+// An immediate-or-cancel sell fills what it can and its remainder never rests.
+func TestFinding1(t *testing.T) {
+	n := &Notification{}
+	ob := NewOrderBook(n)
+	d := func(v uint64) decimal.Decimal { return decimal.New(v, 0) }
+
+	ob.AddOrder(1, 1, Limit, Buy, d(2), d(100), decimal.Zero, None)
+	ob.AddOrder(2, 2, Limit, Sell, d(5), d(100), decimal.Zero, IoC)
+
+	if bids := ob.Snapshot().Bids; len(bids) != 0 {
+		t.Errorf("the IoC sell should have filled the bid, still resting: %+v", bids)
+	}
+	if asks := ob.Snapshot().Asks; len(asks) != 0 {
+		t.Errorf("the IoC sell remainder rests in the book: %+v", asks)
+	}
+}

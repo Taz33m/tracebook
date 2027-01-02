@@ -1,0 +1,30 @@
+package orderbook
+
+import (
+	"testing"
+
+	decimal "github.com/geseq/udecimal"
+	"github.com/stretchr/testify/assert"
+)
+
+// A stop order that has triggered and filled no longer exists, so cancelling
+// it is rejected like any other unknown order.
+func TestFinding2(t *testing.T) {
+	n := &Notification{}
+	ob := NewOrderBook(n)
+	d := func(v uint64) decimal.Decimal { return decimal.New(v, 0) }
+
+	ob.AddOrder(1, 1, Limit, Buy, d(1), d(100), decimal.Zero, None)
+	ob.AddOrder(2, 2, Limit, Buy, d(1), d(90), decimal.Zero, None)
+	ob.AddOrder(3, 3, Limit, Buy, d(1), d(80), decimal.Zero, None)
+	ob.AddOrder(4, 4, Market, Sell, d(1), decimal.Zero, decimal.Zero, None) // last price 100
+	ob.AddOrder(5, 5, Market, Sell, d(1), decimal.Zero, d(90), StopLoss)    // waits
+	ob.AddOrder(6, 6, Market, Sell, d(1), decimal.Zero, decimal.Zero, None) // last price 90, order 5 sells at 80
+	if bids := ob.Snapshot().Bids; len(bids) != 0 {
+		t.Fatalf("the stop should have triggered and filled the last bid: %+v", bids)
+	}
+
+	n.Reset()
+	assert.NotPanics(t, func() { ob.CancelOrder(7, 5) }, "cancelling a filled stop order")
+	n.Verify(t, []string{"CancelOrder Rejected 5 0 ErrOrderNotExists"})
+}

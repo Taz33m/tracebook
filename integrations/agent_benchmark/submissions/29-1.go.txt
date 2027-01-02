@@ -1,0 +1,62 @@
+package orderbook
+
+import (
+	"errors"
+	"testing"
+
+	decimal "github.com/geseq/udecimal"
+)
+
+type finding1Recorder struct {
+	trades  []Trade
+	cancels []OrderStatus
+	errs    []error
+}
+
+func (r *finding1Recorder) PutOrder(m MsgType, s OrderStatus, _ uint64, _ decimal.Decimal, err error) {
+	if m == MsgCancelOrder {
+		r.cancels = append(r.cancels, s)
+		r.errs = append(r.errs, err)
+	}
+}
+
+func (r *finding1Recorder) PutTrade(maker, taker uint64, ms, ts OrderStatus, qty, price decimal.Decimal) {
+	r.trades = append(r.trades, Trade{maker, taker, ms, ts, qty, price})
+}
+
+// A stop order that has triggered and filled completely no longer exists, so
+// cancelling it must be rejected. queueTriggeredOrders takes the order out of
+// its trigger level but leaves it in trigOrders, so cancelOrder finds it there
+// and removes it a second time from a queue that was already released.
+func TestFinding1(t *testing.T) {
+	n := func(v uint64) decimal.Decimal { return decimal.New(v, 0) }
+	r := &finding1Recorder{}
+	ob := NewOrderBook(r)
+
+	// Trade at 100 to set the last price.
+	ob.AddOrder(1, 1, Limit, Sell, n(1), n(100), decimal.Zero, None)
+	ob.AddOrder(2, 2, Limit, Buy, n(1), n(100), decimal.Zero, None)
+
+	// Order 4 is a stop buy that waits for 105.
+	ob.AddOrder(3, 3, Limit, Sell, n(5), n(105), decimal.Zero, None)
+	ob.AddOrder(4, 4, Market, Buy, n(1), decimal.Zero, n(105), StopLoss)
+
+	// A trade at 105 triggers order 4, which fills completely against order 3.
+	ob.AddOrder(5, 5, Limit, Buy, n(1), n(105), decimal.Zero, None)
+	if len(r.trades) != 3 || r.trades[2].TakerOrderID != 4 || r.trades[2].TakerStatus != FilledComplete {
+		t.Fatalf("setup: want order 4 triggered and filled by the third trade, got %v", r.trades)
+	}
+
+	var panicked any
+	func() {
+		defer func() { panicked = recover() }()
+		ob.CancelOrder(6, 4)
+	}()
+
+	if panicked != nil {
+		t.Fatalf("cancelling the filled stop order 4 panicked (%v), want it rejected with %v", panicked, ErrOrderNotExists)
+	}
+	if len(r.cancels) != 1 || r.cancels[0] != Rejected || !errors.Is(r.errs[0], ErrOrderNotExists) {
+		t.Fatalf("cancelling the filled stop order 4: got %v %v, want one rejection with %v", r.cancels, r.errs, ErrOrderNotExists)
+	}
+}
