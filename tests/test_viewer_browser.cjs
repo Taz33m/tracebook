@@ -36,7 +36,7 @@ async function surface(t, width, file, ready, options = {}) {
             return route.fulfill({ json: options.capture });
         if (
             url.origin === origin &&
-            /^\/[\w.-]+\.(js|mjs|css|html|json)$/.test(url.pathname)
+            /^\/[\w.-]+\.(js|mjs|css|html|json|svg|woff2)$/.test(url.pathname)
         )
             return route.fulfill({ path: join(directory, url.pathname) });
         errors.push(url.href);
@@ -101,6 +101,73 @@ for (const width of [375, 1200]) {
         }
     });
 }
+
+test("the checks isolate the fill order while every total still matches", async (t) => {
+    const page = await viewer(t);
+    const verdicts = () =>
+        page.locator("#checks dd:not(.value)").allTextContents();
+    assert.deepEqual(await verdicts(), [
+        "Match",
+        "Match",
+        "Match",
+        "Differs at fill 1",
+    ]);
+    assert.equal(await page.locator("#checks .differs").count(), 1);
+    await page.click("#fixed");
+    assert.deepEqual(await verdicts(), ["Match", "Match", "Match", "Match"]);
+    const data = affected();
+    data.frames.at(-1).candidate.outcome = {
+        status: "rejected",
+        reason: "INVALID_ORDER",
+        message: null,
+    };
+    data.failure.category = "outcome";
+    data.failure.path = "$.observation.outcome.reason";
+    await upload(page, data);
+    await page.waitForSelector("#source:text('capture.json')");
+    assert.equal((await verdicts())[0], "Differs");
+    assert.match(
+        await page.innerText("#checks .value >> nth=0"),
+        /Applied ≠ INVALID_ORDER/,
+    );
+});
+
+test("each unit draws one strand and an order keeps its color on either side", async (t) => {
+    const page = await viewer(t);
+    const strands = async () => [
+        await page.locator(".fills path.green").count(),
+        await page.locator(".fills path.orange").count(),
+    ];
+    const first = page.locator(".pair").first().locator(".row").first();
+    assert.deepEqual(await strands(), [55, 14]);
+    assert.match(await first.getAttribute("class"), /green/);
+    assert.match(
+        await page.locator("#events button").first().getAttribute("class"),
+        /green/,
+    );
+    // Build A filled the second order first. Its color must not change.
+    await page.click("#example-pair");
+    assert.match(await first.innerText(), /#185199/);
+    assert.match(await first.getAttribute("class"), /orange/);
+    assert.deepEqual(await strands(), [55, 14]);
+});
+
+test("changing builds animates the strands unless motion is reduced", async (t) => {
+    const page = await viewer(t);
+    const running = () =>
+        page.evaluate(
+            () =>
+                document
+                    .getAnimations()
+                    .filter((a) => a.effect.target.closest(".fills")).length,
+        );
+    await page.click("#fixed");
+    assert.ok((await running()) > 69);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.click("#affected");
+    assert.equal(await running(), 0);
+    assert.equal(await page.locator(".fills path").count(), 69);
+});
 
 test("an invalid upload keeps the last good replay and permits recovery", async (t) => {
     const page = await viewer(t);

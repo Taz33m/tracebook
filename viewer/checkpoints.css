@@ -1,49 +1,56 @@
+@font-face { font-family: Inter; src: url("inter.woff2") format("woff2"); font-weight: 100 900; font-display: swap }
+@font-face { font-family: "Plex Mono"; src: url("plex-mono.woff2") format("woff2"); font-display: swap }
 * { box-sizing: border-box }
 :root {
-    --ink: #20221e;
-    --paper: #f7f7f2;
-    --rule: #cdcec5;
-    --muted: #5d6057;
-    --green: #006450;
-    --rust: #ad370e;
-    --mono: ui-monospace, Menlo, monospace;
+    color-scheme: dark;
+    --ink: #f3f8fc;
+    --paper: #06090c;
+    --rule: #1e2a33;
+    --muted: #8b9ca9;
+    --green: #77ddff;
+    --rust: #ff7382;
+    --mono: "Plex Mono", ui-monospace, Menlo, monospace;
     background: var(--paper);
     color: var(--ink);
-    font: 16px/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif;
+    font: 15px/1.5 Inter, system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
 }
 body { width: min(1060px, 92%); margin: auto }
 header, nav, footer, form:not([hidden]) { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap }
 header, footer { justify-content: space-between; padding: 1.25rem 0; font-size: .9rem }
-header { border-bottom: 1px solid var(--ink) }
+header { border-bottom: 1px solid var(--rule) }
 footer { border-top: 1px solid var(--rule); margin-top: 3rem; color: var(--muted) }
-a { color: inherit; text-underline-offset: .2rem }
-a:hover { color: var(--rust) }
-.brand { font-size: 1.3rem; letter-spacing: -.05em; font-weight: bold; text-decoration: none }
+a { color: #b6c3cc; text-underline-offset: .25rem; text-decoration-color: #34454f }
+a:hover { color: var(--ink) }
+.brand { display: flex; align-items: center; gap: .7rem; color: var(--ink); font-size: 1.45rem; letter-spacing: -.04em; font-weight: 640; text-decoration: none }
+h1 em { font-style: normal; color: var(--green) }
 .kicker, legend, small, h2 span, footer { font: .79rem/1.5 var(--mono) }
 .kicker, legend { color: var(--muted); text-transform: uppercase; letter-spacing: .08em }
 .opening { display: grid; grid-template-columns: 55% 1fr; align-items: end; gap: 5%; margin: 2.25rem 0 }
 .kicker { margin: 0 0 .9rem }
 .context { max-width: 25rem; padding-bottom: .15rem }
 .context a { font-size: .9rem; font-weight: 500 }
-h1 { font-size: clamp(2.25rem, 5.65vw, 4.75rem); line-height: .96; letter-spacing: -.065em; margin: 0 }
-.intro { max-width: 58ch; font-size: clamp(1.05rem, 1.5vw, 1.22rem); line-height: 1.36; margin: 0 0 1rem }
+h1 { font-size: clamp(2.25rem, 5.65vw, 4.75rem); line-height: .96; letter-spacing: -.052em; font-weight: 530; margin: 0 }
+.intro { color: #b6c3cc; max-width: 58ch; font-size: clamp(1.05rem, 1.5vw, 1.22rem); line-height: 1.36; margin: 0 0 1rem }
 form { gap: 1rem 2rem }
 fieldset { display: flex; border: 0; margin: 0; padding: 0; min-width: 0 }
 legend { padding: 0; margin-bottom: .4rem }
 label { position: relative; display: flex; flex: auto }
 input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer }
-label span { flex: auto; text-align: center; font-size: .93rem; padding: .65rem 1.15rem; border: 1px solid var(--ink) }
+label span { flex: auto; text-align: center; font-size: .93rem; padding: .6rem 1.15rem; border: 1px solid var(--rule); color: var(--muted) }
+label:first-of-type span { border-radius: 9px 0 0 9px }
+label:last-of-type span { border-radius: 0 9px 9px 0 }
 label + label span { border-left: 0 }
-input:checked + span { background: var(--ink); color: var(--paper) }
-input:focus-visible + span, button:focus-visible { outline: 3px solid var(--rust); outline-offset: 3px }
-#verdict { font-size: 1.3rem; font-weight: 600; letter-spacing: -.03em; padding: 1rem 0; margin: 1.6rem 0 0; border-block: 1px solid var(--ink); color: var(--green) }
+input:checked + span { background: #23303b; color: var(--ink) }
+input:focus-visible + span, button:focus-visible { outline: 2px solid var(--green); outline-offset: 3px }
+#verdict { font-size: 1.3rem; font-weight: 600; letter-spacing: -.03em; padding: 1rem 0; margin: 1.6rem 0 0; border-block: 1px solid var(--rule); color: var(--green) }
 #verdict.diff, .different, tr.diff td { color: var(--rust) }
 .compare:not([hidden]) { display: grid; grid-template-columns: 34% 1fr; gap: 5% }
 h2 { font-size: 1rem; margin: 1.35rem 0 .8rem; display: flex; justify-content: space-between }
 ol { margin: 0; padding: 0; list-style: none }
 button { width: 100%; min-height: 3.25rem; background: transparent; color: inherit; border: 0; border-top: 1px solid var(--rule); padding: .6rem; display: grid; align-items: center; grid-template-columns: 16% 32% 22% auto; text-align: left; font: .87rem/1.5 var(--mono); cursor: pointer }
-button[aria-pressed="true"] { background: #e7e8df; box-shadow: inset 3px 0 var(--ink) }
-button:hover { background: #edeee6 }
+button[aria-pressed="true"] { background: #15212a; box-shadow: inset 3px 0 var(--ink) }
+button:hover { background: #101920 }
 small { text-align: right }
 .match { color: var(--green) }
 .skipped, button span, h2 span { color: var(--muted) }
@@ -54,9 +61,9 @@ td.amount { font-weight: 600 }
     .compare:not([hidden]) { grid-template-columns: 38% 1fr }
 }
 th, td { border-top: 1px solid var(--rule); padding: .75rem 0 }
-th { font-size: .9rem; font-weight: 500; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif }
+th { font-size: .9rem; font-weight: 500; font-family: Inter, system-ui, sans-serif }
 th:first-child { text-align: left }
-tbody tr:last-child > * { font-weight: bold; border-top: 1px solid }
+tbody tr:last-child > * { font-weight: 600; border-top: 1px solid #34454f }
 #note { max-width: 56ch; color: var(--muted); font-size: .97rem }
 @media (max-width: 800px) {
     .compare:not([hidden]) { grid-template-columns: 100%; gap: .3rem }
