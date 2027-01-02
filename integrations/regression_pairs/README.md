@@ -111,6 +111,17 @@ reduction fields mean that the input did not separate the builds. The
 harness aborts on adapter errors, revision mismatches, failed replays or
 a deletion that still separates the builds with the original category.
 
+## Proposals from an agent
+
+[Checks](agent_proposals.py) · [Connect to agent](../../docs/connect-agent.md#bring-two-builds)
+
+`tracebook agent verify --run-native` decides whether new orders fail on the
+older build with the supplied symptom and pass on the newer one. `just regressions-check` runs five hand-written
+proposals on the pinned Rust and Go revisions. Two must be verified. Two must
+be refused because the older build passes them, and one because the newer
+build also differs from the reference. They test the verifier. They do not
+measure how well an agent proposes.
+
 ## When both builds fail
 
 [Six events](changed-go.jsonl) · [Workload](transitions.py) · [All four comparisons](transitions.json)

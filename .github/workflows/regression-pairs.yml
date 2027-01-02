@@ -11,6 +11,7 @@ on:
       - "src/tracebook/__init__.py"
       - "src/tracebook/_version.py"
       - "src/tracebook/_paths.py"
+      - "src/tracebook/agent/**"
       - "src/tracebook/conformance/**"
       - "src/tracebook/core/**"
       - "src/tracebook/snapshots/**"
