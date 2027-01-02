@@ -50,7 +50,7 @@ h2 { font-size: 1rem; margin: 1.35rem 0 .8rem; display: flex; justify-content: s
 ol { margin: 0; padding: 0; list-style: none }
 button { width: 100%; min-height: 3.25rem; background: transparent; color: inherit; border: 0; border-top: 1px solid var(--rule); padding: .6rem; display: grid; align-items: center; grid-template-columns: 16% 32% 22% auto; text-align: left; font: .87rem/1.5 var(--mono); cursor: pointer }
 button[aria-pressed="true"] { background: #15212a; box-shadow: inset 3px 0 var(--ink) }
-button:hover { background: #101920 }
+button:not([aria-pressed="true"]):hover { background: #101920 }
 small { text-align: right }
 .match { color: var(--green) }
 .skipped, button span, h2 span { color: var(--muted) }

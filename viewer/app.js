@@ -5,6 +5,7 @@ import {
     alignFills,
     difference,
     filledQuantity,
+    scaled,
 } from "./replay.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -233,13 +234,15 @@ function emphasize(heading, cls) {
 // decides who was first, so a color never changes sides with the builds.
 function identify(rows) {
     const colors = new Map();
+    const other = { green: "orange", orange: "green" };
     for (const { event, reference } of rows) {
         const trades = reference?.trades ?? [];
         if (trades.length !== 2) continue;
         const ids = trades.map((t) => maker(event, t));
         if (ids.includes(null) || ids[0] === ids[1]) continue;
-        colors.clear();
-        ids.forEach((id, i) => colors.set(id, i ? "orange" : "green"));
+        const [a, b] = ids.map((id) => colors.get(id));
+        colors.set(ids[0], a ?? other[b] ?? "green");
+        if (!b) colors.set(ids[1], other[colors.get(ids[0])]);
     }
     return colors;
 }
@@ -375,14 +378,14 @@ function load(d, key, filename, pair = null, target) {
     );
 }
 
-function cell(t, e, rank, cls) {
+function cell(t, e, rank, cls, colors) {
     if (!t) return el("div", "—", "row empty");
     const incomingSell = e.side === "SELL" && e.order_id === t.sell_order_id;
     const incomingBuy = e.side === "BUY" && e.order_id === t.buy_order_id;
     const box = el(
         "div",
         null,
-        "row " + (identity.get(maker(e, t)) ?? cls),
+        "row " + (colors.get(maker(e, t)) ?? cls),
     );
     const label = el("div");
     label.append(
@@ -517,19 +520,19 @@ function showState(frame) {
 
 // One strand for each unit traded, up to 80. Larger or fractional fills keep
 // their proportions. The eye can then weigh both fills before reading them.
-function strands(e, a, moved) {
-    const quantities = a.map((t) => Number(t.quantity));
-    const total = quantities[0] + quantities[1];
-    const exact = total <= 80 && quantities.every(Number.isInteger);
+function strands(e, a, moved, colors) {
+    const { places, units } = scaled(a.map((t) => t.quantity));
+    const total = units[0] + units[1];
+    const exact = !places && total <= 80n;
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("viewBox", "0 0 100 100");
     svg.setAttribute("preserveAspectRatio", "none");
     svg.setAttribute("aria-hidden", "true");
-    quantities.forEach((quantity, k) => {
+    units.forEach((quantity, k) => {
         const n = exact
-            ? quantity
-            : Math.max(1, Math.round((quantity / total) * 80)) || 1;
-        const color = identity.get(maker(e, a[k]));
+            ? Number(quantity)
+            : Math.max(1, Number((quantity * 160n + total) / (total * 2n)));
+        const color = colors.get(maker(e, a[k]));
         for (let i = 0; i < n; i++) {
             const y = (slot) => slot * 53.5 + 3.5 + ((i + 0.5) / n) * 39.5;
             const from = y(k);
@@ -603,6 +606,7 @@ function showChecks(frame) {
     if (list.hidden) return;
     const check = (name, same, value, verdict) => {
         const item = el("div", null, same ? "agrees" : "differs");
+        if (same === null) item.className = "unknown";
         item.append(
             el("dt", name),
             el("dd", verdict ?? (same ? "Match" : "Differs")),
@@ -621,10 +625,13 @@ function showChecks(frame) {
             ),
         );
     const units = [r, c].map((o) => filledQuantity(o.trades, frame.event.symbol));
+    // Fills in several symbols have no single total, so there is no verdict.
+    const totals = !units.includes(null);
     check(
         "Units traded",
-        units[0] === units[1],
+        totals ? units[0] === units[1] : null,
         pair(...units.map((u) => u ?? "mixed symbols")),
+        totals ? null : "Not compared",
     );
     check(
         "Resting orders",
@@ -668,6 +675,9 @@ function renderFills(chart, frame) {
     chart.append(rows);
     const { ranks, paired, moved } = alignFills(a, b);
     const linked = paired && n === 2;
+    // Orders that first met other partners can share a color. Rank decides here.
+    const met = a.map((t) => identity.get(maker(e, t)));
+    const colors = linked && met[0] === met[1] ? new Map() : identity;
     const pageSize = 24;
     const first = r ? difference(frame)?.fill : undefined;
     const controls = el("div", null, "fill-nav");
@@ -719,13 +729,14 @@ function renderFills(chart, frame) {
             );
             if (paired && n > 2 && ranks[j] !== j) rank.classList.add("moved");
             row.append(
-                cell(a[j], e, j + 1, color(j)),
+                cell(a[j], e, j + 1, color(j), colors),
                 rank,
                 cell(
                     b[destination],
                     e,
                     destination + 1,
                     color(linked ? ranks.indexOf(j) : j),
+                    colors,
                 ),
             );
             rows.append(row);
@@ -747,7 +758,7 @@ function renderFills(chart, frame) {
         );
     if (linked) {
         rows.classList.add("linked");
-        rows.append(strands(e, a, moved));
+        rows.append(strands(e, a, moved, colors));
         animateFills(rows, moved);
     } else drawn = null;
     if (!n) {
