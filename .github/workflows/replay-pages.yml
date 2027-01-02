@@ -23,7 +23,7 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: viewer
 
@@ -47,4 +47,4 @@ jobs:
         run: echo "sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" >> "$GITHUB_OUTPUT"
       - id: deployment
         if: steps.head.outputs.sha == github.event.workflow_run.head_sha
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
