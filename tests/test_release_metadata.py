@@ -279,6 +279,8 @@ def test_public_install_surfaces_warn_before_the_legacy_ownership_handoff():
         ROOT / "docs" / "releases" / "0.7.4.md",
         ROOT / "docs" / "releases" / "0.8.0.md",
         ROOT / "docs" / "releases" / "0.9.0.md",
+        ROOT / "docs" / "releases" / "1.0.0.md",
+        ROOT / "docs" / "connect-agent.md",
         ROOT / "docs" / "engine-comparison.md",
         ROOT / "docs" / "adapters.md",
         ROOT / "docs" / "releases" / f"{__version__}.md",

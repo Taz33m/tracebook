@@ -6,6 +6,9 @@ reported findings. A separate, explicit command runs the native test.
 
 ## First case
 
+If upgrading an environment with the legacy 0.5.x simulator, first run
+`python -m pip uninstall -y tracebook-sim`.
+
 Start in an empty working directory with a Python 3.10–3.13 environment.
 With the [Codex CLI](https://developers.openai.com/codex/cli/) already
 configured, run
