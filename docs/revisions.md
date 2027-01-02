@@ -5,8 +5,7 @@ a valid sell. Both pass one of two cases. The sell is a new regression.
 
 ## Reproduce the gate in a checkout
 
-Use Python 3.10–3.13 in a fresh virtual environment. This command is
-available on main ahead of the next package release. The example adapter
+Use Python 3.10–3.13 in a fresh virtual environment. The example adapter
 deliberately rejects one side of the book. It requires no native builds.
 
 ```sh

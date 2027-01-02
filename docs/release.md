@@ -2,7 +2,7 @@
 
 Use this checklist before cutting any public release or tagged benchmark claim.
 
-See the [1.1.1 notes](releases/1.1.1.md) for this release.
+See the [1.2.0 notes](releases/1.2.0.md) for this release.
 
 ## Version And Changelog
 
@@ -49,7 +49,7 @@ python -m pip download \
   --dest dist/legacy \
   "tracebook-sim==0.5.0"
 python tools/verify_distribution_split.py \
-  --expected-version 1.1.1 \
+  --expected-version 1.2.0 \
   --conformance-wheel dist/conformance/*.whl \
   --sim-wheel dist/simulator/*.whl \
   --legacy-wheel dist/legacy/tracebook_sim-0.5.0-py3-none-any.whl \
@@ -60,7 +60,7 @@ python tools/verify_sdist_wheel_agreement.py \
   --conformance-sdist dist/conformance/*.tar.gz \
   --sim-wheel dist/simulator/*.whl \
   --sim-sdist dist/simulator/*.tar.gz \
-  --expected-version 1.1.1
+  --expected-version 1.2.0
 python tools/smoke_conformance_wheel.py dist/conformance/*.whl
 python -m pip check
 (
@@ -165,14 +165,14 @@ and only then publishes `tracebook-sim`.
 After publishing, verify the lightweight path from a clean environment:
 
 ```bash
-python -m pip install --no-cache-dir "tracebook-conformance==1.1.1"
+python -m pip install --no-cache-dir "tracebook-conformance==1.2.0"
 python -c "import tracebook; print(tracebook.__version__)"
 tracebook-conformance --help
 tracebook demo
 tracebook demo --json
 tracebook-conformance fifo-proof
 python -m pip check
-python -m pip download --no-deps --no-binary=:all: "tracebook-conformance==1.1.1"
+python -m pip download --no-deps --no-binary=:all: "tracebook-conformance==1.2.0"
 ```
 
 Extract the downloaded sdist in a blank repository, build
@@ -185,8 +185,8 @@ binary on the reduced regression case.
 Verify the full facade independently in a second clean environment:
 
 ```bash
-python -m pip install --no-cache-dir "tracebook-sim==1.1.1"
-python -c "import importlib.metadata as m; assert m.version('tracebook-conformance') == m.version('tracebook-sim') == '1.1.1'"
+python -m pip install --no-cache-dir "tracebook-sim==1.2.0"
+python -c "import importlib.metadata as m; assert m.version('tracebook-conformance') == m.version('tracebook-sim') == '1.2.0'"
 tracebook-sim --version
 tracebook-benchmark --version
 tracebook-dashboard --version
@@ -204,7 +204,7 @@ that move to `tracebook-conformance`:
 ```bash
 python -m pip install "tracebook-sim==0.5.0"
 python -m pip uninstall -y tracebook-sim
-python -m pip install "tracebook-sim==1.1.1"
+python -m pip install "tracebook-sim==1.2.0"
 python -m pip check
 ```
 
@@ -219,6 +219,7 @@ Release notes should include:
 - compatibility notes
 - known limitations
 
+The [1.1.1 notes](releases/1.1.1.md) cover the new agent page, README and replay viewer.
 The [1.1.0 notes](releases/1.1.0.md) cover the agent connection and its native checks.
 The [1.0.0 notes](releases/1.0.0.md) cover native state and API compatibility.
 The [0.9.0 notes](releases/0.9.0.md) cover adapter checks, replay comparisons and the native Go study.

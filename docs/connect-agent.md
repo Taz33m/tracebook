@@ -15,7 +15,7 @@ With the [Codex CLI](https://developers.openai.com/codex/cli/) already
 configured, run
 
 ```sh
-python -m pip install "tracebook-conformance[agent]==1.1.1"
+python -m pip install "tracebook-conformance[agent]==1.2.0"
 tracebook agent connect --launch codex
 ```
 
@@ -105,8 +105,7 @@ The agent proposes a new order sequence. Tracebook runs it on both builds
 and accepts it only if the original fails the same way and the correction
 passes.
 
-This is available on `main` ahead of the next package release. From a
-checkout, run `python -m pip install -e ".[agent]"`.
+This needs Tracebook 1.2.0 or later.
 
 Start from a trace of at most 64 events that fails only on the original. If
 yours is longer, shrink it first and use the new file. Give `minimize` the

@@ -10,6 +10,7 @@ connectivity, custody, account management, or trading advice.
 
 | Version | Supported |
 | --- | --- |
+| `1.2.x` | Yes |
 | `1.1.x` | Yes |
 | `1.0.x` | Yes |
 | `0.9.x` | Yes |

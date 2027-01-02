@@ -169,7 +169,7 @@ def test_orderbook_rs_documentation_and_ci_lock_the_proof_profile():
     assert "--profile fifo-full-v1" in workflow
     assert "--events-per-trace 100" in workflow
     assert "sha256:95c3dac9d27b770a5cccebe9ff16b6e71af443001d633b640983f02f3e04b3c9" in workflow
-    assert "sha256:1430b9740c088922b8f6d3aea2b09b1c193f4ad008bc685c0ff95b1b81e445eb" in workflow
+    assert "sha256:ed400858a866902933bbea7c35eb7f5a7bb066e4a51eadd80c055b29dc6ee7f3" in workflow
     assert "--test-fault=drop-first-trade" in workflow
     assert 'assert report["divergence"]["event_index"] == 3' in workflow
     assert "failure-bc8b19d3e0e3441a98db" in workflow
@@ -200,7 +200,7 @@ def test_gocronx_matcher_integration_is_pinned_qualified_and_honest_about_assump
     assert "awaiting an upstream" in readme
     assert "stable public inspection contract" in readme
     assert "tracebook-conformance qualify" in workflow
-    assert "sha256:ca97acf2a362d1ce6fd51aacdd70a34ab075e670938a5286210e7c66dfc4c1ad" in workflow
+    assert "sha256:7479137202071f176936e5316858ec9da01a4bfcab71ee405315a9c21f7ea26e" in workflow
     assert "actions/upload-artifact@v7" in workflow
 
 
@@ -226,9 +226,9 @@ def test_intrepid_orderbook_is_pinned_qualified_and_retains_the_fok_boundary():
     assert "incoming quantity times each potentially crossed maker's" in readme
     assert "6/9" in readme
     assert "failure-1ce2954857800b3a068d" in readme
-    assert "sha256:5201504216c31ba527f3bb18c0b1f84e346a80ef757d91d47a99e19f5480e2bc" in workflow
-    assert "sha256:da2619b94c2ff383af274b1d812dcdf7b43afaddff78b62f60a61bbffeb5d6a7" in workflow
-    assert "sha256:8fb4a1133500a70ed58863b084433ed4f1b91440a2bc0051113b15c38689f03f" in workflow
+    assert "sha256:02116c2cfd187eb63265a4ddaf0e3198152b13f5804a683f2701182ee7a44b79" in workflow
+    assert "sha256:2196c9cf34342c44e3dff676713e621208e4bd31ebb1648446f00e14b881caa0" in workflow
+    assert "sha256:431de82a60d057fad83dc0e459e867078781fa273063db695c9632d32f6e3eec" in workflow
     assert "$.observation.outcome.reason" in workflow
     assert "intrepidkarthi/orderbook` v0.26.0" in engines
     assert "integrations/intrepid_orderbook/" in architecture
@@ -243,17 +243,17 @@ def test_intrepid_orderbook_is_pinned_qualified_and_retains_the_fok_boundary():
         (
             "intrepid-orderbook",
             INTREPID_INTEGRATION,
-            "sha256:adc7d1c70fb0ef346ef4d788275b458a0c2d72d2662e082e157dae3daf06d800",
+            "sha256:609b53b7acee91df35ed8d8ccef01382f25a29bd6e9183980a391cf45bdff248",
         ),
         (
             "gocronx-matcher",
             GOCRONX_INTEGRATION,
-            "sha256:a222227311345491f40c4b7e71aab3eb93b3985c1a5f6aa27d105adf6ac6bb77",
+            "sha256:5da362f016cd5b22124a74a77a307481c445a6f69183b31a3c612b71a41d11b1",
         ),
         (
             "orderbook-rs",
             RUST_INTEGRATION,
-            "sha256:f779f1b94194d188d180376a2ddd08176878ec24d92d9034e6c06ffce0a6fade",
+            "sha256:5b027f4ee5a4225710251ca7f3d631aec45e632f177d4de20e3bc2d50f0d7040",
         ),
     ],
 )
@@ -326,8 +326,8 @@ def test_030_integration_documentation_and_ci_template_are_complete():
     release_notes = (ROOT / "docs" / "releases" / "0.3.0.md").read_text(encoding="utf-8")
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
 
-    assert 'python -m pip install "tracebook-conformance==1.1.1"' in workflow
-    assert 'python -m pip install "tracebook-conformance==1.1.1"' in ci_docs
+    assert 'python -m pip install "tracebook-conformance==1.2.0"' in workflow
+    assert 'python -m pip install "tracebook-conformance==1.2.0"' in ci_docs
     assert "tracebook-conformance qualify" in workflow
     assert "--output-dir artifacts/qualification" in workflow
     assert "if: always()" in workflow

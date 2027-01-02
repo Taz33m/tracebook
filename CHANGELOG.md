@@ -4,7 +4,7 @@ All notable changes to `tracebook` will be documented here.
 
 The project follows [Keep a Changelog](https://keepachangelog.com/) conventions.
 
-## Unreleased
+## 1.2.0 - 2027-01-02
 
 - `tracebook agent` now accepts any engine with an original and a corrected
   build. Supply `--trace`, `--original-cmd`, `--corrected-cmd` and
