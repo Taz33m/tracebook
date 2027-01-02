@@ -281,6 +281,8 @@ def test_public_install_surfaces_warn_before_the_legacy_ownership_handoff():
         ROOT / "docs" / "releases" / "0.9.0.md",
         ROOT / "docs" / "releases" / "1.0.0.md",
         ROOT / "docs" / "connect-agent.md",
+        ROOT / "docs" / "order-state.md",
+        ROOT / "docs" / "conformance.md",
         ROOT / "docs" / "engine-comparison.md",
         ROOT / "docs" / "adapters.md",
         ROOT / "docs" / "releases" / f"{__version__}.md",
@@ -308,8 +310,15 @@ def test_public_install_surfaces_warn_before_the_legacy_ownership_handoff():
 
 def test_conformance_guide_extracts_the_downloaded_version():
     text = (ROOT / "docs/conformance.md").read_text(encoding="utf-8")
-    assert f"tar -xzf tracebook_conformance-{__version__}.tar.gz" in text
-    assert f"cd tracebook_conformance-{__version__}" in text
+    section = text.split("## Captured Two-Run Evidence", 1)[1].split("\n## ", 1)[0]
+    commands = section.split("```bash\n", 1)[1].split("```", 1)[0].strip().splitlines()
+    requirement = f'"tracebook-conformance=={__version__}"'
+    assert commands == [
+        f"python -m pip install {requirement}",
+        f"python -m pip download --no-deps --no-binary=:all: {requirement}",
+        f"tar -xzf tracebook_conformance-{__version__}.tar.gz",
+        f"cd tracebook_conformance-{__version__}",
+    ]
 
 
 def test_citation_metadata_tracks_the_public_release():
