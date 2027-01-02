@@ -158,7 +158,7 @@ tracebook compare regression.jsonl \
 Every completed run leaves a receipt with the verdict, both engine
 identities, both results and a SHA-256 digest of the executable and script
 paths on the two command lines. When only the original fails, and with the
-right symptom, `essential` also counts the orders the failure needs.
+right symptom, `essential` also counts the events the failure needs.
 Libraries those files load are not covered. For a verified proposal,
 `compared_with_supplied` says how new it is.
 
