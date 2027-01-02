@@ -75,8 +75,13 @@ REDUCE = [order(1), order(2), change("reduce", 1, 2), order(3, "SELL", 3)]
 REPLACE = [order(1), order(2), change("replace", 1, 3), order(3, "SELL", 3)]
 
 
-def essential(count, resized=False):
-    return dict(event_count=count, one_minimal=True, only_prices_or_sizes_changed=resized)
+def essential(count, compared):
+    return dict(
+        event_count=count,
+        one_minimal=True,
+        supplied_one_minimal=True,
+        compared_with_supplied=compared,
+    )
 
 
 @pytest.fixture
@@ -116,7 +121,7 @@ def test_new_route_to_the_same_defect_is_verified(tmp_path, capsys, defect, trac
     paired = record["paired_run"]
     assert paired["verdict"] == "verified" and paired["runs_per_build"] == 2
     # The order ahead of the change and the later trade are not needed to show the defect.
-    assert paired["essential"] == essential(3)
+    assert paired["essential"] == essential(3, "different_pattern")
     assert not paired["original"]["conformant"] and paired["corrected"]["conformant"]
     assert paired["original"]["engine"]["version"] == defect
     assert [p["name"] for p in paired["original"]["programs"]][1] == ADAPTER.name
@@ -320,7 +325,6 @@ def relabelled(rows):
         (lambda r: r["proposal"].update(events=REDUCE), "repeats"),
         (lambda r: r["proposal"].update(events=relabelled(REDUCE)), "repeats"),
         (lambda r: r["proposal"].update(events=[*REDUCE, order(9, price=90)]), "repeats"),
-        (lambda r: r["proposal"].update(events=[CLEAR, *REDUCE]), "repeats"),
         (lambda r: r["proposal"].update(events=with_change(price=7)), "repeats"),
         (lambda r: r["proposal"].update(events=with_change(owner=7)), "repeats"),
         (lambda r: r["proposal"].update(events=[dict(order(1), owner=-1), *REDUCE[1:]]), "repeats"),
@@ -423,6 +427,9 @@ def test_connection_settings_work_from_another_directory(tmp_path, capsys, monke
 @pytest.mark.parametrize(
     "padding",
     [
+        [CLEAR],
+        # These two only trade with each other, so neither can be removed alone.
+        [order(1, "SELL"), order(2)],
         [dict(order(9), symbol="W"), dict(order(1), symbol="Y")],
         [order(9, price=90)],
         [order(8, "SELL", price=120), dict(op="cancel", symbol="X", order_id=8)],
@@ -439,7 +446,6 @@ def test_padding_the_supplied_failure_is_not_a_new_regression(tmp_path, capsys, 
     assert run("verify", reply, *flags, "--run-native", "--test-out", out) == 1
     paired = json.loads(capsys.readouterr().out)["paired_run"]
     assert paired["verdict"] == "repeats_supplied_failure"
-    assert paired["essential"] == essential(3)
     assert not out.exists()
 
 
@@ -449,8 +455,9 @@ def test_receipt_says_when_only_prices_or_sizes_changed(tmp_path, capsys, reduce
     reply = tmp_path / "reply"
     reply.write_bytes(encode(answer(case, resized)))
     assert run("verify", reply, *flags, "--run-native") == 0
-    paired = json.loads(capsys.readouterr().out)["paired_run"]
-    assert paired["essential"] == essential(3, resized=True)
+    printed = capsys.readouterr()
+    assert pair.NOTES["resized"] in printed.err
+    assert json.loads(printed.out)["paired_run"]["essential"] == essential(3, "resized")
 
 
 def engines(flags):
@@ -530,3 +537,85 @@ def test_artifacts_have_a_closed_versioned_shape(tmp_path, capsys, reduce_case):
         "artifact_type schema_version case_id task tracebook_version reply_sha256 origin findings "
         "scope proposal test_sha256 paired_run".split()
     )
+
+
+def verdict_for(selected, case, rows):
+    return pair.run(selected, case, pair.validate(case, answer(case, rows)))
+
+
+def test_owner_on_one_side_of_the_book_is_a_label(tmp_path):
+    flags = select(tmp_path, REDUCE, "reduce")
+    config = pair.ConformanceConfig.from_dict({"self_trade_policy": "CANCEL_RESTING"})
+    selected = pair.EnginePair.parse(flags[1], flags[3], flags[5], config, 5.0, Path.cwd())
+    case = pair.build(selected)
+    shared = [dict(order(1), owner=7), dict(order(2), owner=7), REDUCE[2]]
+    with pytest.raises(ValueError, match="repeats"):
+        pair.validate(case, answer(case, shared))
+    assert verdict_for(selected, case, [CLEAR, *shared])[0] == "repeats_supplied_failure"
+
+
+def test_order_type_that_changes_nothing_is_not_new(tmp_path):
+    rows = [order(1, "SELL"), order(2)]
+    selected = engines(select(tmp_path, rows, "price"))
+    case = pair.build(selected)
+    for kind in ("IOC", "FOK"):
+        filled = [rows[0], dict(rows[1], order_type=kind)]
+        assert verdict_for(selected, case, filled)[0] == "repeats_supplied_failure"
+
+
+def test_unfinished_checks_are_undecided(tmp_path, monkeypatch):
+    selected = engines(select(tmp_path, REDUCE, "reduce"))
+    case = pair.build(selected)
+    rows = [order(4, "SELL", 2), order(5, "SELL", 9), order(6, "SELL", 4), change("reduce", 5, 4)]
+    assert verdict_for(selected, case, rows)[0] == "verified"
+    monkeypatch.setattr(pair, "REDUCTION_TRIALS", 1)
+    verdict, record = verdict_for(selected, case, rows)
+    assert verdict == "undecided" and record["essential"]["one_minimal"] is False
+    monkeypatch.setattr(pair, "REDUCTION_TRIALS", 256)
+    monkeypatch.setattr(pair, "SEARCH_STEPS", 1)
+    assert verdict_for(selected, case, rows)[0] == "undecided"
+
+
+def patched(tmp_path, old, new):
+    adapter = tmp_path / "adapter.py"
+    source = ADAPTER.read_text(encoding="utf-8")
+    assert source.count(old) == 1
+    adapter.write_text(source.replace(old, new), encoding="utf-8")
+    return adapter
+
+
+def test_build_that_recovers_during_reduction_is_an_error(tmp_path):
+    log = tmp_path / "launches"
+    log.write_text("", encoding="utf-8")
+    counting = f"""log = open({str(log)!r}, "a+")
+        log.write("x")
+        log.seek(0)
+        if len(log.read()) > 6:
+            defects = "corrected"
+        self.defects"""
+    flags = select(tmp_path, REDUCE, "reduce")
+    flags[3] = command("reduce", patched(tmp_path, "self.defects =", counting + " ="))
+    selected = engines(flags)
+    case = pair.build(selected)
+    with pytest.raises(ValueError, match="changed its behavior"):
+        verdict_for(selected, case, [CLEAR, *REDUCE[:3]])
+
+
+def test_crash_on_a_shortened_sequence_does_not_reject_a_good_proposal(tmp_path):
+    strict = """if event.op == "reduce" and self._resting(event) is None:
+            raise SystemExit(3)
+        order ="""
+    flags = select(tmp_path, REDUCE, "reduce")
+    flags[3] = command(
+        "reduce", patched(tmp_path, "order = self._resting", strict + " self._resting")
+    )
+    selected = engines(flags)
+    case = pair.build(selected)
+    rows = [order(5, "SELL", 9), order(6, "SELL", 4), change("reduce", 5, 4)]
+    assert verdict_for(selected, case, rows)[0] == "verified"
+
+
+def test_later_orders_cannot_make_an_unknown_id_look_known(tmp_path):
+    rows = [dict(order(1), symbol="Y"), dict(op="cancel", symbol="Y", order_id=555)]
+    case = pair.build(engines(select(tmp_path, rows, "rename")))
+    assert "book names an unknown order" in case["symptom"]

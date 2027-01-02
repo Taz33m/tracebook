@@ -112,7 +112,8 @@ def main(engines: Path) -> None:
                 observed = receipt["paired_run"]["verdict"]
                 if observed != verdict or code != (0 if verdict == "verified" else 1):
                     raise ValueError(f"{name}: expected {verdict}, observed {observed}")
-                print(f"{name}: {verdict}")
+                essential = receipt["paired_run"]["essential"] or {}
+                print(f"{name}: {verdict}", essential.get("compared_with_supplied") or "")
 
 
 if __name__ == "__main__":

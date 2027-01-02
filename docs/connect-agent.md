@@ -131,7 +131,8 @@ them. Commands run in the current directory unless you pass `--workdir`. Add `--
 | Verdict | Meaning | Exit |
 | --- | --- | ---: |
 | `verified` | The original fails with the same symptom. The corrected build passes. | 0 |
-| `repeats_supplied_failure` | Without its unneeded orders, the proposal is the supplied failure. | 1 |
+| `repeats_supplied_failure` | The proposal contains the supplied failure, possibly relabelled or padded. | 1 |
+| `undecided` | The check for a repeat did not finish. Send fewer orders. | 1 |
 | `not_reproduced` | The original passes the proposal. | 1 |
 | `different_symptom` | The original fails another way, which may be another defect. | 1 |
 | `both_builds_fail` | The corrected build fails too. | 1 |
@@ -148,10 +149,16 @@ tracebook compare regression.jsonl \
 ```
 
 Every completed run leaves a receipt with the verdict, both engine
-identities, both results, the number of orders the failure needs, whether
-those differ from the supplied failure only in prices or sizes, and a
+identities, both results, the number of orders the failure needs and a
 SHA-256 digest of the executable and script paths on the two command lines.
-Libraries those files load are not covered.
+Libraries those files load are not covered. For a verified proposal,
+`compared_with_supplied` says how new it is.
+
+| Value | The orders the failure needs |
+| --- | --- |
+| `different_pattern` | Do not contain the supplied pattern of operations, sides and order types. |
+| `extends_pattern` | Contain that pattern at other prices or sizes, plus orders they need. |
+| `resized` | Are that pattern at other prices or sizes. This adds little. |
 
 The symptom says what happened, such as `different queue order` or
 `same quantity, allocated differently`. A match does not prove that two

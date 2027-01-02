@@ -10,8 +10,7 @@ import hashlib
 import os
 import shlex
 import shutil
-from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 from pathlib import Path
 from typing import Callable
@@ -28,7 +27,7 @@ from ..conformance.model import (
 from ..conformance.protocol import AdapterFactory, EngineAdapter
 from ..conformance.reference import ReferenceEngineAdapter
 from ..conformance.revisions import Comparison, RevisionCase, Run, compare_revisions
-from ..core.order import NO_OWNER, OrderType, SelfTradePolicy
+from ..core.order import NO_OWNER, OrderType
 from ..events import MarketEvent
 from ..events.market_replay import _load_market_events_bytes
 from .case import digest, encode, read
@@ -39,6 +38,7 @@ MAX_EVENTS = 64
 MAX_EVENT_BYTES = 4096
 RUNS = 2
 REDUCTION_TRIALS = 256
+SEARCH_STEPS = 50_000
 _SIDES = ("original", "corrected")
 _EVIDENCE = ("origin", "captures", "at_failure", "symptom")
 _FIELDS = frozenset("op symbol order_id side order_type price quantity owner timestamp_ns".split())
@@ -57,11 +57,18 @@ VERDICTS = {
     "same_failure": "both_builds_fail",
     "changed_failure": "both_builds_fail",
 }
+NOTES = {
+    "different_pattern": "It reaches the failure through a different pattern of orders.",
+    "extends_pattern": "It adds orders it needs to the supplied pattern, at other prices or sizes.",
+    "resized": "It is the supplied pattern of orders at other prices or sizes, so it adds little.",
+}
 EXPLAIN = {
     "verified": "Verified: the original build fails this regression the same way and the "
     "corrected build passes it.",
     "repeats_supplied_failure": "Not verified: without its unneeded orders, this is the supplied "
     "failure again.",
+    "undecided": "Not verified: the check for a repeat of the supplied failure did not finish. "
+    "Send fewer orders.",
     "different_symptom": "Not verified: the original build fails in a different way, which may be "
     "another defect.",
     "not_reproduced": "Not verified: the original build passes this sequence.",
@@ -165,38 +172,51 @@ class EnginePair:
                 raise ValueError("a build reported a different book when run again")
         return Measured(pair, (books[0][0], books[1][0]))
 
-    def _shows(self, events: tuple[MarketEvent, ...], wanted: str) -> bool:
+    def _shows(self, events: tuple[MarketEvent, ...], wanted: str, engines: dict) -> bool:
         """Whether only the original fails these orders, with the wanted symptom."""
         case = RevisionCase("reduction", events, self.config)
-        for command in (self.original, self.corrected):
+        for side, command in zip(_SIDES, (self.original, self.corrected)):
             books: list[BookState | None] = []
             start = self.factory(command)
             run = Run.capture(case, lambda config: _Recorder(start(config), books))
+            if run.report.candidate_engine.to_dict() != engines[side]:
+                raise ValueError(f"the {side} build changed its identity between runs")
             if run.report.operational_failure:
-                raise ValueError("an adapter failed while the proposal was being reduced")
-            if command is self.corrected:
+                return False  # A shorter sequence may crash a build. That is not this symptom.
+            if side == "corrected":
                 return run.report.conformant
             if run.report.conformant or not books or books[0] is None:
                 return False
             failure = _failure(self, events, run, books[0])
-            if symptom(failure["reference"], failure["original"], events) != wanted:
+            shown = events[: run.report.compared_events]
+            if symptom(failure["reference"], failure["original"], shown) != wanted:
                 return False
         return False
 
     def essential(
-        self, events: tuple[MarketEvent, ...], wanted: str
+        self, events: tuple[MarketEvent, ...], wanted: str, engines: dict
     ) -> tuple[tuple[MarketEvent, ...], bool]:
-        """Drop every order the symptom does not need, trying each one until none can go."""
+        """Drop every order the symptom does not need and simplify the order types that remain.
+
+        Returns the orders and whether every possible single removal was tried.
+        """
         kept, trials, shrinking = events, 0, True
         while shrinking:
             shrinking = False
             for index in reversed(range(len(kept))):
-                if trials == REDUCTION_TRIALS:
-                    return kept, False
-                shorter = kept[:index] + kept[index + 1 :]
-                trials += 1
-                if shorter and self._shows(shorter, wanted):
-                    kept, shrinking = shorter, True
+                before, event, after = kept[:index], kept[index], kept[index + 1 :]
+                options = [before + after]
+                if event.order_type in (OrderType.IOC, OrderType.FOK):
+                    options.append((*before, replace(event, order_type=OrderType.LIMIT), *after))
+                for option in options:
+                    if trials == REDUCTION_TRIALS:
+                        return kept, False
+                    trials += 1
+                    if option and self._shows(option, wanted, engines):
+                        kept, shrinking = option, True
+                        break
+        if not self._shows(kept, wanted, engines):
+            raise ValueError("a build changed its behavior while the proposal was being checked")
         return kept, True
 
 
@@ -230,9 +250,15 @@ def _programs(command: tuple[str, ...], workdir: Path) -> list[dict]:
     return rows
 
 
-def _essence(events: tuple[MarketEvent, ...], policy: SelfTradePolicy) -> list[tuple]:
-    """Keep only what matching can see, so that relabelled orders are still the same orders."""
-    owners = Counter((e.symbol, e.owner) for e in events if e.op == "new")
+def _essence(events: tuple[MarketEvent, ...], owners: bool = True) -> list[tuple]:
+    """Keep only what matching can see, so that relabelled orders are still the same orders.
+
+    An owner matters only if it has orders on both sides of a book.
+    """
+    sides: dict[tuple, set] = {}
+    for event in events:
+        if owners and event.op == "new" and event.owner != NO_OWNER:
+            sides.setdefault((event.symbol, event.owner), set()).add(event.side)
     tables: dict[object, dict] = {}
     prices: dict[tuple, float | None] = {}
     rows: list[tuple] = []
@@ -242,8 +268,6 @@ def _essence(events: tuple[MarketEvent, ...], policy: SelfTradePolicy) -> list[t
         return table.setdefault(value, len(table))
 
     for event in events:
-        if event.op == "clear" and ("id", event.symbol) not in tables:
-            continue  # Nothing was submitted for this symbol yet.
         symbol = name("symbol", event.symbol)
         if event.op == "clear":
             rows.append(("clear", symbol))
@@ -258,8 +282,7 @@ def _essence(events: tuple[MarketEvent, ...], policy: SelfTradePolicy) -> list[t
             row += (price, event.quantity)
         elif event.op == "new":
             prices[key] = None if event.order_type is OrderType.MARKET else event.price
-            shared = policy is not SelfTradePolicy.NONE and event.owner != NO_OWNER
-            shared = shared and owners[(event.symbol, event.owner)] > 1
+            shared = len(sides.get((event.symbol, event.owner), ())) > 1
             owner = name(("owner", event.symbol), event.owner) if shared else None
             row += (event.side, event.order_type, prices[key], event.quantity, owner)
         rows.append(row)
@@ -269,6 +292,34 @@ def _essence(events: tuple[MarketEvent, ...], policy: SelfTradePolicy) -> list[t
 def _structure(rows: list[tuple]) -> list[tuple]:
     """The same orders with every price and size left out."""
     return [tuple(None if isinstance(value, float) else value for value in row) for row in rows]
+
+
+def _contains(
+    events: tuple[MarketEvent, ...],
+    wanted: tuple[MarketEvent, ...],
+    form: Callable[[list[tuple]], list[tuple]] = list,
+) -> bool | None:
+    """Whether some of these orders, in sequence, are the wanted ones. None means unfinished."""
+    target = form(_essence(wanted))
+    # Names depend only on earlier orders, so a wrong start can be abandoned at once. Ownership
+    # depends on the whole selection and is compared at the end.
+    starts = [form(_essence(wanted[: n + 1], owners=False)) for n in range(len(wanted))]
+    steps = 0
+    stack: list[tuple[int, tuple[MarketEvent, ...]]] = [(0, ())]
+    while stack:
+        start, chosen = stack.pop()
+        if len(chosen) == len(wanted):
+            if form(_essence(chosen)) == target:
+                return True
+            continue
+        for index in range(start, len(events)):
+            steps += 1
+            if steps > SEARCH_STEPS:
+                return None
+            longer = (*chosen, events[index])
+            if form(_essence(longer, owners=False)) == starts[len(chosen)]:
+                stack.append((index + 1, longer))
+    return False
 
 
 def _result(seen: Observation, book: BookState) -> dict:
@@ -359,8 +410,11 @@ def _book_signs(expected: list[dict], observed: list[dict], known: set) -> list[
 
 
 def symptom(expected: dict, observed: dict, events: tuple[MarketEvent, ...]) -> str:
-    """Name everything that went wrong first, whichever side or field it showed up in."""
-    known = {(event.symbol, event.order_id) for event in events}
+    """Name everything that went wrong first, whichever side or field it showed up in.
+
+    Events after the failure must not be passed, since they could make an unknown ID look known.
+    """
+    known = {(event.symbol, event.order_id) for event in events if event.op == "new"}
     before, after = ((r["status"], r["reason"]) for r in (expected, observed))
     if before != after:
         return f"{after[1] or after[0]} instead of {before[1] or before[0]}"
@@ -395,6 +449,11 @@ def _failure(pair: EnginePair, events: tuple[MarketEvent, ...], run: Run, book: 
     }
 
 
+def _symptom(result: Measured, failure: dict, events: tuple[MarketEvent, ...]) -> str:
+    shown = events[: result.pair.baseline.report.compared_events]
+    return symptom(failure["reference"], failure["original"], shown)
+
+
 def _evidence(pair: EnginePair, events: tuple[MarketEvent, ...], result: Measured) -> dict:
     """What a case says about its failure. Verification must observe exactly this again."""
     failure = _failure(pair, events, result.pair.baseline, result.books[0])
@@ -405,7 +464,7 @@ def _evidence(pair: EnginePair, events: tuple[MarketEvent, ...], result: Measure
         },
         "captures": {side: _finding(run) for side, run in result.runs.items()},
         "at_failure": failure,
-        "symptom": symptom(failure["reference"], failure["original"], events),
+        "symptom": _symptom(result, failure, events),
     }
 
 
@@ -472,10 +531,6 @@ def build(pair: EnginePair) -> dict:
     return {**packet, "case_id": digest(encode(packet))}
 
 
-def _policy(case: dict) -> SelfTradePolicy:
-    return SelfTradePolicy[case["matching"]["self_trade_policy"]]
-
-
 def validate(case: dict, reply: dict) -> dict:
     """Check a decoded reply without running either build."""
     proposal = reply.get("proposal")
@@ -491,8 +546,8 @@ def validate(case: dict, reply: dict) -> dict:
     if encode(expected) != encode(reply):
         raise ValueError("reply shape or findings disagree with the selected case")
     failing = case["captures"]["original"]["event_index"]
-    supplied = _essence(_parse(case["trace"][:failing], "trace event"), _policy(case))
-    if _essence(events, _policy(case))[: len(supplied)] == supplied:
+    supplied = _essence(_parse(case["trace"][:failing], "trace event"))
+    if _essence(events[:failing]) == supplied:
         raise ValueError("the proposal repeats the supplied failure. Reach it another way")
     return {**expected, "proposal": {"events": [event.to_dict() for event in events]}}
 
@@ -522,21 +577,36 @@ def run(pair: EnginePair, case: dict, reply: dict) -> tuple[str, dict]:
     seen = None
     if result.pair.baseline.report.divergence is not None:
         failure = _failure(pair, events, result.pair.baseline, result.books[0])
-        seen = symptom(failure["reference"], failure["original"], events)
-    needed = None
+        seen = _symptom(result, failure, events)
+    needed: dict | None = None
     if verdict == "verified" and seen != case["symptom"]:
         verdict = "different_symptom"
     elif verdict == "verified":
-        essential, minimal = pair.essential(events, case["symptom"])
-        original, _ = pair.essential(known, case["symptom"])
-        new, old = (_essence(rows, _policy(case)) for rows in (essential, original))
-        needed = dict(
-            event_count=len(essential),
-            one_minimal=minimal,
-            only_prices_or_sizes_changed=new != old and _structure(new) == _structure(old),
+        # Later orders cannot matter, because each build stopped at its first difference.
+        (new, finished), (old, old_finished) = (
+            pair.essential(
+                rows[: measured.pair.baseline.report.compared_events],
+                case["symptom"],
+                case["origin"],
+            )
+            for rows, measured in ((events, result), (known, supplied))
         )
-        if new == old:
+        repeated, resized = _contains(new, old), _contains(new, old, _structure)
+        needed = dict(
+            event_count=len(new),
+            one_minimal=finished,
+            supplied_one_minimal=old_finished,
+            compared_with_supplied=None,
+        )
+        if repeated:
             verdict = "repeats_supplied_failure"
+        elif not finished or not old_finished or repeated is None or resized is None:
+            verdict = "undecided"
+        elif not resized:
+            needed["compared_with_supplied"] = "different_pattern"
+        else:
+            same = len(new) == len(old)
+            needed["compared_with_supplied"] = "resized" if same else "extends_pattern"
     if programs != [_programs(command, pair.workdir) for command in commands]:
         raise ValueError("an adapter file changed during verification")
     record = {

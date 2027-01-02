@@ -309,6 +309,7 @@ def _verify_pair(
     )
     verdict = None
     if args.run_native:
+        print("Running both builds and checking that the failure is new.", file=sys.stderr)
         verdict, record = pair.run(engines, case, response)
         result.update(paired_run=record, scope="paired_regression")
     if args.test_out and verdict == "verified":
@@ -317,6 +318,8 @@ def _verify_pair(
     if verdict is None:
         return 0
     print(pair.EXPLAIN[verdict], file=sys.stderr)
+    if verdict == "verified":
+        print(pair.NOTES[record["essential"]["compared_with_supplied"]], file=sys.stderr)
     return 0 if verdict == "verified" else 1
 
 

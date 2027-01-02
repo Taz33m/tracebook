@@ -14,7 +14,7 @@ The original build fails `trace` and the corrected build passes it. Return new o
 
 1. Replay `trace` by hand through `captures.original.event_index`, which counts from 1 and includes that event. Compare `at_failure.reference` with `at_failure.original` to see the trades and book each one reported there.
 2. State the rule the original breaks in one sentence, such as “a cancelled order can still trade”. Check it against every earlier event, since both engines agreed on those. If two rules fit, prefer orders that fail under either.
-3. Reach the same rule another way. Swap sides, put another order in the queue, change which order is modified, or use a different price level. Renaming IDs, owners or symbols, or adding orders the failure does not need, counts as the supplied failure. Changing only prices or sizes is accepted but adds little.
+3. Reach the same rule another way. Swap sides, use another operation that breaks the same rule, or make the failure depend on an order the supplied trace does not have. An extra order counts only if the failure disappears without it. Renaming IDs, owners or symbols, or adding orders around the supplied ones, counts as the supplied failure. Changing only prices or sizes is accepted but adds little.
 4. Predict the trades and the book under the rules below and under the original’s broken rule. If the predictions are equal, the proposal will not reproduce the defect.
 5. Leave out behavior that `trace` does not need. Self-trades, unfillable fill-or-kill orders and uneven pro-rata splits can make both builds differ for unrelated reasons. Use them when the defect depends on them.
 
