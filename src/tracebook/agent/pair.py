@@ -417,12 +417,13 @@ def _book_signs(expected: list[dict], observed: list[dict], known: set) -> list[
     def differs(*fields: str) -> bool:
         return any(wanted[key][f] != got[key][f] for key in both for f in fields)
 
-    moved = differs("side", "price")
+    moved = differs("side") or differs("price")
     checks = {
         "orders missing from the book": bool(wanted.keys() - got.keys()),
         "extra orders resting": bool(got.keys() - wanted.keys()),
         "book names an unknown order": bool(got.keys() - known),
-        "orders resting at another price": moved,
+        "orders resting on the other side": differs("side"),
+        "orders resting at another price": differs("price"),
         "different queue order": not moved and queues(wanted) != queues(got),
         "different remaining quantity": differs("remaining_quantity"),
         "different order details": differs("owner", "order_type"),
@@ -581,6 +582,8 @@ def render(reply: dict) -> bytes:
 
 def run(pair: EnginePair, case: dict, reply: dict) -> tuple[str, dict]:
     """Return a verdict and the evidence for it. Only 'verified' supports the proposal."""
+    if pair.config.to_dict() != case["matching"]:
+        raise ValueError("the matching rules changed since the case was built")
     commands = (pair.original, pair.corrected)
     programs = [_programs(command, pair.workdir) for command in commands]
     known = _parse(case["trace"], "trace event")

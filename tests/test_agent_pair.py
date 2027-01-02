@@ -584,6 +584,23 @@ def patched(tmp_path, old, new):
     return adapter
 
 
+def test_other_side_is_not_called_another_price():
+    flipped = dict(outcome(), books=[dict(symbol="X", bids=[], asks=[resting(1)])])
+    expected = outcome(X=[resting(1)])
+    assert pair.symptom(expected, flipped, SUBMITTED) == "orders resting on the other side"
+
+
+def test_changed_matching_rules_are_an_error(tmp_path):
+    flags = select(tmp_path, REDUCE, "reduce")
+    selected = engines(flags)
+    case = pair.build(selected)
+    reply = pair.validate(case, answer(case, REPLACE))
+    config = pair.ConformanceConfig.from_dict({"self_trade_policy": "CANCEL_RESTING"})
+    other = pair.EnginePair.parse(flags[1], flags[3], flags[5], config, 5.0, Path.cwd())
+    with pytest.raises(ValueError, match="matching rules changed"):
+        pair.run(other, case, reply)
+
+
 def test_build_that_recovers_during_reduction_is_an_error(tmp_path):
     log = tmp_path / "launches"
     log.write_text("", encoding="utf-8")

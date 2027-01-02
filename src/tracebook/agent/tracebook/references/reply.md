@@ -29,7 +29,7 @@ After each event the outcome is compared first, then the trades, then the book. 
 | `same quantity, allocated differently` | The same total went to other orders, or in another sequence |
 | `different prices`, `traded in another symbol` | The same orders traded, but at other prices or in another book |
 | `extra orders resting`, `orders missing from the book` | An order rests that should not, or the reverse |
-| `different queue order`, `different remaining quantity`, `orders resting at another price` | The same orders rest, but in another state |
+| `different queue order`, `different remaining quantity`, `orders resting at another price`, `orders resting on the other side` | The same orders rest, but in another state |
 | `fills name an unknown order`, `book names an unknown order` | An ID appears that was never submitted |
 
 ### Rules both builds are held to
@@ -39,7 +39,7 @@ After each event the outcome is compared first, then the trades, then the book. 
 - **`CANCEL_RESTING`:** an incoming order cancels its owner’s resting order when it reaches it, then continues. Under `pro_rata`, all of the owner’s orders at a price go before the split.
 - **`CANCEL_INCOMING`:** the incoming order stops when it reaches its owner’s resting order, and earlier fills stand. Under `pro_rata`, it first trades with the other owners at that price, then stops.
 - **`NONE`:** an owner can trade with itself.
-- **`IOC`** fills what it can and drops the rest. **`FOK`** fills completely or does nothing. Own orders, and anything the policy would stop it from reaching, do not count as available. An unfilled `FOK` is accepted with no trades.
+- **`IOC`** fills what it can and drops the rest. **`FOK`** fills completely or does nothing. Under `CANCEL_RESTING` or `CANCEL_INCOMING`, own orders and anything the policy would stop it from reaching do not count as available. Under `NONE` they do. An unfilled `FOK` is accepted with no trades.
 
 ### Event fields
 

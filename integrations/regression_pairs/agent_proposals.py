@@ -6,6 +6,7 @@ Usage: python agent_proposals.py ENGINES, where ENGINES is the output of build.s
 from __future__ import annotations
 
 import json
+import shlex
 import subprocess  # nosec B404
 import sys
 import tempfile
@@ -91,7 +92,7 @@ def main(engines: Path) -> None:
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)
             (root / "trace.jsonl").write_text(pair["trace"], encoding="utf-8")
-            before, after = (str(engines / build) for build in pair["builds"])
+            before, after = (shlex.quote(str(engines / build)) for build in pair["builds"])
             selection = ["--trace", "trace.jsonl", "--include-rows", *pair["options"]]
             selection += ["--original-cmd", before, "--corrected-cmd", after]
             _, case = agent(root, "export", *selection)

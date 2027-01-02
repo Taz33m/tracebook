@@ -109,8 +109,15 @@ This is available on `main` ahead of the next package release. From a
 checkout, run `python -m pip install -e ".[agent]"`.
 
 Start from a trace of at most 64 events that fails only on the original. If
-yours is longer, shrink it with `tracebook minimize --control-cmd`. Then use
-the same options throughout.
+yours is longer, shrink it first and use the new file. Give `minimize` the
+same matching options as the commands below.
+
+```sh
+tracebook minimize long.jsonl --events-output failing.jsonl \
+  --control-cmd "./adapter-after" --candidate-cmd "./adapter-before"
+```
+
+Then use the same options throughout.
 
 ```sh
 set -- --trace failing.jsonl --include-rows \
@@ -149,8 +156,9 @@ tracebook compare regression.jsonl \
 ```
 
 Every completed run leaves a receipt with the verdict, both engine
-identities, both results, the number of orders the failure needs and a
-SHA-256 digest of the executable and script paths on the two command lines.
+identities, both results and a SHA-256 digest of the executable and script
+paths on the two command lines. When only the original fails, and with the
+right symptom, `essential` also counts the orders the failure needs.
 Libraries those files load are not covered. For a verified proposal,
 `compared_with_supplied` says how new it is.
 

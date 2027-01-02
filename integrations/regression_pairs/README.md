@@ -115,8 +115,8 @@ a deletion that still separates the builds with the original category.
 
 [Checks](agent_proposals.py) · [Connect to agent](../../docs/connect-agent.md#bring-two-builds)
 
-`tracebook agent verify --run-native` decides whether new orders expose the
-same failure on two builds. `just regressions-check` runs five hand-written
+`tracebook agent verify --run-native` decides whether new orders fail on the
+older build with the supplied symptom and pass on the newer one. `just regressions-check` runs five hand-written
 proposals on the pinned Rust and Go revisions. Two must be verified. Two must
 be refused because the older build passes them, and one because the newer
 build also differs from the reference. They test the verifier. They do not

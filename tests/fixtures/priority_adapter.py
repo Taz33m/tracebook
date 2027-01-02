@@ -3,6 +3,7 @@
 
 import sys
 from dataclasses import replace
+from decimal import Decimal
 
 from tracebook.conformance import (
     BookState,
@@ -11,7 +12,13 @@ from tracebook.conformance import (
     ReferenceEngineAdapter,
     serve_stdio,
 )
+from tracebook.conformance.model import canonical_decimal
 from tracebook.events import MarketEvent
+
+
+def doubled(trade):
+    """A wrong price that is valid at any tick size."""
+    return replace(trade, price=canonical_decimal(Decimal(trade.price) * 2))
 
 
 class Build(ReferenceEngineAdapter):
@@ -45,16 +52,15 @@ class Build(ReferenceEngineAdapter):
         seen = super().apply(event, index)
         trades = tuple(self._report(trade) for trade in seen.trades)
         if "stale" in self.defects and self.traded:
-            trades = tuple(replace(t, price=str(int(t.price) - 1)) for t in trades)
+            trades = tuple(map(doubled, trades))
         self.traded = self.traded or bool(trades)
         if "sweep" in self.defects and len(trades) > 16:
-            wrong = replace(trades[16], price=str(int(trades[16].price) - 1))
-            trades = (*trades[:16], wrong, *trades[17:])
+            trades = (*trades[:16], doubled(trades[16]), *trades[17:])
         return replace(seen, trades=trades, state_hash=self.snapshot().digest())
 
     def _report(self, trade):
         if "price" in self.defects and trade.symbol == "X":
-            return replace(trade, price=str(int(trade.price) - 1))
+            return doubled(trade)
         if "symbol" in self.defects and trade.symbol == "Y":
             return replace(trade, symbol="Z")
         return trade
@@ -63,16 +69,12 @@ class Build(ReferenceEngineAdapter):
         state = super().snapshot()
         if "rename" not in self.defects:
             return state
-        return BookState(
-            tuple(
-                (
-                    replace(book, bids=tuple(replace(order, order_id=555) for order in book.bids))
-                    if book.symbol == "Y"
-                    else book
-                )
-                for book in state.books
-            )
-        )
+        return BookState(tuple(map(self._rename, state.books)))
+
+    def _rename(self, book):
+        if book.symbol != "Y" or not book.bids:
+            return book
+        return replace(book, bids=(replace(book.bids[0], order_id=555), *book.bids[1:]))
 
 
 if __name__ == "__main__":
