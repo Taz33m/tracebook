@@ -1,5 +1,6 @@
 """The agent can propose data. The verifier independently decides what it proves."""
 
+import argparse
 import json
 import os
 import shlex
@@ -183,15 +184,42 @@ def test_local_configuration_panel_and_disclosure(tmp_path, capsys):
     assert list(views) == ["explain"]
     view = views["explain"]
     assert hostile in view["packet"]["captures"]["affected"]["jsonl"]
-    assert str(path) in shlex.split(view["launch"])
+    for command in (view["launch"], view["verify"]):
+        assert str(path) in shlex.split(command)
+        assert view["packet"]["case_id"] in shlex.split(command)
     assert run("connect", *flags) == 0
-    config = json.loads(capsys.readouterr().out)
-    assert config == view["settings"]
-    server = config["mcpServers"]["tracebook"]
+    server = json.loads(capsys.readouterr().out)["mcpServers"]["tracebook"]
     assert server["command"] == sys.executable
+    shown = view["settings"]["mcpServers"]["tracebook"]
+    assert shown["command"] == "tracebook"
+    assert shown["args"] == server["args"][server["args"].index("agent") :]
     assert view["packet"]["case_id"] in server["args"]
     assert run("connect", "--format", "codex") == 0
     assert "[mcp_servers.tracebook]" in capsys.readouterr().out
+
+
+def test_public_panel_keeps_this_computer_off_the_page(capsys):
+    assert run("connect", "--format", "html") == 0
+    html = capsys.readouterr().out
+    for private in (sys.executable, sys.prefix, str(cli._ROOT), os.path.expanduser("~")):
+        assert private not in html
+    assert html.count("url(data:font/woff2;base64,") == 2
+    views = json.loads(html.split('id="payload">')[1].split("</script>")[0])
+    assert views["regression"]["launch"] == "tracebook agent connect --launch codex"
+    assert views["review"]["launch"] == "tracebook agent connect --launch codex --task review"
+    for task, view in views.items():
+        args = cli_args(view["verify"].splitlines()[0])
+        assert args.mode == "verify" and (args.task or "regression") == task
+        args = cli_args(
+            shlex.join(["tracebook", *view["settings"]["mcpServers"]["tracebook"]["args"]])
+        )
+        assert args.mode == "serve" and args.expect == view["packet"]["case_id"]
+
+
+def cli_args(command):
+    parser = argparse.ArgumentParser()
+    cli.register(parser.add_subparsers())
+    return parser.parse_args(shlex.split(command)[1:])
 
 
 def test_one_session_client_launch(monkeypatch, tmp_path):

@@ -4,6 +4,16 @@ All notable changes to `tracebook` will be documented here.
 
 The project follows [Keep a Changelog](https://keepachangelog.com/) conventions.
 
+## Unreleased
+
+- Redesigned the replay viewer, the agent page and the saved comparison
+  report. The report prints on a white page.
+- Shortened the commands on the agent page to `tracebook agent …`. The page
+  for the public case no longer contains paths from the computer that made it.
+- Rewrote the README and moved the engine results to `docs/engines.md`.
+- Removed planning notes, talk drafts and the research experiments with their
+  tests. They remain available in the `v1.0.0` tag.
+
 ## 1.1.0 - 2027-01-02
 
 - Added `tracebook agent` to export a selected case, open a local panel,

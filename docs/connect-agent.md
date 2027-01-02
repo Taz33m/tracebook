@@ -54,10 +54,11 @@ compare it before replacing a customized skill.
 
 ## Choose a connection
 
-- **Local panel** — run `tracebook agent connect --format html --output case.html`
-  and open the file. Select a task, inspect the evidence, copy a launch command
-  or save a portable case. The local reply preview checks decoded fields.
-  Use the CLI for authoritative validation, including duplicate JSON keys.
+- **Local page** — run `tracebook agent connect --format html --output case.html`
+  and open the file. Choose a task, inspect the evidence, then copy the launch
+  command or download the case. Drop `reply.json` on the page to compare its
+  decoded fields. Use the CLI for authoritative validation, including duplicate
+  JSON keys.
 - **Another MCP client** — `tracebook agent connect` prints JSON for a local
   stdio client. `--format codex` prints TOML. Merge just the server entry into
   your client settings. Keep the indicated Python environment installed.
@@ -98,8 +99,10 @@ whether a correction caused the difference.
 Review disclosure before connecting. The summary includes source hashes,
 revisions, counts and up to ten examples with quantities, line numbers and
 statuses. Identifiers, symbols, sessions and source paths are omitted.
-`--include-rows` exposes the full JSONL and identifiers. Local configuration
-and HTML may contain absolute paths. Share only an approved export. An MCP
+`--include-rows` exposes the full JSONL and identifiers. The printed JSON and
+TOML settings contain the path to your Python. The page for the public case
+contains no local paths. A page for your own recording includes its location.
+Share only an approved export. An MCP
 client can send the selected data to a model provider and may independently
 have other filesystem or process permissions. Use a separate workspace and
 appropriate client settings. No provider account is needed to export or

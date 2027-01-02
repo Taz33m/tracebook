@@ -164,9 +164,9 @@ on conformant prefixes. A future experiment needs a stronger pre-divergence
 signal or a defect family where deterministic generation is demonstrably weak.
 
 The reproducible harness is
-[`experiments/guided_diversity.py`](https://github.com/Taz33m/tracebook/blob/main/experiments/guided_diversity.py).
+[`experiments/guided_diversity.py`](https://github.com/Taz33m/tracebook/blob/v1.0.0/experiments/guided_diversity.py).
 The frozen 72-trial artifact is
-[`guided-diversity-v1.json`](https://github.com/Taz33m/tracebook/blob/main/experiments/results/guided-diversity-v1.json),
+[`guided-diversity-v1.json`](https://github.com/Taz33m/tracebook/blob/v1.0.0/experiments/results/guided-diversity-v1.json),
 SHA-256 `e798d014dc8ea63cd7714aedf838678d1249354ba9e7adb3f965def9289c9a6c`.
 Runtime timing is excluded from the canonical payload; two complete reruns
 produced this same byte-for-byte hash.

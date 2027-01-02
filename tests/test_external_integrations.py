@@ -184,7 +184,7 @@ def test_orderbook_rs_documentation_and_ci_lock_the_proof_profile():
     assert 'T["Tracebook runner"]' in readme
     assert "OrderBook-rs/issues/203" in readme
     assert "queue-consumption order even after an in-place upsize" in readme
-    assert "7/9" in root_readme
+    assert "7/9" in (ROOT / "docs" / "engines.md").read_text(encoding="utf-8")
 
 
 def test_gocronx_matcher_integration_is_pinned_qualified_and_honest_about_assumptions():
@@ -211,7 +211,7 @@ def test_intrepid_orderbook_is_pinned_qualified_and_retains_the_fok_boundary():
     workflow = (ROOT / ".github" / "workflows" / "intrepid-orderbook.yml").read_text(
         encoding="utf-8"
     )
-    root_readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    engines = (ROOT / "docs" / "engines.md").read_text(encoding="utf-8")
     architecture = (ROOT / "docs" / "architecture.md").read_text(encoding="utf-8")
 
     assert "github.com/intrepidkarthi/orderbook v0.26.0" in go_mod
@@ -230,7 +230,7 @@ def test_intrepid_orderbook_is_pinned_qualified_and_retains_the_fok_boundary():
     assert "sha256:e6546daa64017dfef427d2ea9c31d2d17ac65b9ad5401a360a7cf51415496664" in workflow
     assert "sha256:8056e0a677f22df5b52aa9ca12106db02cd066a1e6f2c02dd4a53d768a6a1ee0" in workflow
     assert "$.observation.outcome.reason" in workflow
-    assert "intrepidkarthi/orderbook` v0.26.0" in root_readme
+    assert "intrepidkarthi/orderbook` v0.26.0" in engines
     assert "integrations/intrepid_orderbook/" in architecture
     assert (INTREPID_INTEGRATION / "adapter_test.go").is_file()
     assert (INTREPID_INTEGRATION / "regressions" / "fok-rejection-reduced.jsonl").is_file()
@@ -312,7 +312,6 @@ def test_source_manifest_includes_native_integration_files():
     assert "recursive-include integrations/rust_protocol/src *.rs" in manifest
     assert "include integrations/rust_protocol/Cargo.lock" in manifest
     assert "prune integrations/rust_protocol/target" in manifest
-    assert "recursive-include experiments *.py *.json" in manifest
     assert (RUST_INTEGRATION / "src" / "bin" / "faulty_orderbook_adapter.rs").is_file()
     assert (RUST_INTEGRATION / "src" / "bin" / "orderbook_rs_issue_88_adapter.rs").is_file()
     assert (RUST_INTEGRATION / "regressions" / "issue-88-reduced.jsonl").is_file()
@@ -333,8 +332,8 @@ def test_030_integration_documentation_and_ci_template_are_complete():
     assert "--output-dir artifacts/qualification" in workflow
     assert "if: always()" in workflow
     assert "Version 0.3.0 changes the category of the project." in release_notes
-    assert "## Engine Adapters" in readme
-    assert 'A <--> E["Candidate engine"]' in readme
+    assert "docs/engines.md" in readme
+    assert "examples/github-actions/conformance.yml" in readme
 
 
 def test_040_release_notes_pin_the_public_failure_story():
